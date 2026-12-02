@@ -1,0 +1,47 @@
+PackYoRiceBag P0.3 specification manifest
+Generated: Thu Dec  3 00:42:02 PKT 2026
+Target: pyrb/docs/architecture/P0.3
+Scope: documentation only - no database, migrations, ORM models, or code created
+----------------------------------------
+     242 words  00-INDEX.md
+     495 words  01-decision-extraction.md
+     439 words  02-platform-spec.md
+     288 words  03-logical-organization.md
+     533 words  04-types-naming.md
+     338 words  05-integrity-relationships.md
+     515 words  06-inventory-persistence.md
+     350 words  07-production-persistence.md
+     527 words  08-financial-persistence.md
+     653 words  09-transactions-concurrency.md
+     262 words  10-org-isolation.md
+     242 words  11-sqlalchemy-conventions.md
+     391 words  12-alembic-framework.md
+     290 words  13-indexing-performance.md
+     260 words  14-audit-retention.md
+     255 words  15-backup-recovery.md
+     323 words  16-testing-strategy.md
+     997 words  17-database-adrs.md
+     433 words  18-risk-register.md
+     285 words  19-readiness-checklist.md
+     722 words  20-final-verdict.md
+e0083e13f4954dc2df32ab5cc92a2fa849b381f9db76b3c8767019e5646a9ae2  ./00-INDEX.md
+42efa1de64f8f71b697cc0f8d7fdd0a2a79dd68a47aa6d658fa6c52ac0a49eb1  ./01-decision-extraction.md
+984390509e6cdf824c356ff0faa82e276482d9bc9816cf6931b1d30b85073078  ./02-platform-spec.md
+6e408f2058f79f8ec36ebe1b3f11c100ec95422721a5f07b884dbca67c591ca3  ./03-logical-organization.md
+1d3e2a356d92ab39aad57aa8f941dcce4c53f7e17f5e0fc8ff3801b8057db00a  ./04-types-naming.md
+c20de37f3511b524da512574e931c188afabfbf65fd4977efbce5389762b7b05  ./05-integrity-relationships.md
+cf7936de0ed5fb2471fa48583c23d818754140c1a2dd4528ca7fd6a1064b39d3  ./06-inventory-persistence.md
+4f65ea8657aaa26ad05f9987c635fd3fcf40076c3b73b74d92d1a8730b52bdf0  ./07-production-persistence.md
+9c993f65b03ef8c018e4be84a43131f8de5c71ba6958c957b6bdb9d4c87e494f  ./08-financial-persistence.md
+f652b16180fc5b57693ddd61e085566db40eb4c74dcd8a16524e6dae0dbe93b1  ./09-transactions-concurrency.md
+23f2cfcbbcbe54b2133746e632fa7ea57d67b1b35d7d70dec8ca8ba7755fafb8  ./10-org-isolation.md
+8b6701c1df2d9b9dbcf6e70441cc061a3253e0b226c9a2db22b1bab36f42c758  ./11-sqlalchemy-conventions.md
+676d425fa168d3f35aafb1d35d9f2383c9df21b0f6b639ea57688d1ab8b6fd26  ./12-alembic-framework.md
+df3d14be1696a3792168e676b59b098328dcd934e3189abc2edf52a006cc28f2  ./13-indexing-performance.md
+be06c5ca3628aa7f82fb097fc36ce59fc0ab2a08d77390bf5cd53cfa12463086  ./14-audit-retention.md
+79fdd0685d125cfd51979ca6f89ab599dd13ea42acb007818f0ada9cb9ac9efe  ./15-backup-recovery.md
+c6b67d282f992512508842dbe7b17da7df7ce3982272cb2121ec4142c74f4ee9  ./16-testing-strategy.md
+d97087b4af6cade9cbe57302ede28c8b8e9d731d3085cf3446cfffcb30cdabac  ./17-database-adrs.md
+9f5a868d9891c50d8238d2c08607ccb332c10e075d9b2f79d9c482c067e2801f  ./18-risk-register.md
+aa3475c968035ce472b76dd4995102c8268e845175f0da8a2e82c88442f09188  ./19-readiness-checklist.md
+6a2fd35d76c010d29f5db6c803c249c01012d87b813eb27428eef5ee75eb5f8a  ./20-final-verdict.md

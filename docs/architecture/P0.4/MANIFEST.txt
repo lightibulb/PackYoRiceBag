@@ -1,0 +1,49 @@
+PackYoRiceBag P0.4 specification manifest
+Generated: Thu Dec  3 01:11:22 PKT 2026
+Target: /data/data/com.termux/files/home/pyrb/docs/architecture/P0.4
+Scope: documentation only - no tests, workflows, CI config, or code created
+----------------------------------------
+     249 words  00-INDEX.md
+     517 words  01-decision-extraction.md
+     479 words  02-testing-philosophy.md
+     422 words  03-tooling.md
+     279 words  04-test-organization.md
+     394 words  05-backend-testing.md
+     425 words  06-database-transaction-testing.md
+     553 words  07-concurrency-catalogue.md
+     514 words  08-domain-invariant-catalogue.md
+     436 words  09-frontend-e2e.md
+     349 words  10-numerical-property.md
+     317 words  11-security-testing.md
+     332 words  12-performance-testing.md
+     295 words  13-test-data.md
+     409 words  14-cicd-architecture.md
+     433 words  15-quality-gates.md
+     415 words  16-ai-quality-contract.md
+     383 words  17-defect-quality-management.md
+     713 words  18-testing-adrs.md
+     354 words  19-acceptance-checklist.md
+     415 words  20-phase0-completion.md
+     550 words  21-final-verdict.md
+621ea89cf3c72fecebf634480ee6461bf7bcdc5abd5d61889fe0f5bc72f73f8e  ./00-INDEX.md
+887ebe32f3c35aa68e1fbfe26012146bd6f0793937bf228f8af7265c19964ff5  ./01-decision-extraction.md
+3f6f2885aa03b69e963445b834a769b6c2355119090cb4a6ace9a59432e7d9ec  ./02-testing-philosophy.md
+7cf27d2f42411e9996294f063329f50dd61d6f6fda96a135a6d3f92e143425ab  ./03-tooling.md
+e4cc4f1e84a15266109f70e00f912de7c4c9394ffa9abfacd67fc5815c0e8dbc  ./04-test-organization.md
+5e8508579b046a6c8b85b37adf843f5b89047fbc9e0d9c5e64aec959c173848a  ./05-backend-testing.md
+8020eb723ddb4d7552f31ae28b58c2b13246a25f92784406ecbe936474138b19  ./06-database-transaction-testing.md
+fc54f559a6ed8ea93accca5fde9f09e678b2c3de2ed584e1af9b883657660d79  ./07-concurrency-catalogue.md
+68b2b60bd583736d49f462ad244382ffb780409e6f99580abb29d246efc3a20c  ./08-domain-invariant-catalogue.md
+453c0090936d3cfee96adf2a91651d2672f919db2c922395b0bef5a70c0d4be2  ./09-frontend-e2e.md
+9233a47f781be61c53ef6ce46471cfa695072bf7a2bfa7d986005d68a2497c1c  ./10-numerical-property.md
+2a7201902ff0783509adf4d6a3e9e2e391b0826474234cc765d9a0f8e822b61f  ./11-security-testing.md
+5bdc273e568af9fb67ebaa1097a24a0a6746a8a5bc3d0f43fab3ad6be85fedf2  ./12-performance-testing.md
+7da6241331c60c4095006c111a993eb3827537aeab5dc5a047ca7137a6ec9627  ./13-test-data.md
+94486420611bb9e21ecc52f9ce8de08e5d19e170a51e29b5a093b81df64b802d  ./14-cicd-architecture.md
+2d5a4ce255ed68a4d3093fbe85aa22b15a3013451375cd3767d57151043767f6  ./15-quality-gates.md
+4a434516c7acdb0b6569441fab8a68cccd574d6db4184ee08ddbb5d046e6d57d  ./16-ai-quality-contract.md
+ec77b7ad1a03cbab26b981e88a75ca0cbac0ea533d26a19690a67d4b30ad8877  ./17-defect-quality-management.md
+31a0bbe890b264165bad15c70402782be3001f7f81f20e2e0fb03b0514ee5659  ./18-testing-adrs.md
+bfe6d023da61b414bdeba93588501bf82d0f8e2f6178804d745c8e6323214647  ./19-acceptance-checklist.md
+24b3a5e68bf4f5b56e346eeb8dda570b956bdb327494b1667aa50413f83eaeca  ./20-phase0-completion.md
+5319cced70a2e71f8a4ffc20ed0edaebc9824f345f54318238de33c38515c19a  ./21-final-verdict.md
