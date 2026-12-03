@@ -19,7 +19,6 @@ def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings(_env_file=None)
 
 
-
 def test_sqlite_url_is_rejected() -> None:
     with pytest.raises(ValidationError):
         DatabaseSettings(url="sqlite:///./pyrb.db")
