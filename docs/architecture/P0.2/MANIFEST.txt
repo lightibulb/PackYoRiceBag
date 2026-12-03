@@ -1,11 +1,10 @@
-PackYoRiceBag P0.2 specification manifest
-Generated: Wed Dec  2 23:57:19 PKT 2026
-Target: /data/data/com.termux/files/home/pyrb/docs/architecture/P0.2
-Scope: documentation only - no application scaffolding created
-----------------------------------------
+PackYoRiceBag P0.2 manifest
+Updated: Thu Dec  3 07:37:40 PKT 2026
+P0.F.1 applied
+----
      235 words  00-INDEX.md
      486 words  01-p01-decision-extraction.md
-     692 words  02-repository-tree.md
+     713 words  02-repository-tree.md
      396 words  03-directory-guide.md
      471 words  04-backend-structure.md
      273 words  05-frontend-structure.md
@@ -20,20 +19,3 @@ Scope: documentation only - no application scaffolding created
      265 words  14-project-continuity.md
      272 words  15-readiness-checklist.md
      505 words  16-final-verdict.md
-2f3c032a81b54e007b2d91077f2b056ff7116cdf5c17733141fe3801d5a76e2c  ./00-INDEX.md
-9e99c6e3fa193af7fdcaf3fabcd221780e9b46b8ca74799a8fec807c65e8b02d  ./01-p01-decision-extraction.md
-993ae72f30730885af5153f1398b4206afad87b076ae4bbcdee4e6e4a7189143  ./02-repository-tree.md
-76142085863bd80b2082bdbe08d716f67406fb09a3ea7f47e31c96a9697199e8  ./03-directory-guide.md
-a062e378e8f8888130bbb22fb8f99cf1e9502e539db33d9804c58c3144592261  ./04-backend-structure.md
-ef196e7ba1c3680579de67b3931657898dafc55962d6e56857b3e9fe5bbb4a9e  ./05-frontend-structure.md
-994234fe8a9c16be2e5ee0efba620d57ea614c5369715fe66b3762fa57681023  ./06-dependency-matrix.md
-aa2fc5da5c9ca1a6bf86388658cb956e954490d875f1811dda2cf56e7da96696  ./07-shared-code-policy.md
-e76001234900a0c2165823255c8de74ac86b893f166ddb7b382d7f776a905dd2  ./08-naming-coding-standards.md
-f8539003d192152aab6c06ca95fd0329dc44a78ebb7bc463f2e7cdf31098647f  ./09-domain-logic-placement.md
-39e91e341bb2f7c45b788b681b8d66bda7c07972b6398830b9eb8dc27f4a1037  ./10-errors-observability.md
-52a39c3c3e3ccd3a028eecdcd385a98ab95c5dc9504ee0637825426af5a4c124  ./11-documentation-structure.md
-6b1a76dfc896803b4f042609c7d3f70feacd82932d9ef5c04e21044d0431a81c  ./12-testing-quality-gates.md
-7b822081603990f72b2c35e8b249644c2160036fb3d5394f5e95394b62979e25  ./13-git-ai-workflow.md
-1192310fbb6b2d4888c1b6b649077f8d04326e25fe956f250d5089f00a674477  ./14-project-continuity.md
-e0218e8e593a8b215c38a87a530944efc809c74825ad961e77b28bf37942aa3d  ./15-readiness-checklist.md
-8c54fcf8726697e94ef76895c3b1db8758545a61e87fe84d5a54f82d00731351  ./16-final-verdict.md

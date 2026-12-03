@@ -3,10 +3,10 @@
 Format: ID / Title / Status / Context / Options / Decision / Rationale / Consequences / Risks / Revisit.
 
 ## ADR-DB-001 PostgreSQL version and extensions
-Status: Proposed (pin pending host confirmation).
+Status: Accepted (pin pending host confirmation).
 Context: P0.1 chose PG 16/17; low-cost host; solo dev.
 Options: 16, 17, 18.
-Decision: target 17; fallback 16; same major dev/CI/prod; only pg_stat_statements initially.
+Decision: PostgreSQL 17 pinned. Fallback to 16 requires explicit superseding ADR.; same major dev/CI/prod; only pg_stat_statements initially.
 Rationale: 17 stable soak; 18 newer; minimal extensions.
 Consequences: pin recorded in STATUS before P0.4; minor patches prompt.
 Risks: host offers different major -> fallback 16 with re-test.

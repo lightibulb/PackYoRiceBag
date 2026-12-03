@@ -1,17 +1,10 @@
 PackYoRiceBag P0.F manifest
-Generated/updated: Thu Dec  3 02:10:17 PKT 2026
-Target: pyrb//docs/architecture/P0.F
-P0.F closure applied: 2026-12-03
-----------------------------------------
+Updated: Thu Dec  3 07:37:42 PKT 2026
+P0.F.1 applied
+----
      150 words  00-INDEX.md
-    1347 words  01-closure-resolutions.md
+    1360 words  01-closure-resolutions.md
      335 words  02-traceability-matrix.md
      329 words  03-verification-audit.md
      338 words  04-owner-confirmations-gates.md
      183 words  05-final-verdict.md
-f99c3b64763c083305d2a65b87731fcde8b2fc6ebe195391ff890ee83d7a4049  ./00-INDEX.md
-6671336e71bd6bd4a341533a197158284605dceeb2610d5ddabd243dffb25e51  ./01-closure-resolutions.md
-d10a5ac9bd26bf096ac7d950b1d15052ffc2991d132e2dc60172a3a4c2d50065  ./02-traceability-matrix.md
-476f9978d80e258bf71fbb9966a75588a339872273671fd7946fd7ab87fe6a39  ./03-verification-audit.md
-52fc3fa11c3e1e327de88c58647a8116b7cb5f432c8a9cf837cce388bf7a54f3  ./04-owner-confirmations-gates.md
-347bc85b68a4856b39115212e4a0c1d0f61ae129672aac27d689265e9e9d3980  ./05-final-verdict.md

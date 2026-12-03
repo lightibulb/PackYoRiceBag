@@ -1,0 +1,12 @@
+PackYoRiceBag P0.F1 manifest
+Updated: Thu Dec  3 07:37:42 PKT 2026
+P0.F.1 applied
+----
+     477 words  01-journal-enforcement-correction.md
+     159 words  02-uuidv7-compatibility.md
+      80 words  03-postgresql-17-propagation.md
+     112 words  04-adr-register-status.md
+      53 words  05-repository-tree-reconciliation.md
+      89 words  06-numbering-terminology.md
+     116 words  07-pg-stat-statements-provisioning.md
+     178 words  08-change-impact-matrix.md

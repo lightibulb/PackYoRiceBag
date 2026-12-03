@@ -56,7 +56,7 @@ Cite: PG 17 date/time types and time zones.
 | unique | uq_<table>_<cols> | uq_journal_source_kind |
 | check | ck_<table>_<rule> | ck_journal_line_debit_credit |
 | index | ix_<table>_<cols> | ix_movement_balance_key |
-| sequence | seq_<series> | seq_invoice_2026 |
+| number_series (logical) | ns_<org>_<branch>_<type>_<year> | ns_default_sales_invoice_2026 |
 | view | vw_<purpose> | vw_stock_on_hand |
 | materialized view | mvw_<purpose> | mvw_trial_balance |
 | trigger | tg_<table>_<rule> | tg_journal_line_posted_immutable |

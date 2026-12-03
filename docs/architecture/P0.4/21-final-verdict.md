@@ -59,3 +59,14 @@ rather than silently assumed. The project is READY FOR IMPLEMENTATION PLANNING.
 Implementation of inventory and finance must not be accepted until the concurrency and journal-
 balance proof suites have actually been executed and passed on the pinned PostgreSQL major.
 No implementation work is started by this document.
+
+<!-- P0F1-ADDENDUM-START -->
+## P0.F.1 Reconciliation Addendum
+Reconciled by docs/architecture/P0.F1/. T-02 journal status-transition enforcement
++ empty-journal rejection + direct-SQL bypass + 12-scenario matrix (specified, not
+executed). T-01 UUIDv7 via uuid6 (ADR-P0F1-001 Proposed). F-05 PG17 authoritative
+(DB-001 Accepted). T-04 docs/adr/ planned not actual. T-05 tree labeled TARGET.
+T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
+Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
+No business-policy value validated. No implementation claimed.
+<!-- P0F1-ADDENDUM-END -->

@@ -4,7 +4,7 @@ Inherited P0.1 risks remain canonical (R-01..R-22). P0.3 adds DB-specific risks.
 
 | ID | Risk / unknown | Type | Impact | Validation path | Gate for |
 |---|---|---|---|---|---|
-| DB-R-01 | PG major pin (16 vs 17) vs host | [O] | dev/prod drift | confirm host; record in STATUS | P0.4 |
+| DB-R-01 | PG major pin (17 confirmed) | RESOLVED | dev/prod drift | confirm host; record in STATUS | P0.4 |
 | DB-R-02 | ADR-009 locking proof (throughput, lock-order sufficiency) | [T] | race/latency | concurrency proof suite on real PG | inventory/finance acceptance |
 | DB-R-03 | deferred trigger overhead at journal volume | [T] | posting latency | benchmark 10k-line batch | ADR-008 monitoring |
 | DB-R-04 | hot balance-row contention | [T] | latency NFR miss | contention benchmark | ADR-009 acceptance |

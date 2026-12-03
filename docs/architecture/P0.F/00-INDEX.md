@@ -20,3 +20,14 @@ boundaries; P2 F-08 transactional numbering; P3 F-06 performance evidence requir
 
 Authority: P0.F clarifies/resolves ONLY the listed findings. It does not reopen accepted architecture,
 does not supersede Accepted ADRs, and does not validate any commercial/tax/accounting policy value.
+
+<!-- P0F1-ADDENDUM-START -->
+## P0.F.1 Reconciliation Addendum
+Reconciled by docs/architecture/P0.F1/. T-02 journal status-transition enforcement
++ empty-journal rejection + direct-SQL bypass + 12-scenario matrix (specified, not
+executed). T-01 UUIDv7 via uuid6 (ADR-P0F1-001 Proposed). F-05 PG17 authoritative
+(DB-001 Accepted). T-04 docs/adr/ planned not actual. T-05 tree labeled TARGET.
+T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
+Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
+No business-policy value validated. No implementation claimed.
+<!-- P0F1-ADDENDUM-END -->

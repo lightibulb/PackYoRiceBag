@@ -1,7 +1,7 @@
-PackYoRiceBag P0.1 specification manifest
-Generated: Wed Dec  2 23:25:48 PKT 2026
-Target: /data/data/com.termux/files/home/storage/emulated/0/pyrb/docs/architecture/P0.1
-----------------------------------------
+PackYoRiceBag P0.1 manifest
+Updated: Thu Dec  3 07:37:39 PKT 2026
+P0.F.1 applied
+----
      387 words  00-INDEX.md
      509 words  01-executive-summary.md
      990 words  02-technology-matrix.md
@@ -34,35 +34,3 @@ Target: /data/data/com.termux/files/home/storage/emulated/0/pyrb/docs/architectu
      154 words  adr/ADR-013-deployment.md
      118 words  adr/ADR-014-tenancy-isolation.md
      135 words  adr/ADR-015-configurable-policies.md
-1691adbf6ba91c399f5082c4b184a8f17e32f4a4a0cf8f7592f68e38f93f4ed7  ./00-INDEX.md
-6b35dfdb0a827ce2ec31be7105e80b49240b705662d2ede5bd94b8609fc28f7c  ./01-executive-summary.md
-42bb30ff1c044f84719f70f175f495806d73f95dfc3b466c768f16d8c4c14776  ./02-technology-matrix.md
-1ec15d5e759834f8d81ff2be0d15fdfc9855b33e5b87484ccf3b48595fea85c6  ./03-system-context.md
-a63f9de300a1a94137aaf4ebdfc0e1452ceed9b0719150a3119b634295c530ad  ./04-container-architecture.md
-af736548c3b2058a6bd0fe0d32c2af10b8f4a78bcdc122d775c405cd5cef975b  ./05-bounded-contexts.md
-a48b53e6e2d5f36619f244dc33c570e0716921f1b7e14404b239e770ea8390fc  ./06-domain-model.md
-7d4e5ab31d19610972bfd847c050078a7566a1fd95a19c516937560d0eb0b142  ./07-inventory-architecture.md
-11eb069c0fab03ef6b74d5abdcc85c6b48566859540362b50f2541389003a8a3  ./08-production-costing.md
-e4c4c59dc25ad09d949af7f94941957ca3cb8dab617c2e6c412fa3d81266208f  ./09-financial-architecture.md
-b379299d46bae818d4c5546946d813f7b99a3b5644772069f130a0c46914d7d4  ./10-transactions-concurrency.md
-6ae614c27136aed9a8b6fa8e6cca636d16ba52974069d983145ebdd86a77f0fe  ./11-api-security-lifecycle.md
-1cc59d7087625d93c056243bfdddcdf6b5a53298984bb6f1805391723cb5081d  ./12-nonfunctional-requirements.md
-6280c202c85c9cfd72101cef5949588ac23ea12fac4faef435fe312a930d6623  ./13-deployment-operations.md
-db17dec1c100303cccbbbc461d889b468d168b76f8a91e07cbd4a170a1a0eb9f  ./15-risks-open-decisions.md
-101ffdf0551397107008ddb0088a9b6657beeb22343ec9b13fa087f144943fc6  ./16-implementation-constraints.md
-2c2b1113356f85d47c744df9926c29060ede4d65dfc4e5cef57c571cb96e16e9  ./17-final-recommendation.md
-acbdd0b1dfd526b6880ec56782509d53139563cfd91c9b00dc6cd0046348da69  ./adr/ADR-001-architecture-style.md
-7ef36d4b5757e1ddd170c040ec2245f0d13fbb83d9dadf1dffdca9079c784307  ./adr/ADR-002-backend-framework.md
-b02460823bfee5f07f8505b9c3aec0759dd4663f381cc4a53a0dbfd8cb17981a  ./adr/ADR-003-frontend-framework.md
-cb5f156c6e74c34d054981f76db7bf9f01ef27109b097d60bc7470e1c8fce2e5  ./adr/ADR-004-database.md
-9040f17a5fe24e8a53d01f011d79a8c53fcac532112fce2974ba24360ea072c2  ./adr/ADR-005-module-boundaries.md
-60fd3b83524441e3cd9476de5b34d09b27bcffecddfe73bc86703c0261247e42  ./adr/ADR-006-api-architecture.md
-56b1d1a311e86ebf7679cc213e8ce4dacae0fc135037ff938f12013bade42bac  ./adr/ADR-007-inventory-ledger.md
-5e55e292c3bc46defe7c29ebf0b60b78272390ab918342399f108be367c37977  ./adr/ADR-008-financial-ledger.md
-705ec63bc31e4d40e93a3ad5aa6fc7ce6dbf16e648554a2e8c908dbaf34b4096  ./adr/ADR-009-transactions-locking.md
-ce2c597d71cf57811f4ebdadb0fb848f492a4c199d28c641386b62eae88a036c  ./adr/ADR-010-authentication-authorization.md
-e0e1c22a149903d72249468f8b59f4ecdab37c6d463609135ee587166c515211  ./adr/ADR-011-orm-migrations.md
-c5febf6caf1df0e73137916f96f05b837c041a8c8aea93d9dc9a15228bf73fcc  ./adr/ADR-012-background-processing.md
-d14ffa76d231877e8b520597190b91fa48f90922fff0670b08c2841e0a6b83c6  ./adr/ADR-013-deployment.md
-267020f7d17fd86af6e9120e17bb258963a7d453a1cc7fe044f9aff442342e26  ./adr/ADR-014-tenancy-isolation.md
-6ecf2d66d5898e0082bfbd067482c4609bb39ec9c1d61abecc220bb34c456018  ./adr/ADR-015-configurable-policies.md

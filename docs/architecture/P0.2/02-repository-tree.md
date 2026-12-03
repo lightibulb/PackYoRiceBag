@@ -1,5 +1,9 @@
 # D2. Complete Repository Tree
 
+> **P0.F.1 NOTE:** TARGET structure only; NOT current repo contents.
+> P0.F F-01 corrected tree supersedes inconsistencies herein.
+> See docs/architecture/P0.F1/05-repository-tree-reconciliation.md.
+
 Monorepo. One backend deployable, one frontend SPA, one database, one migration history.
 Module internals shown for inventory (full) and org (lean); others follow their profile (D4).
 Create subdirectories only when the module is built. No speculative empty folders.

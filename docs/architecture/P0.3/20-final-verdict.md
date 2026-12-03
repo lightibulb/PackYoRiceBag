@@ -48,7 +48,7 @@ all commercial/tax/retention values [O].
 12. Recovery verified by restore drills, not by backup existence.
 
 ## Unresolved risks
-DB-R-01 PG pin; DB-R-02/03/04/09/10 performance proofs; DB-R-05 AVCO backdating; DB-R-06 retention law;
+DB-R-01 PG 17 pinned (RESOLVED); DB-R-02/03/04/09/10 performance proofs; DB-R-05 AVCO backdating; DB-R-06 retention law;
 DB-R-07 tax numbering; DB-R-08 host profile; DB-R-11 module role trade-off; DB-R-12 non-txn migration
 cleanup; DB-R-13 backup cost; DB-R-14 commingling practice; DB-R-15 loss bands; DB-R-16 rounding;
 DB-R-17 FX. Inherited P0.1 R-01..R-22 remain canonical.
@@ -77,3 +77,14 @@ traceability clarified (D1 refinement 2, D6/D7) so lot lineage is not lost when 
 COMPLETE WITH GATES. Specification issued; no database, migrations, ORM models, or code created.
 P0.4 may start only after checklist rows 1-2 and 15 are confirmed. Inventory/finance implementation
 acceptance remains gated on ADR-009/DB-009 and ADR-008/DB-008 proof tests. No P0.4 work is started.
+
+<!-- P0F1-ADDENDUM-START -->
+## P0.F.1 Reconciliation Addendum
+Reconciled by docs/architecture/P0.F1/. T-02 journal status-transition enforcement
++ empty-journal rejection + direct-SQL bypass + 12-scenario matrix (specified, not
+executed). T-01 UUIDv7 via uuid6 (ADR-P0F1-001 Proposed). F-05 PG17 authoritative
+(DB-001 Accepted). T-04 docs/adr/ planned not actual. T-05 tree labeled TARGET.
+T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
+Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
+No business-policy value validated. No implementation claimed.
+<!-- P0F1-ADDENDUM-END -->

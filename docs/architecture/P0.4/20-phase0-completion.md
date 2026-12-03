@@ -18,7 +18,7 @@ scoping plus composite FKs; policies as effective-dated configuration; real-PG t
 concurrency proofs; staged GitHub Actions pipeline with anti-green-washing gates.
 
 ## Outstanding documentation gaps (must be closed, not ignored)
-1. PG major pin unconfirmed (P0.3 DB-R-01) — blocks CI environment finalization.
+1. PG major pin RESOLVED: PostgreSQL 17 (P0.F.1) — blocks CI environment finalization.
 2. Host deployment profile undecided (ADR-013) — blocks backup/RPO finalization and perf calibration.
 3. ADR-009 / DB-009 locking acceptance still Proposed — proof suite specified but unexecuted.
 4. ADR-008 / DB-008 trigger proofs specified but unexecuted.

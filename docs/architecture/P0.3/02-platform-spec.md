@@ -1,7 +1,7 @@
 # D2. Database Platform Specification
 
 ## PostgreSQL version strategy
-Recommendation [R]: PostgreSQL 17 as target major; PostgreSQL 16 acceptable fallback if host
+Recommendation [R]: PostgreSQL 17 pinned (ADR-DB-001 Accepted via P0.F) if host
 requires it. PostgreSQL 18 exists but is NOT chosen initially (newer major, less soak time for a
 solo-dev ERP). Final pin recorded in STATUS before P0.4. Dev, CI, and production MUST run the same
 major version. Minor versions patched promptly.
@@ -14,6 +14,7 @@ restore or pg_upgrade on a staging clone; never in-place untested. Cite: Postgre
 | Extension | Initial? | Justification |
 |---|---|---|
 | pg_stat_statements | YES | query performance observability (P0.1 D13); contrib, low cost |
+   Provisioning requires BOTH shared_preload_libraries (server restart) AND CREATE EXTENSION (database DDL). See P0.F1/07-pg-stat-statements-provisioning.md.
 | pgcrypto | NO | Argon2id in app; no DB-side crypto need |
 | uuid-ossp | NO | UUIDv7 generated in app (P0.1 rule 7) |
 | pg_trgm | NO | fuzzy search only if measured need; deferred |

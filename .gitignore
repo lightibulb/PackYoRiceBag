@@ -1,0 +1,6 @@
+
+# P0.F.1: temporary dump dir must never be recreated
+.packyoricebag-docs/
+
+# P0.F.1: temporary dump dir must never be recreated
+.PackYoRiceBag-docs/

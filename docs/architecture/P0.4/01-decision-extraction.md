@@ -4,7 +4,7 @@
 |---|---|---|---|
 | P0.1 ADR-002 | Python 3.12 + FastAPI SYNC def endpoints; SQLAlchemy 2.0 sync | Accepted | pytest sync tests; no async DB test mode; TestClient against app factory |
 | P0.1 ADR-003 | React 18 + TS + Vite; TanStack Query; RHF+Zod | Accepted | Vitest + React Testing Library; no SSR test harness |
-| P0.1 ADR-004 / P0.3 DB-001 | PostgreSQL 17 target, 16 fallback; pin pending | Proposed pin | CI PG service MUST match pinned major exactly |
+| P0.1 ADR-004 / P0.3 DB-001 | PostgreSQL 17 target, 16 fallback; pin pending | RESOLVED: PG 17 (P0.F.1) | CI PG service MUST match pinned major exactly |
 | P0.1 ADR-005 / P0.2 D6 | 14 modules + platform; facade-only imports | Accepted | architecture tests are blocking gates |
 | P0.1 ADR-007 / P0.3 DB-006 | hybrid inventory ledger + balances; zero drift | Accepted | reconciliation tests mandatory; drift tolerance zero |
 | P0.1 ADR-008 / P0.3 DB-008 | journal balance via app + DEFERRED constraint trigger | Accepted, proof gate | trigger proof tests are release-blocking |

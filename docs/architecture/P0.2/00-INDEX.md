@@ -29,3 +29,14 @@ Evidence tags: [V] verified / prior decision; [R] recommendation derived from P0
 This phase fixes layout, boundaries, naming, standards, logic ownership, precision,
 errors, testing, gates, git/AI workflow, continuity. It creates NO code, NO migrations,
 NO SQL schema, NO components, NO new infrastructure, NO business-policy values.
+
+<!-- P0F1-ADDENDUM-START -->
+## P0.F.1 Reconciliation Addendum
+Reconciled by docs/architecture/P0.F1/. T-02 journal status-transition enforcement
++ empty-journal rejection + direct-SQL bypass + 12-scenario matrix (specified, not
+executed). T-01 UUIDv7 via uuid6 (ADR-P0F1-001 Proposed). F-05 PG17 authoritative
+(DB-001 Accepted). T-04 docs/adr/ planned not actual. T-05 tree labeled TARGET.
+T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
+Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
+No business-policy value validated. No implementation claimed.
+<!-- P0F1-ADDENDUM-END -->

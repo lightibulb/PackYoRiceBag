@@ -10,9 +10,9 @@ Correction [R]:
   backend/src/pyrb/modules/<module>/README.md (P0.2 D11).
 - e2e/ uses Playwright from frontend devDependencies; no separate e2e package.json.
 - docs/architecture/ contains P0.1, P0.2, P0.3, P0.4, P0.F.
-- docs/adr/ is the living ADR register; P0.1/adr/ remains the historical founding set.
+- docs/adr/ is the PLANNED canonical ADR register (not yet created; founding ADRs in docs/architecture/P0.1/adr/); P0.1/adr/ remains the historical founding set.
 
-Canonical tree (corrected; exemplars not duplicated):
+Canonical TARGET tree (PLANNED, not actual repo state; exemplars not duplicated):
     pyrb/
     ├── README.md, CHANGELOG.md, .gitignore, .editorconfig
     ├── .github/workflows/            ci.yml, release.yml (specified, not created here)

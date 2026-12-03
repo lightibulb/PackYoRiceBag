@@ -3,7 +3,7 @@
 | # | Criterion | Verification | Status |
 |---|---|---|---|
 | 1 | P0.4 spec generated and read by owner | files present under docs/architecture/P0.4 | pending owner |
-| 2 | PG major pin confirmed and used by CI config plan | STATUS + D14 | pending |
+| 2 | PG major pin confirmed (17) | STATUS + D14 | RESOLVED (P0.F.1) |
 | 3 | Test categories mapped to P0.2 paths | D4 reviewed | ready |
 | 4 | Marker taxonomy + final union gate defined | D2/D15 | ready |
 | 5 | Real-PG mandate and SQLite prohibition restated | D3/D6 | ready |

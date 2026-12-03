@@ -59,3 +59,14 @@ Proceed to P0.2 (detailed domain/data specification and validation planning) —
 Implementation of inventory/finance cores is additionally gated on: ADR-009 proof suite passing,
 ADR-008 trigger proof tests, and policy-value validations for the module being built.
 No P0.2 work is started by this document.
+
+<!-- P0F1-ADDENDUM-START -->
+## P0.F.1 Reconciliation Addendum
+Reconciled by docs/architecture/P0.F1/. T-02 journal status-transition enforcement
++ empty-journal rejection + direct-SQL bypass + 12-scenario matrix (specified, not
+executed). T-01 UUIDv7 via uuid6 (ADR-P0F1-001 Proposed). F-05 PG17 authoritative
+(DB-001 Accepted). T-04 docs/adr/ planned not actual. T-05 tree labeled TARGET.
+T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
+Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
+No business-policy value validated. No implementation claimed.
+<!-- P0F1-ADDENDUM-END -->
