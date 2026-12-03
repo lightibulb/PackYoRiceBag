@@ -4,8 +4,8 @@
 |---|---|---|---|
 | 1 | P0.3 spec generated and read by owner | files exist under docs/architecture/P0.3 | pending owner |
 | 2 | PG major pin confirmed (17 target, 16 fallback) | recorded in STATUS + guides | pending |
-| 3 | ADR-009/DB-009 proof suite planned (scenarios 1-8) | test plan in D16 | ready |
-| 4 | ADR-008/DB-008 trigger proof tests planned | test plan in D16 | ready |
+| 3 | ADR-009/DB-009 proof suite and contention benchmarks | real-PG concurrent tests + benchmark evidence | blocked |
+| 4 | ADR-008/DB-008 trigger proof tests | direct-SQL and real-PG concurrency proof suite | blocked |
 | 5 | Schema-per-module + role model accepted | D3/D10 reviewed | ready |
 | 6 | Composite FK org isolation accepted | D5/D10 reviewed | ready |
 | 7 | UUIDv7 + NumberSeries numbering accepted | D4 reviewed | ready |

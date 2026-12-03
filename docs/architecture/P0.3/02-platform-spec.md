@@ -1,10 +1,7 @@
 # D2. Database Platform Specification
 
 ## PostgreSQL version strategy
-Recommendation [R]: PostgreSQL 17 pinned (ADR-DB-001 Accepted via P0.F) if host
-requires it. PostgreSQL 18 exists but is NOT chosen initially (newer major, less soak time for a
-solo-dev ERP). Final pin recorded in STATUS before P0.4. Dev, CI, and production MUST run the same
-major version. Minor versions patched promptly.
+PostgreSQL 17 is the mandatory initial major version (ADR-DB-001). PostgreSQL 16 is not a fallback unless a superseding ADR explicitly approves it and the full proof suite is rerun. PostgreSQL 18 is not selected initially. Development, CI, and production MUST use the same major version; minor releases are patched promptly.
 
 Support policy [V]: PostgreSQL community supports each major for 5 years (PostgreSQL Versioning
 Policy). Plan upgrades before EOL; test on a restored copy first. Upgrade approach: logical dump/

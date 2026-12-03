@@ -1,7 +1,7 @@
 # Final Recommendation, Guarantees and P0.3 Verdict
 
 ## Recommended database architecture
-One PostgreSQL 17 (fallback 16) database per installation; schema per bounded context; UUIDv7 PKs;
+One PostgreSQL 17 database per installation; schema per bounded context; UUIDv7 PKs;
 NUMERIC money/qty/rates; composite org FKs + app-layer branch-scoped authorization (RLS deferred);
 hybrid append-only inventory ledger + transactional balances with zero-drift recompute; dedicated
 many-to-many lot genealogy with DAG checks; policy-aware mass balance; double-entry GL with app +
@@ -12,7 +12,7 @@ backups with quarterly restore drills; real-PG invariant/concurrency/migration t
 ## Major database ADR summary
 | ADR | Title | Status |
 |---|---|---|
-| DB-001 | PG version + extensions | Proposed (pin pending) |
+| DB-001 | PG version + extensions | Accepted (PostgreSQL 17 mandatory) |
 | DB-002 | topology + schemas | Accepted |
 | DB-003 | identifiers + numbering | Accepted |
 | DB-004 | types + precision | Accepted |

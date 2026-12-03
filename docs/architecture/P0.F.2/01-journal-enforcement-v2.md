@@ -10,10 +10,8 @@ Superuser can disable triggers; mitigate by least privilege, no ALTER on tables 
 runtime roles, and audit. TRUNCATE bypasses row triggers; blocked by statement
 trigger + REVOKE TRUNCATE.
 
-## Lock resource
-journal_entry row is the authoritative lock target. Any line mutation or status
-change requires SELECT FOR UPDATE on the parent entry first (application rule).
-DB deferred validation is the backstop, not the primary serialization mechanism.
+## Lock resource and database-side serialization (proof required)
+The journal_entry row is the logical serialization key, but an application-only SELECT FOR UPDATE convention is NOT a database guarantee. Every trigger/function path that mutates journal_line, changes journal_entry status, creates a reversal, or closes a fiscal period must acquire the required parent/period locks itself using one documented global lock order. For a line moved between entries, lock both parent rows in deterministic key order before validating either. Posting and period close must use a compatible period-row lock protocol. The exact SQL must be implemented against the actual schema and tested with overlapping transactions; do not mark this design accepted until those tests pass.
 
 ## Single-row CHECK constraints (cannot span rows)
 journal_line: debit >= 0, credit >= 0, NOT (debit > 0 AND credit > 0).
@@ -25,14 +23,13 @@ Partial unique index: (source_module, source_doc_id, posting_kind)
 ## Trigger set (all ENABLE ALWAYS)
 T1 journal_line AFTER INSERT OR UPDATE OR DELETE CONSTRAINT TRIGGER
    DEFERRABLE INITIALLY DEFERRED ROW. Enqueue OLD.entry_id and NEW.entry_id
-   (both if entry_id changed). At COMMIT drain pending set and run STRUCTURAL
-   validation for each distinct entry whose final status IN ('posted','reversed').
+   (both if entry_id changed). Deferred constraint triggers are row-level and are queued per affected row. Deferral changes execution time, not event cardinality. If a transaction-local pending-ID table is used to deduplicate work, its enqueue/drain lifecycle, transaction isolation behaviour, rollback semantics, and trigger ordering must be implemented and tested. Otherwise explicitly accept per-row revalidation and benchmark it; do not claim one validation per distinct entry without proof.
 T2 journal_entry AFTER INSERT OR UPDATE OF status CONSTRAINT TRIGGER
    DEFERRABLE INITIALLY DEFERRED ROW. Enqueue NEW.id (and OLD.id if changed).
    At COMMIT run STRUCTURAL validation; additionally run TRANSITION validation
    when the entry is newly posted in this transaction (covers INSERT-as-posted
    and draft->posted with no line mutation).
-T3 journal_line BEFORE UPDATE OR DELETE immediate. Reject if OLD parent or NEW
+T3 journal_line BEFORE INSERT OR UPDATE OR DELETE immediate. For INSERT, inspect NEW.entry_id; for UPDATE/DELETE inspect OLD and NEW parent entries. Reject any operation that would add, alter, move, or remove a line belonging to a posted/reversed entry. The database-side serialization protocol must be implemented and proven independently of application conventions. Reject if OLD parent or NEW
    parent status IN ('posted','reversed'). Blocks moves into/out of finalized
    entries and any mutation of finalized lines.
 T4 journal_entry BEFORE UPDATE immediate. If OLD.status='posted', allow only
@@ -55,7 +52,7 @@ TRANSITION (only when newly posted in this txn):
   - fiscal period open else journal.period_closed.
   - source uniqueness (partial unique index) else journal.duplicate_source.
   - posting metadata complete (posted_at, posted_by, period, org, branch, currency).
-  - reversal contra-entry must itself satisfy STRUCTURAL + TRANSITION.
+  - reversal linkage must be enforced transactionally: referenced reversal exists, is posted and balanced, is a true contra-entry for the original, matches org/branch/currency, is linked exactly once, and cannot be reused to reverse another original. Implement with schema constraints plus a DB-owned transactional validation path; a status whitelist alone is insufficient.
 
 ## Pending-set dedup (correctness must not depend on it)
 Implementation SHOULD use a transaction-local temp table ON COMMIT DELETE ROWS
@@ -65,10 +62,8 @@ MUST cover multi-line transactions, entry_id moves, and rollback of pending rows
 
 ## Concurrency
 - Same-source double post: partial unique index -> 23505.
-- Line mutation racing with posting: entry-row FOR UPDATE serializes; deferred
-  validation sees final committed state.
-- Period close racing posting: poster FOR SHARE / closer FOR UPDATE on period row;
-  TRANSITION check re-verifies at COMMIT.
+- Line mutation racing with posting: must be serialized by database-owned trigger/function locking, not by caller discipline; prove both transaction orders.
+- Period close racing posting: define and implement a single period-row lock order for both operations; prove both transaction orders and rollback behaviour.
 
 ## Direct SQL
 All triggers fire regardless of client. CHECKs + partial unique index + triggers
@@ -92,7 +87,7 @@ for the guarantee.
 | 11 | posted entry: edit non-whitelisted column | reject journal.entry_immutable |
 | 12 | posted entry: DELETE | reject journal.entry_immutable |
 | 13 | TRUNCATE journal_line / journal_entry | reject |
-| 14 | multi-mutation txn (del 3, ins 2, post) | evaluated once on final state |
+| 14 | multi-mutation txn (del 3, ins 2, post) | final state validated correctly; deduplication only if separately implemented and proven |
 | 15 | direct SQL status='posted' unbalanced | abort journal.unbalanced |
 | 16 | app vs DB validation agree | same invariant; app better code |
 | 17 | rollback after partial inserts | no posted journal persists |

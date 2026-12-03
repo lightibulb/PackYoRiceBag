@@ -1,0 +1,56 @@
+{
+  "generated_at_utc": "2026-12-03T05:28:25.887770+00:00",
+  "repo": "/storage/emulated/0/projects/pyrb",
+  "changes": [
+    {
+      "path": "docs/architecture/P0.F.2/01-journal-enforcement-v2.md",
+      "description": "T3 now explicitly covers INSERT; lock section now distinguishes app convention from DB guarantee; removed unproven concurrency guarantees; corrected deferred-trigger cardinality claim; specified reversal-linkage invariants",
+      "before_sha256": "1c51a57ef9edae9505f99f33e4b8e9eb207fdbed6177004b7acbc2a7442ccc7c",
+      "after_sha256": "d5b0e3d43505e2c5d4f485313a4420d56b41371e1a06f81603eb52ee4e0754a2",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.3/02-platform-spec.md",
+      "description": "normalized PostgreSQL 17 policy: Recommendation [R]: PostgreSQL 17 pinned (ADR-DB...",
+      "before_sha256": "094c3d91a7911f02c71866c31ef531450dfdc9692d7a836aa01a50481fe10d67",
+      "after_sha256": "ab753e67fa18843ec78f36b41cc00062fcdb2f339614fa21f3da749d659daaa5",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.3/20-final-verdict.md",
+      "description": "normalized PostgreSQL 17 policy: One PostgreSQL 17 (fallback 16) database per ins...",
+      "before_sha256": "a58e0038361c83bb0ae91149ba71fdb4d892ea57d92e6e568ae00365cf81f382",
+      "after_sha256": "21226e09c3941d245d925fad8c663da53a8aba93537e9ebbc7f7b870f93c611b",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.4/03-tooling.md",
+      "description": "normalized PostgreSQL 17 policy: CI: PostgreSQL service container at the PINNED m...",
+      "before_sha256": "7cf27d2f42411e9996294f063329f50dd61d6f6fda96a135a6d3f92e143425ab",
+      "after_sha256": "46c9aabd9c6f95ce6695a160e864c41ed2680fd73b9d75c2e9d0c44931b74434",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.3/17-database-adrs.md",
+      "description": "set ADR-DB-009 to Proposed pending proof",
+      "before_sha256": "645cee28b1f6db1d86026e0f2caada8f2e2c2ef54e9da24d72ae8652415c8ed9",
+      "after_sha256": "08178b6922d9c65e9a04b71af4d13cb74e755eaad69ede4701e0f1d198b1bac2",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.3/19-readiness-checklist.md",
+      "description": "marked journal and locking proof gates blocked",
+      "before_sha256": "aa3475c968035ce472b76dd4995102c8268e845175f0da8a2e82c88442f09188",
+      "after_sha256": "c1439a81de7a1442a848fc12d0b75bbfcf73a38ae5701c914305836f36e5cae7",
+      "changed": true
+    },
+    {
+      "path": "docs/architecture/P0.F1/07-pg-stat-statements-provisioning.md",
+      "description": "replaced obsolete pg_stat_statements provisioning guide",
+      "before_sha256": "037971be4d3cc379126645fff320b4040c6ae0a24cf6a8dd26b85269483fd758",
+      "after_sha256": "83a88ae6ffdde11f23aed7a20e2f8b3967102e8ce08dd3fdca692e078f97e0b3",
+      "changed": true
+    }
+  ],
+  "note": "Documentation-only guarded edits; database proof work remains blocked."
+}

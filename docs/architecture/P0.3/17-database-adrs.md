@@ -86,13 +86,13 @@ Risks: trigger misimplementation silently disabled -> CI proof tests.
 Revisit: measured overhead -> statement-level redesign.
 
 ## ADR-DB-009 Isolation and locking
-Status: Accepted (inherits P0.1 ADR-009 gate).
+Status: Proposed (acceptance blocked on PostgreSQL proof suite and contention benchmarks).
 Context: reservations/issues/period-close races.
 Options: RC+locks; SERIALIZABLE everywhere; optimistic-only; queue-per-key.
-Decision: READ COMMITTED + single-table key FOR UPDATE; post-lock predicate re-check; canonical sorted
+Proposed decision (not yet accepted): READ COMMITTED + single-table key FOR UPDATE; post-lock predicate re-check; canonical sorted
 multi-key order; advisory xact locks; bounded retry on 40P01/40001 with idempotency.
 Rationale: documented primitives; avoids SERIALIZABLE retry storms.
-Consequences: D10 scenario suite is release gate.
+Consequences: D10 scenario suite and contention benchmarks are mandatory acceptance gates.
 Risks: lock-ordering sufficiency and throughput UNVALIDATED [T].
 Revisit/acceptance: proof suite passes + contention benchmarks meet NFR.
 

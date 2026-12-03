@@ -36,7 +36,7 @@ Playwright (P0.1 approved). Runs in CI ONLY [V: browsers unavailable in Termux].
 Traces, screenshots, and video retained on failure.
 
 ## Database provisioning
-CI: PostgreSQL service container at the PINNED major (17 target, 16 fallback per P0.3 DB-001).
+CI: PostgreSQL 17 service container. No implicit PostgreSQL 16 fallback; changing the major requires a superseding ADR and a full proof-suite run.
 Local Termux: native PG cluster via pg_ctl. Per-worker template database created from migrated
 schema; each test gets a transaction-scoped or truncation-scoped clean slate (D13).
 SQLite is FORBIDDEN for any invariant/concurrency/constraint/migration test (P0.2 D12, P0.3 D16).
