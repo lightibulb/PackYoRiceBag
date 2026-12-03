@@ -52,3 +52,14 @@ posted issues -> create adjustment layers + differential journals in current ope
 trail; no silent AVCO recalculation. Late supplier invoices -> cost adjustment document, not restatement.
 Cost adjustments preserve original layers; new layers carry policy version. [O] Accountant validation
 required for AVCO backdating/recalculation policy before implementation.
+
+<!-- P0F2-JOURNAL -->
+## P0.F.2 journal-enforcement correction
+Authoritative design: docs/architecture/P0.F.2/01-journal-enforcement-v2.md.
+Prior line-only / four-trigger descriptions are superseded. Required coverage:
+INSERT-as-posted, draft->posted without line mutation, empty journals, line
+INSERT/UPDATE/DELETE, entry_id moves, entry DELETE, TRUNCATE, posted-column edits,
+reversed immutability, historical closed-period entries, partial unique source
+index, ENABLE ALWAYS triggers, entry-row FOR UPDATE lock, deferred COMMIT
+validation, and the 26-scenario acceptance matrix. Tests are specified, not executed.
+<!-- /P0F2-JOURNAL -->

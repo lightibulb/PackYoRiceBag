@@ -4,3 +4,5 @@
 
 # P0.F.1: temporary dump dir must never be recreated
 .PackYoRiceBag-docs/
+
+*p0f*-log-*

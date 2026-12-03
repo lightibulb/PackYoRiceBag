@@ -1,0 +1,10 @@
+PackYoRiceBag P0.F.2 manifest
+Updated: Thu Dec  3 09:29:15 PKT 2026
+P0.F.2 applied
+----
+     964 words  01-journal-enforcement-v2.md
+     135 words  02-postgresql-17-consistency.md
+     111 words  03-uuidv7-status.md
+      38 words  04-pg-stat-statements-correction.md
+      75 words  05-repository-inventory.md
+     170 words  08-change-impact-matrix.md

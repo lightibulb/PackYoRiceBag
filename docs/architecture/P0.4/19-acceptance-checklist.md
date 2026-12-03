@@ -26,3 +26,14 @@
 P0.4 is complete when rows 1-2 are confirmed by the owner; rows 3-20 are satisfied by this set.
 Implementation planning may then begin. Implementation acceptance still requires the ADR-009
 concurrency proof suite and ADR-008 trigger proofs to actually pass.
+
+<!-- P0F2-JOURNAL -->
+## P0.F.2 journal-enforcement correction
+Authoritative design: docs/architecture/P0.F.2/01-journal-enforcement-v2.md.
+Prior line-only / four-trigger descriptions are superseded. Required coverage:
+INSERT-as-posted, draft->posted without line mutation, empty journals, line
+INSERT/UPDATE/DELETE, entry_id moves, entry DELETE, TRUNCATE, posted-column edits,
+reversed immutability, historical closed-period entries, partial unique source
+index, ENABLE ALWAYS triggers, entry-row FOR UPDATE lock, deferred COMMIT
+validation, and the 26-scenario acceptance matrix. Tests are specified, not executed.
+<!-- /P0F2-JOURNAL -->

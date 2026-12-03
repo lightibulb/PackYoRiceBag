@@ -1,8 +1,8 @@
 PackYoRiceBag P0.2 manifest
-Updated: Thu Dec  3 07:37:40 PKT 2026
-P0.F.1 applied
+Updated: Thu Dec  3 09:29:13 PKT 2026
+P0.F.2 applied
 ----
-     235 words  00-INDEX.md
+     306 words  00-INDEX.md
      486 words  01-p01-decision-extraction.md
      713 words  02-repository-tree.md
      396 words  03-directory-guide.md
@@ -18,4 +18,4 @@ P0.F.1 applied
      383 words  13-git-ai-workflow.md
      265 words  14-project-continuity.md
      272 words  15-readiness-checklist.md
-     505 words  16-final-verdict.md
+     576 words  16-final-verdict.md

@@ -1,16 +1,16 @@
 PackYoRiceBag P0.3 manifest
-Updated: Thu Dec  3 07:37:41 PKT 2026
-P0.F.1 applied
+Updated: Thu Dec  3 09:29:13 PKT 2026
+P0.F.2 applied
 ----
-     242 words  00-INDEX.md
+     313 words  00-INDEX.md
      495 words  01-decision-extraction.md
-     450 words  02-platform-spec.md
+     452 words  02-platform-spec.md
      288 words  03-logical-organization.md
      534 words  04-types-naming.md
      338 words  05-integrity-relationships.md
      515 words  06-inventory-persistence.md
      350 words  07-production-persistence.md
-     527 words  08-financial-persistence.md
+     594 words  08-financial-persistence.md
      653 words  09-transactions-concurrency.md
      262 words  10-org-isolation.md
      242 words  11-sqlalchemy-conventions.md
@@ -19,7 +19,7 @@ P0.F.1 applied
      260 words  14-audit-retention.md
      255 words  15-backup-recovery.md
      323 words  16-testing-strategy.md
-    1003 words  17-database-adrs.md
+    1070 words  17-database-adrs.md
      430 words  18-risk-register.md
      285 words  19-readiness-checklist.md
-     724 words  20-final-verdict.md
+     795 words  20-final-verdict.md

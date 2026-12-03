@@ -70,3 +70,15 @@ T-03 NumberSeries disambiguated. T-06 pg_stat_statements two-step provisioning.
 Accepted ADRs preserved; ADR-009/013, DB-009/012/013, QA-007 remain Proposed/Deferred.
 No business-policy value validated. No implementation claimed.
 <!-- P0F1-ADDENDUM-END -->
+
+<!-- P0F2-ADDENDUM-START -->
+## P0.F.2 Technical Closure Verification Addendum
+Journal enforcement superseded by P0.F.2/01 (INSERT-posted, entry DELETE, TRUNCATE,
+entry_id moves, reversed immutability, closed-period historical, partial unique
+source index, ENABLE ALWAYS, entry-row lock, 26-scenario matrix; tests NOT executed).
+PostgreSQL 17 mandatory throughout P0.3/P0.4; DB-001 Accepted. UUIDv7 ADR-P0F1-001
+remains PROPOSED pending dependency verification. pg_stat_statements privileges and
+configuration corrected (superuser install; pg_read_all_stats; restart for max).
+Actual repository inventory generated; committed execution logs removed; manifests
+rebuilt. Phase 0 NOT FROZEN. See P0.F.2/07-verification-report.md.
+<!-- P0F2-ADDENDUM-END -->

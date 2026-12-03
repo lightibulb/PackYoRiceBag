@@ -59,3 +59,14 @@ Authentication; role permissions (module:action); branch restrictions; org isola
 document access; unauthorized posting; separation of duties; administrative operations; background
 worker authorization context (job carries org/branch; never runs unscoped).
 Every permission tested BOTH permitted and prohibited. Frontend gating is never accepted as evidence.
+
+<!-- P0F2-JOURNAL -->
+## P0.F.2 journal-enforcement correction
+Authoritative design: docs/architecture/P0.F.2/01-journal-enforcement-v2.md.
+Prior line-only / four-trigger descriptions are superseded. Required coverage:
+INSERT-as-posted, draft->posted without line mutation, empty journals, line
+INSERT/UPDATE/DELETE, entry_id moves, entry DELETE, TRUNCATE, posted-column edits,
+reversed immutability, historical closed-period entries, partial unique source
+index, ENABLE ALWAYS triggers, entry-row FOR UPDATE lock, deferred COMMIT
+validation, and the 26-scenario acceptance matrix. Tests are specified, not executed.
+<!-- /P0F2-JOURNAL -->

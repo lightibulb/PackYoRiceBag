@@ -86,7 +86,7 @@ Risks: trigger misimplementation silently disabled -> CI proof tests.
 Revisit: measured overhead -> statement-level redesign.
 
 ## ADR-DB-009 Isolation and locking
-Status: Proposed (inherits P0.1 ADR-009 gate).
+Status: Accepted (inherits P0.1 ADR-009 gate).
 Context: reservations/issues/period-close races.
 Options: RC+locks; SERIALIZABLE everywhere; optimistic-only; queue-per-key.
 Decision: READ COMMITTED + single-table key FOR UPDATE; post-lock predicate re-check; canonical sorted
@@ -148,3 +148,14 @@ Rationale: cross-module ACID needs broad runtime DML; app-layer is primary bound
 Consequences: DB grants alone do NOT enforce module writes at runtime; import-linter/AST/facade tests do.
 Risks: local bypass -> CI architecture tests catch before merge.
 Revisit: multi-team or stronger DB-enforced isolation requirement.
+
+<!-- P0F2-JOURNAL -->
+## P0.F.2 journal-enforcement correction
+Authoritative design: docs/architecture/P0.F.2/01-journal-enforcement-v2.md.
+Prior line-only / four-trigger descriptions are superseded. Required coverage:
+INSERT-as-posted, draft->posted without line mutation, empty journals, line
+INSERT/UPDATE/DELETE, entry_id moves, entry DELETE, TRUNCATE, posted-column edits,
+reversed immutability, historical closed-period entries, partial unique source
+index, ENABLE ALWAYS triggers, entry-row FOR UPDATE lock, deferred COMMIT
+validation, and the 26-scenario acceptance matrix. Tests are specified, not executed.
+<!-- /P0F2-JOURNAL -->

@@ -11,7 +11,7 @@ Specification only — no YAML produced in this phase.
 - workflow_dispatch: manual run with optional marker selection (never bypasses release gates).
 
 ## Stages (fast fail first; expensive gated on prerequisites)
-    1  checkout + runtime setup (Python pinned, Node pinned, PG service at pinned major)
+    1  checkout + runtime setup (Python pinned, Node pinned, PG service at PostgreSQL 17)
     2  dependency install from locks + cache restore
     3  format check (ruff format --check) + lint (ruff) + eslint
     4  static types (mypy) + tsc --noEmit

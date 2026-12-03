@@ -1,26 +1,26 @@
 PackYoRiceBag P0.4 manifest
-Updated: Thu Dec  3 07:37:41 PKT 2026
-P0.F.1 applied
+Updated: Thu Dec  3 09:29:14 PKT 2026
+P0.F.2 applied
 ----
-     249 words  00-INDEX.md
+     320 words  00-INDEX.md
      519 words  01-decision-extraction.md
      479 words  02-testing-philosophy.md
      422 words  03-tooling.md
      279 words  04-test-organization.md
      394 words  05-backend-testing.md
-     425 words  06-database-transaction-testing.md
+     492 words  06-database-transaction-testing.md
      553 words  07-concurrency-catalogue.md
-     514 words  08-domain-invariant-catalogue.md
+     581 words  08-domain-invariant-catalogue.md
      436 words  09-frontend-e2e.md
      349 words  10-numerical-property.md
      317 words  11-security-testing.md
      332 words  12-performance-testing.md
      295 words  13-test-data.md
      409 words  14-cicd-architecture.md
-     433 words  15-quality-gates.md
+     500 words  15-quality-gates.md
      415 words  16-ai-quality-contract.md
      383 words  17-defect-quality-management.md
      713 words  18-testing-adrs.md
-     350 words  19-acceptance-checklist.md
-     416 words  20-phase0-completion.md
-     550 words  21-final-verdict.md
+     417 words  19-acceptance-checklist.md
+     483 words  20-phase0-completion.md
+     621 words  21-final-verdict.md

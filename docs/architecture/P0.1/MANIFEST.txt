@@ -1,8 +1,8 @@
 PackYoRiceBag P0.1 manifest
-Updated: Thu Dec  3 07:37:39 PKT 2026
-P0.F.1 applied
+Updated: Thu Dec  3 09:29:12 PKT 2026
+P0.F.2 applied
 ----
-     387 words  00-INDEX.md
+     458 words  00-INDEX.md
      509 words  01-executive-summary.md
      990 words  02-technology-matrix.md
      201 words  03-system-context.md
@@ -18,7 +18,7 @@ P0.F.1 applied
      619 words  13-deployment-operations.md
      622 words  15-risks-open-decisions.md
      546 words  16-implementation-constraints.md
-     654 words  17-final-recommendation.md
+     725 words  17-final-recommendation.md
      145 words  adr/ADR-001-architecture-style.md
      123 words  adr/ADR-002-backend-framework.md
      102 words  adr/ADR-003-frontend-framework.md
@@ -26,7 +26,7 @@ P0.F.1 applied
      122 words  adr/ADR-005-module-boundaries.md
       96 words  adr/ADR-006-api-architecture.md
      122 words  adr/ADR-007-inventory-ledger.md
-     123 words  adr/ADR-008-financial-ledger.md
+     190 words  adr/ADR-008-financial-ledger.md
      147 words  adr/ADR-009-transactions-locking.md
      118 words  adr/ADR-010-authentication-authorization.md
      105 words  adr/ADR-011-orm-migrations.md
