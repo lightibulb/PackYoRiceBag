@@ -96,7 +96,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             title = HTTPStatus(exc.status_code).phrase
         except ValueError:
             title = "HTTP Error"
-        detail = exc.detail if isinstance(exc.detail, str) and exc.status_code < 500 else "Request failed."
+        client_safe = isinstance(exc.detail, str) and exc.status_code < 500
+        detail = exc.detail if client_safe else "Request failed."
         return _problem_response(
             status=exc.status_code,
             title=title,

@@ -1,0 +1,88 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyrb"
+version = "0.1.0"
+description = "PackYoRiceBag rice-mill ERP - modular monolith"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.32,<1.0",
+    "pydantic>=2.9,<3.0",
+    "pydantic-settings>=2.6,<3.0",
+    "sqlalchemy>=2.0.36,<2.1",
+    "psycopg>=3.2,<4.0",
+    "alembic>=1.14,<2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "pytest-cov>=5.0,<7.0",
+    "pytest-timeout>=2.3,<3.0",
+    "httpx>=0.27,<1.0",
+#    "ruff>=0.7,<1.0",
+    "mypy>=1.13,<2.0",
+    "pip-tools>=7.4,<8.0",
+    "pip-audit>=2.7,<3.0",
+    "bandit>=1.7,<2.0",
+    "import-linter>=2.0,<3.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pyrb"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "T20", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S107"]
+"tests/**/*" = ["S101", "S105", "S106", "S107"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+plugins = ["pydantic.mypy"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+warn_return_any = true
+warn_unused_configs = true
+strict_equality = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config --timeout=60"
+markers = [
+    "unit: pure tests, no database",
+    "integration: real PostgreSQL, single process",
+    "db: constraint/trigger/migration focused subset of integration",
+    "concurrency: real PostgreSQL, multi-connection competing operations",
+    "architecture: import/commit/privilege enforcement",
+    "security: authz, injection, leakage checks",
+    "slow: more than 2 seconds",
+    "perf: performance measurement, non-blocking",
+    "e2e: Playwright, CI only",
+    "manual: documented manual acceptance step",
+]
+asyncio_default_fixture_loop_scope = "function"
+
+
+[tool.coverage.run]
+branch = true
+source = ["pyrb"]
+
+[tool.coverage.report]
+show_missing = true

@@ -18,7 +18,12 @@ class AppError(Exception):
     title: str = "Internal Server Error"
     safe_detail: str = "An internal error occurred."
 
-    def __init__(self, detail: str | None = None, *, errors: list[dict[str, Any]] | None = None) -> None:
+    def __init__(
+        self,
+        detail: str | None = None,
+        *,
+        errors: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.detail = detail or self.safe_detail
         self.errors: list[dict[str, Any]] = errors or []
         super().__init__(self.detail)

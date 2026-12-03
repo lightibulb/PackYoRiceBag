@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -29,11 +31,12 @@ def test_env_override_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.app.environment == "test"
 
 
-def test_unknown_env_key_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PYRB_DATABASE__URL", VALID_URL)
-    monkeypatch.setenv("PYRB_NOT_A_FIELD", "1")
+def test_unknown_env_key_is_rejected(tmp_path: Path) -> None:
+    # pydantic-settings forbids unknown keys from a .env FILE (not from os.environ).
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"PYRB_DATABASE__URL={VALID_URL}\nPYRB_NOT_A_FIELD=1\n", encoding="utf-8")
     with pytest.raises(ValidationError):
-        Settings(_env_file=None)
+        Settings(_env_file=env_file)
 
 
 def test_production_rejects_debug(monkeypatch: pytest.MonkeyPatch) -> None:

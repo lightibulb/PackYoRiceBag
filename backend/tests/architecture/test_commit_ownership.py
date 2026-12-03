@@ -26,8 +26,12 @@ def test_no_transaction_control_outside_allowed_locations() -> None:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr in COMMIT_METHODS:
+            if (
+		isinstance(node, ast.Call) 
+		and isinstance(node.func, ast.Attribute) 
+		and node.func.attr in COMMIT_METHODS
+		):
+#                if node.func.attr in COMMIT_METHODS:
                     offenders.append(f"{path}: {node.func.attr}() at line {node.lineno}")
     assert not offenders, (
         "Transaction control must live only in command handlers/platform:\n"
@@ -40,8 +44,12 @@ def test_no_print_in_runtime_code() -> None:
     for path in _python_files():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id == "print":
+            if (
+		isinstance(node, ast.Call) 
+		and isinstance(node.func, ast.Name) 
+		and node.func.id == "print"
+		):
+#                if node.func.id == "print":
                     offenders.append(f"{path}: print() at line {node.lineno}")
     assert not offenders, (
         "print() is forbidden in runtime code, use logging:\n"
