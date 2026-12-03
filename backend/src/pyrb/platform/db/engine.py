@@ -49,5 +49,5 @@ def check_database(engine: Engine) -> None:
 def database_major_version(engine: Engine) -> int:
     """Return the server major version, e.g. 17. Used by the DB-001 pin test."""
     with engine.connect() as connection:
-        value = connection.execute(text("SHOW server_version_num")).scalar_one()
+        value: str = connection.execute(text("SHOW server_version_num")).scalar_one()
     return int(value) // 10000
