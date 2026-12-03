@@ -90,10 +90,8 @@ class Settings(BaseSettings):
     server: ServerSettings = ServerSettings()
     logging: LoggingSettings = LoggingSettings()
     security: SecuritySettings = SecuritySettings()
-    #    # Required: with no PYRB_DATABASE__URL this raises ValidationError at startup.
-    #   database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     # Required: with no PYRB_DATABASE__URL this raises ValidationError at startup.
-    database: DatabaseSettings = Field(default_factory=DatabaseSettings)  # type: ignore[call-arg]
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)  # type: ignore[arg-type]
 
     @model_validator(mode="after")
     def _production_guards(self) -> Self:
