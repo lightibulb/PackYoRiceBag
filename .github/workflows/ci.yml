@@ -1,0 +1,99 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.14"]
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pyrb
+          POSTGRES_PASSWORD: pyrb
+          POSTGRES_DB: pyrb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PYRB_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
+      PYRB_TEST_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
+      PYRB_APP__ENVIRONMENT: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install -y libpq5
+
+      - name: Install dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.lock ]; then
+            python -m pip install -r requirements.lock
+            python -m pip install -e . --no-deps
+          else
+            echo "requirements.lock missing; installing from pyproject, generate lock ASAP"
+            python -m pip install -e .[dev]
+          fi
+
+      - name: Format check
+        working-directory: backend
+        run: python -m ruff format --check src tests
+
+      - name: Lint
+        working-directory: backend
+        run: python -m ruff check src tests
+
+      - name: Type check
+        working-directory: backend
+        run: python -m mypy
+
+      - name: Import-linter architecture boundary
+        working-directory: backend
+        run: lint-imports --config .importlinter
+
+      - name: Bandit high severity only
+        working-directory: backend
+        run: python -m bandit -r src -lll
+
+      - name: Dependency audit
+        working-directory: backend
+        run: python -m pip_audit --progress-spinner off --desc
+
+      - name: Unit and architecture tests with coverage
+        working-directory: backend
+        run: python -m pytest -m "unit or architecture" -q --cov=pyrb --cov-report=xml --cov-report=term-missing
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.python-version }}
+          path: backend/coverage.xml
+
+      - name: Integration and db tests
+        working-directory: backend
+        run: python -m pytest -m "integration" -q
+
+      - name: Alembic upgrade on empty database
+        working-directory: backend
+        run: python -m alembic upgrade head

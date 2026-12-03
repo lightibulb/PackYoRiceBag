@@ -1,0 +1,80 @@
+# Getting Started, Termux
+
+This guide matches the actual repository at P1.1.
+No business logic exists yet.
+
+## Prerequisites
+
+- Termux with python 3.12 to 3.15. This device reports 3.14.10.
+- PostgreSQL 17 required by P0.3 ADR-DB-001. Not installed on this device yet.
+- libpq, provided by the postgresql package, for the pure-Python psycopg driver.
+
+## 1. Create and activate a virtual environment
+
+    cd /storage/emulated/0/projects/pyrb
+    python -m venv .venv
+    source .venv/bin/activate
+
+## 2. Install backend and dev dependencies
+
+    python -m pip install --upgrade pip
+    python -m pip install -e ./backend[dev]
+
+If pydantic-core fails to build, install Rust first:
+
+    pkg install rust binutils
+
+Then rerun the install. No Rust is currently installed on this device.
+
+## 3. Configure environment
+
+    cp backend/.env.example backend/.env
+
+Edit backend/.env and set a real local password in PYRB_DATABASE__URL.
+Never commit backend/.env.
+
+## 4. Install and start PostgreSQL, when ready
+
+    bash scripts/dev-termux-setup.sh
+
+This installs PostgreSQL, initializes a cluster, and creates pyrb and pyrb_test.
+It warns if the major version is not 17.
+
+## 5. Run the application
+
+    cd backend
+    python -m uvicorn pyrb.main:create_app --factory --host 127.0.0.1 --port 8000
+
+Health endpoints:
+
+- GET /healthz, liveness, never needs the database
+- GET /readyz, readiness, needs a live PostgreSQL, returns 503 problem+json otherwise
+
+## 6. Run tests
+
+No database needed for the fast subset:
+
+    bash scripts/test.sh "unit or architecture"
+
+Full local subset, needs dependencies installed, DB tests still require PostgreSQL:
+
+    bash scripts/check.sh
+
+Database tests, require PostgreSQL and PYRB_TEST_DATABASE__URL:
+
+    export PYRB_TEST_DATABASE__URL="postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test"
+    bash scripts/test.sh "integration"
+
+## 7. Quality checks
+
+bash scripts/check.sh runs format, lint, types, and the local test subset.
+It prints which mandatory categories were not run locally, such as concurrency, E2E, perf, and scans.
+CI is authoritative, see .github/workflows/ci.yml.
+
+## Common problems
+
+- requires a different Python: resolved by ADR-017, range widened below 3.15
+- psycopg cannot find libpq: install the postgresql package, it provides libpq
+- pydantic-core build failure: install Rust with pkg install rust binutils
+- PEP 668 externally-managed-environment: always use the venv from step 1
+- /readyz returns 503: PostgreSQL is not running or not reachable, that is correct behavior

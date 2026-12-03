@@ -1,0 +1,11 @@
+[importlinter]
+root_packages =
+    pyrb
+
+[importlinter:contract:platform-boundary]
+name = Platform kernel must not import business modules
+type = forbidden
+source_modules =
+    pyrb.platform
+forbidden_modules =
+    pyrb.modules

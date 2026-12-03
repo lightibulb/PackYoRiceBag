@@ -1,0 +1,66 @@
+"""Application composition root (P0.2 D4).
+
+One of the three permitted wide-import files, alongside worker.py (not yet created)
+and alembic/env.py. Contains wiring only: no business logic, no import-time connections,
+no startup auto-migration (P0.3 D12).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from pyrb.config import Settings, get_settings
+from pyrb.platform.db import create_database_engine, create_session_factory
+from pyrb.platform.log import configure_logging
+from pyrb.platform.web.errors import register_exception_handlers
+from pyrb.platform.web.health import router as health_router
+from pyrb.platform.web.middleware import RequestContextMiddleware
+
+logger = logging.getLogger("pyrb.app")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the application.
+
+    Tests pass an explicit Settings for isolation; the ASGI entrypoint uses the cached
+    environment-backed Settings. Engine creation is lazy, so the app starts without PostgreSQL.
+    """
+    resolved = settings if settings is not None else get_settings()
+    configure_logging(resolved.logging)
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        engine = create_database_engine(resolved.database)
+        application.state.db_engine = engine
+        application.state.session_factory = create_session_factory(engine)
+        logger.info(
+            "application.startup",
+            extra={
+                "service": resolved.logging.service,
+                "environment": resolved.app.environment,
+            },
+        )
+        try:
+            yield
+        finally:
+            engine.dispose()
+            logger.info("application.shutdown")
+
+    application = FastAPI(
+        title=resolved.app.name,
+        version=resolved.app.version,
+        debug=resolved.app.debug,
+        lifespan=lifespan,
+        docs_url="/docs" if resolved.app.docs_enabled else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if resolved.app.docs_enabled else None,
+    )
+    application.state.settings = resolved
+    application.add_middleware(RequestContextMiddleware)
+    register_exception_handlers(application)
+    application.include_router(health_router)
+    return application
