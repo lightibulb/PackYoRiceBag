@@ -13,9 +13,11 @@ from pyrb.config import DatabaseSettings, Settings
 VALID_URL = "postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb"
 
 
-def test_database_url_is_required() -> None:
+def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYRB_DATABASE__URL", raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
 
 
 def test_sqlite_url_is_rejected() -> None:
