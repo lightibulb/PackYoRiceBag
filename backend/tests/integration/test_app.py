@@ -1,11 +1,10 @@
 # Integration tests for application creation and liveness.
 # No PostgreSQL required.
-
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from pyrb.config import AppSettings, Settings
+from pyrb.config import AppSettings, SecuritySettings, Settings
 from pyrb.main import create_app
 
 
@@ -30,12 +29,13 @@ def test_openapi_available_in_development(settings: Settings) -> None:
 
 
 def test_docs_disabled_in_production(settings: Settings) -> None:
+    # Production guards require a Secure cookie; the dev fixture defaults it to False.
     prod = Settings(
         _env_file=None,
         app=AppSettings(environment="production", debug=False, docs_enabled=False),
         server=settings.server,
         logging=settings.logging,
-        security=settings.security,
+        security=SecuritySettings(cookie_secure=True),
         database=settings.database,
     )
     app = create_app(prod)

@@ -69,7 +69,7 @@ jobs:
 
       - name: Import-linter architecture boundary
         working-directory: backend
-        run: lint-imports --config .importlinter
+        run: lint-imports .importlinter
 
       - name: Bandit high severity only
         working-directory: backend
@@ -81,7 +81,7 @@ jobs:
 
       - name: Unit and architecture tests with coverage
         working-directory: backend
-        run: python -m pytest -m "unit or architecture" -q --cov=pyrb --cov-report=xml --cov-report=term-missing
+        run: python -m pytest tests/unit tests/architecture -q --cov=pyrb --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage artifact
         if: always()
@@ -90,10 +90,19 @@ jobs:
           name: coverage-${{ matrix.python-version }}
           path: backend/coverage.xml
 
+      - name: Migrate the test database BEFORE integration tests
+        working-directory: backend
+        run: python -m alembic upgrade head
+
       - name: Integration and db tests
         working-directory: backend
         run: python -m pytest -m "integration" -q
 
-      - name: Alembic upgrade on empty database
+      - name: Migration chain on a genuinely fresh database
         working-directory: backend
-        run: python -m alembic upgrade head
+        run: |
+          python -c "import sqlalchemy as sa; e = sa.create_engine('postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/postgres', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS pyrb_migrate_check')); c.execute(sa.text('CREATE DATABASE pyrb_migrate_check')); c.close(); e.dispose()"
+          export PYRB_DATABASE__URL="postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_migrate_check"
+          python -m alembic upgrade head
+          python -m alembic downgrade base
+          python -m alembic upgrade head

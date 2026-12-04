@@ -63,7 +63,7 @@ warn_redundant_casts = true
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config --timeout=60 -p no:asyncio"
+addopts = "-ra --strict-markers --strict-config --timeout=60 -p no:asyncio --tb=short"
 markers = [
     "unit: pure tests, no database",
     "integration: real PostgreSQL, single process",
