@@ -27,6 +27,8 @@ are UNMET, so no uuid6 dependency is added and platform/ids.py is not created.
 |---|---|---|
 | ADR-016 | Platform observability and web kernel | Proposed |
 | ADR-017 | Supported Python runtime range | Accepted |
+| ADR-018 | UUIDv7 generation without third-party dependency | Accepted |
+| ADR-019 | IAM authorization scoping and permission identifiers | Accepted |
 
 ## Promotion plan (not performed)
 P0.F1/04 specifies COPYING the founding ADRs into this directory with a supersession note,

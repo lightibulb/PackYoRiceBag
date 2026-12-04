@@ -67,12 +67,18 @@ class LoggingSettings(BaseModel):
 
 
 class SecuritySettings(BaseModel):
-    """RESERVED placeholders. No authentication is implemented in P1.1."""
+    """Authentication and session settings (P1.1c, ADR-010)."""
 
     model_config = ConfigDict(frozen=True)
 
     secret_key: SecretStr | None = None
-    session_cookie_name: str = "pyrb_session"
+    cookie_secure: bool = False
+    session_idle_timeout_minutes: int = Field(default=120, ge=1, le=1440)
+    session_absolute_timeout_days: int = Field(default=7, ge=1, le=30)
+    login_rate_per_minute: int = Field(default=10, ge=1, le=1000)
+    login_rate_burst: int = Field(default=5, ge=1, le=100)
+    lockout_max_failed_attempts: int = Field(default=5, ge=1, le=100)
+    lockout_duration_minutes: int = Field(default=15, ge=1, le=1440)
 
 
 class Settings(BaseSettings):
@@ -107,6 +113,8 @@ class Settings(BaseSettings):
             raise ValueError("logging.level DEBUG is not allowed in production")
         if self.database.echo:
             raise ValueError("database.echo must be false in production")
+        if not self.security.cookie_secure:
+            raise ValueError("security.cookie_secure must be true in production")
         return self
 
 

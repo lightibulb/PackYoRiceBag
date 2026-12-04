@@ -1,17 +1,15 @@
 # Project Status
 
-Current phase: P1.1, application foundation, IN PROGRESS
-Last completed phase: P0.4, quality specification, Complete with gates, P0.F.2 verdict
-Current scope: Establish a runnable backend foundation. No business logic.
-Approved decisions: ADR-001 to ADR-008, ADR-010 to ADR-012, ADR-014, ADR-015,
-DB-002 to DB-008, DB-010, DB-011, DB-014, QA-001 to QA-006, QA-008,
-ADR-017, Python runtime range, Accepted on 2026-12-03.
-Proposed or deferred: ADR-009, ADR-013, ADR-016, ADR-P0F1-001, DB-009, DB-012, DB-013,
-QA-007, QA-009.
-Open issues: see OPEN-ISSUES.md, R-xx, DB-R-xx, ENV-xx, DOC-xx.
-Known failures: none executed yet. Dependencies and PostgreSQL are not installed, so no
-tests, lint, type-check, or app startup have been run.
-Next task: create venv, install dependencies, run unit and architecture tests, then install
-PostgreSQL and run db-marked tests.
-Environment: Termux, Python 3.14.10, PostgreSQL NOT installed, libpq missing, Rust missing,
-branch main, last commit 98e4cf4.
+Current phase: P1.2 users, roles and permissions - batch 4 authored, NOT executed.
+Last completed phase: P1.1c authentication and sessions (authored, gates not run).
+Current scope: authorization foundation only. No business modules.
+Approved decisions: ADR-001..008, 010..012, 014, 015; DB-002..008, 010, 011, 014;
+QA-001..006, 008; ADR-017; ADR-018; ADR-019.
+Proposed or deferred: ADR-009, ADR-013, ADR-016, ADR-P0F1-001, DB-009, DB-012,
+DB-013, QA-007, QA-009.
+Open issues: see OPEN-ISSUES.md (R-xx, DB-R-xx, ENV-xx, DOC-xx, P11C-xx, P12-xx).
+Known failures: ruff F821 EscalationDeniedError was reported by the owner and is
+fixed in batch 4. No test suite has been executed by the agent.
+Next task: run ruff check, mypy, pytest unit/architecture; then install PostgreSQL 17,
+run alembic upgrade head, and run the db-marked suites.
+Environment: Termux, Python 3.14.10, ruff is a Termux binary (call ruff, not python -m ruff).

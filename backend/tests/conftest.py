@@ -94,3 +94,91 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker("integration")
         elif "/architecture/" in path:
             item.add_marker("architecture")
+
+
+class IamKit:
+    """Builder helpers for IAM integration tests. Each call commits its own rows."""
+
+    def __init__(self, session) -> None:
+        self.session = session
+
+    def user(self, *, active: bool = True):
+        from pyrb.modules.iam.application.auth_service import hash_password
+        from pyrb.modules.iam.infrastructure.models import User
+        from pyrb.platform.ids import uuid7
+
+        user = User(
+            id=uuid7(),
+            login_identity=f"u-{uuid7()}@example.com",
+            password_hash=hash_password("correct-horse-battery"),
+            display_name="Test User",
+            is_active=active,
+        )
+        self.session.add(user)
+        self.session.commit()
+        return user
+
+    def membership(self, user, org_id, *, active: bool = True):
+        from pyrb.modules.iam.infrastructure.models import Membership
+        from pyrb.platform.ids import uuid7
+
+        membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=active)
+        self.session.add(membership)
+        self.session.commit()
+        return membership
+
+    def role(self, org_id=None, *, system: bool = False, active: bool = True, codes=()):
+        from pyrb.modules.iam.infrastructure.authorization_repositories import (
+            PermissionRepository,
+        )
+        from pyrb.modules.iam.infrastructure.models import Role, RolePermission
+        from pyrb.platform.ids import uuid7
+
+        role = Role(
+            id=uuid7(),
+            org_id=None if system else org_id,
+            name=f"r-{uuid7()}",
+            description="test role",
+            is_system=system,
+            is_active=active,
+        )
+        self.session.add(role)
+        self.session.flush()
+        for permission in PermissionRepository(self.session).by_codes(frozenset(codes)):
+            self.session.add(
+                RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
+            )
+        self.session.commit()
+        return role
+
+    def grant(self, membership, role, org_id):
+        from pyrb.modules.iam.infrastructure.models import Grant
+        from pyrb.platform.ids import uuid7
+
+        grant = Grant(
+            id=uuid7(),
+            org_id=org_id,
+            membership_id=membership.id,
+            role_id=role.id,
+            granted_by_id=None,
+        )
+        self.session.add(grant)
+        self.session.commit()
+        return grant
+
+    def context(self, user_id, org_id, codes):
+        from pyrb.modules.iam.domain.authorization import AuthorizationContext
+
+        return AuthorizationContext(user_id=user_id, org_id=org_id, permissions=frozenset(codes))
+
+
+@pytest.fixture
+def iam_org_id():
+    from pyrb.platform.ids import uuid7
+
+    return uuid7()
+
+
+@pytest.fixture
+def iam_kit(db_session) -> IamKit:
+    return IamKit(db_session)

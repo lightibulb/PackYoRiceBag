@@ -61,3 +61,49 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 
 - PKG-01 Package and import name pyrb still unconfirmed, P0.2 D15 row 2, P0.F/04 item 1.
 - PKG-02 uuid6 not added, platform/ids.py deferred until ADR-P0F1-001 accepted.
+
+## P1.2 prerequisite gate, 2026-12-03
+
+- P12G-01 P1.1 authentication and sessions absent (agreed P1 list). P1.2 halted.
+  Correction P1.1c specified, pending owner approval D-01.
+- P12G-02 D-02 pending: permission string format. Approved P0.2 D7/D8 uses module:action.
+  P1.2 prompt examples use module.resource.action. Proposal: module:resource.action.
+- P12G-03 D-03 pending: org-scoped grants before org module exists. Proposal:
+  iam.membership.org_id UUID NOT NULL without FK; FK added in P1.3 expand-contract;
+  branch grants deferred to P1.3.
+- P12G-04 D-04 pending: UUIDv7 mechanism. Proposal: platform/ids.py uses stdlib uuid7
+  where available plus RFC 9562 fallback for 3.12 CI; no uuid6 dependency until the nine
+  P0.F.2/03 verification items are evidenced. ADR-018 Proposed.
+- DOC-16 P1 numbering drift: executed P1.1 was repository bootstrap; agreed P1.1 is
+  authentication and sessions. STATUS now records P1.1c as the completion correction.
+
+## P1.1c authentication and sessions, 2026-12-03
+
+- P11C-01 Route-owned commits: login/logout routes commit directly. Documented P1.1c pattern
+  (routes act as command handlers) until dedicated command handlers exist. Revisit in P1.2.
+- P11C-02 Sliding idle expiry is persisted only on state-changing requests. Read-only requests
+  do not extend idle expiry. Acceptable for P1.1c; revisit if UX requires read-activity extension.
+- P11C-03 cookie_secure defaults to false for local http development and is forced true in
+  production by the Settings guard. Verify deploy sets PYRB_APP__ENVIRONMENT=production.
+- P11C-04 Rate limiting and lockout/backoff on auth endpoints: IMPLEMENTED (P1.1c batch 3).
+  In-process token bucket on /api/v1/auth/login (per client IP) plus DB-backed lockout
+  (failed_login_count, locked_until on iam.user). Timing-equalized against account
+  enumeration. NOTE: behind a reverse proxy, real-IP forwarding must be configured in
+  deployment for per-client limiting to be effective.
+- P11C-05 Test DB accumulates fixture users across runs (uuid identities avoid collisions).
+  Reset or truncate the test DB periodically between full runs.
+
+## P1.2 authorization, batch 4
+
+- P12-01 FIXED: ruff F821 EscalationDeniedError undefined in application/authorization.py.
+  Root cause: missing import in batch 3. Pure policy moved to domain/authorization.py.
+- P12-02 FIXED: api layer imported infrastructure repositories. Reads now go through
+  application/queries.py and application/dto.py.
+- P12-03 FIXED: _role_response(role: object) would have failed mypy. Typed DTOs replace it.
+- P12-04 FIXED: no path to a first administrator. bootstrap_organization_admin added.
+- P12-05 OPEN: command handlers still return ORM objects; routes pass them to application
+  converters. Full DTO-only command returns is a later refinement.
+- P12-06 OPEN: membership.org_id and grant.org_id have no FK until P1.3 (ADR-019).
+- P12-07 OPEN: branch-scoped grants deferred to P1.3.
+- P12-08 OPEN: no permission cache by design; revisit only with measured evidence.
+- P12-09 TOOLING: ruff is a Termux binary. scripts/check.sh calls ruff directly.

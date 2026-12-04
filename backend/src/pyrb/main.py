@@ -14,6 +14,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from pyrb.config import Settings, get_settings
+from pyrb.modules.iam.api.routes import router as iam_router
+from pyrb.modules.iam.application.rate_limit import TokenBucket
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
 from pyrb.platform.web.errors import register_exception_handlers
@@ -37,6 +39,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_database_engine(resolved.database)
         application.state.db_engine = engine
         application.state.session_factory = create_session_factory(engine)
+        application.state.login_rate_limiter = TokenBucket(
+            rate=resolved.security.login_rate_per_minute / 60.0,
+            burst=resolved.security.login_rate_burst,
+        )
         logger.info(
             "application.startup",
             extra={
@@ -63,4 +69,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestContextMiddleware)
     register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(iam_router)
+
     return application
