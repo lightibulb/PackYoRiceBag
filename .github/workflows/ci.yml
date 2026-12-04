@@ -54,7 +54,10 @@ jobs:
             echo "requirements.lock missing; installing from pyproject, generate lock ASAP"
             python -m pip install -e .[dev]
           fi
-
+      - name: Migrate the test database before integration tests
+        working-directory: backend
+      
+        run: python -m alembic upgrade head
       - name: Format check
         working-directory: backend
         run: python -m ruff format --check src tests
