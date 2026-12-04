@@ -135,3 +135,23 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 - P11C-09 OPEN. If require_permission denies a state-changing request after
   require_authenticated succeeded, the sliding-expiry update is not committed.
   Accepted: idle expiry extends only on successful writes.
+
+## P1.2 independent-audit remediation (R1..R10)
+
+- P12R-01 R1 FIXED (boundary). handle_set_user_active now locks the target user and
+  requires an iam.membership row in the actor organization before any mutation.
+  Unrelated targets raise iam.user_not_found, which also avoids existence leakage.
+  Enforcement layer: APPLICATION command, not the API route.
+- P12R-01a DECISION REQUIRED (D-A). iam.user is global, so deactivating a user who also
+  belongs to another organization removes that organization access too. Options:
+  accept global effect, restrict to single-membership targets, or introduce
+  membership-scoped suspension. Current behaviour: global effect, explicitly declared.
+- P12R-02 R2 FIXED. Deactivation revokes every unrevoked session in the same transaction
+  via SessionRepository.revoke_all_for_user. Reactivation cannot resurrect old sessions.
+  Regression: test_deactivation_revokes_sessions_and_reactivation_does_not_revive_them,
+  test_deactivation_rollback_leaves_user_and_sessions_untouched.
+- P12R-09 R9 FIXED. update_last_seen locks and refreshes the row, then advances only when
+  the incoming timestamp is strictly newer. Idle expiry derives from the authoritative
+  stored value. Regression includes a barrier-synchronized concurrent test.
+- P12R-STATUS Batch 1 authored by the agent. NOT EXECUTED: the agent has no shell,
+  no PostgreSQL, and no Git access. No claim of passing tests is made.

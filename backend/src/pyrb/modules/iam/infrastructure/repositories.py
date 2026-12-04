@@ -3,9 +3,10 @@
 Write methods mutate loaded ORM objects instead of issuing bulk UPDATE statements.
 Under P0.3 D11 (autoflush=False, expire_on_commit=False) a bulk UPDATE can leave the
 Session identity map stale, so a later Session.get() in the SAME Session returns
-pre-update state. For session revocation that is a security hazard: a revoked
-session could still validate. Locking follows ADR-009: single-table key lookup,
-predicate re-checked after the lock is acquired.
+pre-update state. Locking follows ADR-009: single-table key lookup, predicate
+re-checked after the lock is acquired.
+
+Canonical lock order for account lifecycle: iam.user BEFORE iam.session.
 """
 
 from __future__ import annotations
@@ -31,6 +32,20 @@ class UserRepository:
     def get_by_id(self, user_id: uuid.UUID) -> User | None:
         return self._session.get(User, user_id)
 
+    def get_by_id_for_update(self, user_id: uuid.UUID) -> User | None:
+        """Lock the user row and refresh it into the identity map.
+
+        populate_existing is required so the caller re-checks predicates against
+        committed state rather than a pre-lock in-memory copy.
+        """
+        stmt = (
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def add(self, user: User) -> None:
         self._session.add(user)
 
@@ -46,12 +61,7 @@ class SessionRepository:
         self._session.add(session)
 
     def revoke(self, session_id: uuid.UUID, revoked_at: datetime) -> None:
-        """Revoke once, preserving the first revocation instant.
-
-        populate_existing refreshes the locked row into the identity map, so the
-        guard is evaluated against committed state and the change is visible
-        immediately in this Session. The command handler owns the commit.
-        """
+        """Revoke once, preserving the first revocation instant."""
         stmt = (
             select(SessionModel)
             .where(SessionModel.id == session_id)
@@ -64,17 +74,51 @@ class SessionRepository:
         if sess.revoked_at is None:
             sess.revoked_at = revoked_at
 
+    def active_for_user_for_update(self, user_id: uuid.UUID) -> list[SessionModel]:
+        """Lock every unrevoked session of one user. Single-table lookup, no join."""
+        stmt = (
+            select(SessionModel)
+            .where(
+                SessionModel.user_id == user_id,
+                SessionModel.revoked_at.is_(None),
+            )
+            .order_by(SessionModel.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def revoke_all_for_user(self, user_id: uuid.UUID, revoked_at: datetime) -> int:
+        """Durably revoke all outstanding sessions. Caller owns the commit (R2).
+
+        Rows are ordered by id so concurrent revocations acquire locks in a
+        deterministic order. Already-revoked rows keep their original instant.
+        """
+        rows = self.active_for_user_for_update(user_id)
+        for row in rows:
+            row.revoked_at = revoked_at
+        return len(rows)
+
     def update_last_seen(
         self, session_id: uuid.UUID, last_seen: datetime, idle_expires_at: datetime
     ) -> None:
-        """Slide the idle window.
+        """Advance the activity window monotonically (R9).
 
-        No row lock: this is a monotonic activity timestamp where concurrent
-        activity may reorder harmlessly. Mutating the ORM object keeps the
-        identity map consistent with what will be committed.
+        The row is locked and refreshed, then the predicate is re-checked, so an
+        older timestamp committing later can never move last_seen backwards or
+        shorten idle life. Equal timestamps are a no-op, avoiding a needless write.
+        Both values are timezone-aware UTC; comparisons are well defined.
         """
-        sess = self._session.get(SessionModel, session_id)
+        stmt = (
+            select(SessionModel)
+            .where(SessionModel.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        sess = self._session.execute(stmt).scalar_one_or_none()
         if sess is None:
+            return
+        if sess.last_seen_at >= last_seen:
             return
         sess.last_seen_at = last_seen
         sess.idle_expires_at = idle_expires_at
