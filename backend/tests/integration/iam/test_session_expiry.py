@@ -74,3 +74,35 @@ def test_revoked_session_is_rejected(db_engine: Engine, auth_user: User) -> None
             service.validate_session(sess.id, None, False)
     finally:
         session.close()
+
+
+@pytest.mark.db
+def test_revocation_is_visible_before_commit(db_engine: Engine, auth_user: User) -> None:
+    """Regression: a bulk UPDATE left the identity map stale, hiding revocation."""
+    service, session = _make_service(db_engine)
+    try:
+        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        session.commit()
+        service.logout(sess.id)
+        assert sess.revoked_at is not None
+    finally:
+        session.close()
+
+
+@pytest.mark.db
+def test_second_logout_preserves_first_revocation_instant(
+    db_engine: Engine, auth_user: User
+) -> None:
+    service, session = _make_service(db_engine)
+    try:
+        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        session.commit()
+        service.logout(sess.id)
+        session.commit()
+        first = sess.revoked_at
+        assert first is not None
+        service.logout(sess.id)
+        session.commit()
+        assert sess.revoked_at == first
+    finally:
+        session.close()

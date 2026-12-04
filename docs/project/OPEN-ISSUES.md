@@ -107,3 +107,31 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 - P12-07 OPEN: branch-scoped grants deferred to P1.3.
 - P12-08 OPEN: no permission cache by design; revisit only with measured evidence.
 - P12-09 TOOLING: ruff is a Termux binary. scripts/check.sh calls ruff directly.
+
+- P11C-06 FIXED. SessionRepository.revoke used a bulk UPDATE, which under
+  expire_on_commit=False left the ORM identity map stale, so validate_session could
+  accept a just-revoked session inside the same Session. Replaced with a locked
+  SELECT (populate_existing) plus ORM mutation, matching GrantRepository.revoke.
+  Regression tests: test_revocation_is_visible_before_commit and
+  test_second_logout_preserves_first_revocation_instant.
+- P11C-07 OPEN. validate_session revokes an expired session but read-only requests
+  never commit, so that revoked_at write is discarded. Expiry is recomputed from
+  timestamps on every request, so behaviour is correct; the persisted flag is
+  cosmetic. Revisit when a command handler owns read-path session maintenance.
+- P11C-08 OPEN. RoleRepository.replace_permissions still uses a Core DELETE. No
+  RolePermission ORM objects are loaded on that path today, so no staleness is
+  observed. Audit before adding any caller that loads those rows.
+
+- P11C-07 FIXED. Read-only requests discarded expiry-driven session revocation because
+  no command handler committed. Added application/commands/session.py, which owns that
+  single write and commits only on the expiry path. Successful state-changing validation
+  still leaves the commit to the route command handler (P0.1 rule 22).
+  Regression: tests/integration/iam/test_session_read_maintenance.py.
+- P11C-08 FIXED. RoleRepository.replace_permissions used a Core DELETE, bypassing the
+  identity map. Now loads rows, deletes them via the ORM, flushes, then inserts. The
+  flush is required because autoflush=False would otherwise emit INSERTs before DELETEs
+  and violate uq_role_permission_role_perm when a permission is retained.
+  Regression: tests/integration/iam/test_role_permission_replace.py.
+- P11C-09 OPEN. If require_permission denies a state-changing request after
+  require_authenticated succeeded, the sliding-expiry update is not committed.
+  Accepted: idle expiry extends only on successful writes.

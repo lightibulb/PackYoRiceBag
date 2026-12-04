@@ -1,6 +1,9 @@
 """Named-intent repositories for roles, permissions, memberships and grants.
 
 These never commit: the command handler owns the transaction (P0.1 rule 22).
+Writes mutate loaded ORM objects rather than issuing Core UPDATE/DELETE, because
+autoflush=False and expire_on_commit=False (P0.3 D11) would otherwise leave the
+identity map stale (P11C-06, P11C-08).
 """
 
 from __future__ import annotations
@@ -8,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.infrastructure.models import (
@@ -62,11 +65,32 @@ class RoleRepository:
     def add(self, role: Role) -> None:
         self._session.add(role)
 
-    def replace_permissions(self, role_id: uuid.UUID, permission_ids: list[uuid.UUID]) -> None:
-        self._session.execute(delete(RolePermission).where(RolePermission.role_id == role_id))
+    def permission_rows(self, role_id: uuid.UUID) -> list[RolePermission]:
+        stmt = select(RolePermission).where(RolePermission.role_id == role_id)
+        return list(self._session.execute(stmt).scalars().all())
+
+    def replace_permissions(
+        self,
+        role_id: uuid.UUID,
+        permission_ids: list[uuid.UUID],
+    ) -> None:
+        """Replace a role's permission set through the ORM, not a Core DELETE.
+
+        The explicit flush after deletion is required: autoflush=False and the unit
+        of work emits INSERTs before DELETEs, so re-adding a permission that is also
+        being removed would otherwise violate uq_role_permission_role_perm.
+        """
+        for row in self.permission_rows(role_id):
+            self._session.delete(row)
+        self._session.flush()
+
         for permission_id in permission_ids:
             self._session.add(
-                RolePermission(id=uuid7(), role_id=role_id, permission_id=permission_id)
+                RolePermission(
+                    id=uuid7(),
+                    role_id=role_id,
+                    permission_id=permission_id,
+                )
             )
 
 
@@ -75,7 +99,10 @@ class MembershipRepository:
         self._session = session
 
     def get(self, user_id: uuid.UUID, org_id: uuid.UUID) -> Membership | None:
-        stmt = select(Membership).where(Membership.user_id == user_id, Membership.org_id == org_id)
+        stmt = select(Membership).where(
+            Membership.user_id == user_id,
+            Membership.org_id == org_id,
+        )
         return self._session.execute(stmt).scalar_one_or_none()
 
     def list_for_org(self, org_id: uuid.UUID) -> list[Membership]:
@@ -99,7 +126,10 @@ class GrantRepository:
         return self._session.execute(stmt).scalar_one_or_none()
 
     def list_for_membership(self, membership_id: uuid.UUID) -> list[Grant]:
-        stmt = select(Grant).where(Grant.membership_id == membership_id, Grant.revoked_at.is_(None))
+        stmt = select(Grant).where(
+            Grant.membership_id == membership_id,
+            Grant.revoked_at.is_(None),
+        )
         return list(self._session.execute(stmt).scalars().all())
 
     def add(self, grant: Grant) -> None:

@@ -21,7 +21,10 @@ from pyrb.modules.iam.api.dependencies import (
 )
 from pyrb.modules.iam.application import permissions as catalogue
 from pyrb.modules.iam.application import queries
-from pyrb.modules.iam.application.authorization import AuthorizationContext, resolve_permissions
+from pyrb.modules.iam.application.authorization import (
+    AuthorizationContext,
+    resolve_permissions,
+)
 from pyrb.modules.iam.application.commands import auth, grants, roles, users
 from pyrb.modules.iam.application.dto import RoleView, UserView
 from pyrb.modules.iam.application.principal import Principal
@@ -72,6 +75,7 @@ def login(
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None,
     )
+
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=str(session_id),
@@ -79,6 +83,7 @@ def login(
         secure=security.cookie_secure,
         samesite="lax",
     )
+
     return schemas.LoginResponse(
         session_id=session_id,
         csrf_token=csrf_token,
@@ -99,8 +104,14 @@ def logout(
             parsed = uuid.UUID(session_id)
         except ValueError:
             parsed = None
+
         if parsed is not None:
-            auth.handle_logout(session, request.app.state.settings.security, session_id=parsed)
+            auth.handle_logout(
+                session,
+                request.app.state.settings.security,
+                session_id=parsed,
+            )
+
     response.delete_cookie(SESSION_COOKIE_NAME)
 
 
@@ -115,40 +126,61 @@ def get_session(
     )
 
 
-@router.get("/api/v1/iam/permissions", response_model=list[schemas.PermissionResponse])
+@router.get(
+    "/api/v1/iam/permissions",
+    response_model=list[schemas.PermissionResponse],
+)
 def list_permissions(
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.PERMISSIONS_READ))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.PERMISSIONS_READ)),
     ],
 ) -> list[schemas.PermissionResponse]:
     return [
-        schemas.PermissionResponse(code=v.code, module=v.module, description=v.description)
-        for v in queries.list_permissions(session)
+        schemas.PermissionResponse(
+            code=view.code,
+            module=view.module,
+            description=view.description,
+        )
+        for view in queries.list_permissions(session)
     ]
 
 
 @router.get("/api/v1/iam/roles", response_model=list[schemas.RoleResponse])
 def list_roles(
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.ROLES_READ))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.ROLES_READ)),
+    ],
 ) -> list[schemas.RoleResponse]:
-    return [_role_response(v) for v in queries.list_roles(session, context.org_id)]
+    return [_role_response(view) for view in queries.list_roles(session, context.org_id)]
 
 
 @router.get("/api/v1/iam/users", response_model=list[schemas.UserResponse])
 def list_users(
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.USERS_READ))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USERS_READ)),
+    ],
 ) -> list[schemas.UserResponse]:
-    return [_user_response(v) for v in queries.list_org_users(session, context.org_id)]
+    return [_user_response(view) for view in queries.list_org_users(session, context.org_id)]
 
 
-@router.post("/api/v1/iam/roles", response_model=schemas.RoleResponse, status_code=201)
+@router.post(
+    "/api/v1/iam/roles",
+    response_model=schemas.RoleResponse,
+    status_code=201,
+)
 def create_role(
     body: schemas.RoleCreateRequest,
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.ROLES_CREATE))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.ROLES_CREATE)),
+    ],
 ) -> schemas.RoleResponse:
     role = roles.handle_create_role(
         session,
@@ -160,32 +192,49 @@ def create_role(
     return _role_response(queries.role_view(role))
 
 
-@router.patch("/api/v1/iam/roles/{role_id}", response_model=schemas.RoleResponse)
+@router.patch(
+    "/api/v1/iam/roles/{role_id}",
+    response_model=schemas.RoleResponse,
+)
 def update_role(
     role_id: uuid.UUID,
     body: schemas.RoleUpdateRequest,
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.ROLES_UPDATE))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.ROLES_UPDATE)),
+    ],
 ) -> schemas.RoleResponse:
     role = roles.handle_update_role(
-        session, context, role_id=role_id, name=body.name, description=body.description
+        session,
+        context,
+        role_id=role_id,
+        name=body.name,
+        description=body.description,
     )
     return _role_response(queries.role_view(role))
 
 
-@router.post("/api/v1/iam/roles/{role_id}/deactivate", response_model=schemas.RoleResponse)
+@router.post(
+    "/api/v1/iam/roles/{role_id}/deactivate",
+    response_model=schemas.RoleResponse,
+)
 def deactivate_role(
     role_id: uuid.UUID,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.ROLES_DEACTIVATE))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.ROLES_DEACTIVATE)),
     ],
 ) -> schemas.RoleResponse:
     role = roles.handle_deactivate_role(session, context, role_id=role_id)
     return _role_response(queries.role_view(role))
 
 
-@router.put("/api/v1/iam/roles/{role_id}/permissions", response_model=list[str])
+@router.put(
+    "/api/v1/iam/roles/{role_id}/permissions",
+    response_model=list[str],
+)
 def replace_role_permissions(
     role_id: uuid.UUID,
     body: schemas.RolePermissionsRequest,
@@ -196,16 +245,26 @@ def replace_role_permissions(
     ],
 ) -> list[str]:
     codes = roles.handle_replace_role_permissions(
-        session, context, role_id=role_id, permission_codes=frozenset(body.permission_codes)
+        session,
+        context,
+        role_id=role_id,
+        permission_codes=frozenset(body.permission_codes),
     )
     return sorted(codes)
 
 
-@router.post("/api/v1/iam/users", response_model=schemas.UserResponse, status_code=201)
+@router.post(
+    "/api/v1/iam/users",
+    response_model=schemas.UserResponse,
+    status_code=201,
+)
 def create_user(
     body: schemas.UserCreateRequest,
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.USERS_CREATE))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USERS_CREATE)),
+    ],
 ) -> schemas.UserResponse:
     user = users.handle_create_user(
         session,
@@ -217,25 +276,45 @@ def create_user(
     return _user_response(queries.user_view(user))
 
 
-@router.post("/api/v1/iam/users/{user_id}/deactivate", response_model=schemas.UserResponse)
+@router.post(
+    "/api/v1/iam/users/{user_id}/deactivate",
+    response_model=schemas.UserResponse,
+)
 def deactivate_user(
     user_id: uuid.UUID,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.USERS_DEACTIVATE))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USERS_DEACTIVATE)),
     ],
 ) -> schemas.UserResponse:
-    user = users.handle_set_user_active(session, context, user_id=user_id, active=False)
+    user = users.handle_set_user_active(
+        session,
+        context,
+        user_id=user_id,
+        active=False,
+    )
     return _user_response(queries.user_view(user))
 
 
-@router.post("/api/v1/iam/users/{user_id}/activate", response_model=schemas.UserResponse)
+@router.post(
+    "/api/v1/iam/users/{user_id}/activate",
+    response_model=schemas.UserResponse,
+)
 def activate_user(
     user_id: uuid.UUID,
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.USERS_ACTIVATE))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USERS_ACTIVATE)),
+    ],
 ) -> schemas.UserResponse:
-    user = users.handle_set_user_active(session, context, user_id=user_id, active=True)
+    user = users.handle_set_user_active(
+        session,
+        context,
+        user_id=user_id,
+        active=True,
+    )
     return _user_response(queries.user_view(user))
 
 
@@ -244,7 +323,8 @@ def grant_membership(
     body: schemas.MembershipRequest,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.MEMBERSHIPS_GRANT))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.MEMBERSHIPS_GRANT)),
     ],
 ) -> None:
     grants.handle_grant_membership(session, context, user_id=body.user_id)
@@ -255,7 +335,8 @@ def revoke_membership(
     user_id: uuid.UUID,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.MEMBERSHIPS_REVOKE))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.MEMBERSHIPS_REVOKE)),
     ],
 ) -> None:
     grants.handle_revoke_membership(session, context, user_id=user_id)
@@ -267,22 +348,37 @@ def grant_role(
     body: schemas.RoleGrantRequest,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.USER_ROLES_GRANT))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USER_ROLES_GRANT)),
     ],
 ) -> None:
-    grants.handle_grant_role(session, context, user_id=user_id, role_id=body.role_id)
+    grants.handle_grant_role(
+        session,
+        context,
+        user_id=user_id,
+        role_id=body.role_id,
+    )
 
 
-@router.delete("/api/v1/iam/users/{user_id}/roles/{role_id}", status_code=204)
+@router.delete(
+    "/api/v1/iam/users/{user_id}/roles/{role_id}",
+    status_code=204,
+)
 def revoke_role(
     user_id: uuid.UUID,
     role_id: uuid.UUID,
     session: SessionDep,
     context: Annotated[
-        AuthorizationContext, Depends(require_permission(catalogue.USER_ROLES_REVOKE))
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USER_ROLES_REVOKE)),
     ],
 ) -> None:
-    grants.handle_revoke_role(session, context, user_id=user_id, role_id=role_id)
+    grants.handle_revoke_role(
+        session,
+        context,
+        user_id=user_id,
+        role_id=role_id,
+    )
 
 
 @router.get(
@@ -292,9 +388,14 @@ def revoke_role(
 def effective_permissions(
     user_id: uuid.UUID,
     session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(catalogue.USERS_READ))],
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(catalogue.USERS_READ)),
+    ],
 ) -> schemas.EffectivePermissionsResponse:
     codes = resolve_permissions(session, user_id, context.org_id)
     return schemas.EffectivePermissionsResponse(
-        user_id=user_id, org_id=context.org_id, permissions=sorted(codes)
+        user_id=user_id,
+        org_id=context.org_id,
+        permissions=sorted(codes),
     )

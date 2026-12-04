@@ -1,4 +1,8 @@
-"""Authenticated principal DTO. Keeps ORM models out of the API layer (P0.2 D6)."""
+"""Authenticated principal DTO and auth-service construction (P0.2 D4/D6).
+
+Session validation itself lives in application/commands/session.py because it may
+own a transaction (P11C-07). This module stays write-free.
+"""
 
 from __future__ import annotations
 
@@ -27,16 +31,3 @@ def build_auth_service(session: SASession, security: SecuritySettings) -> AuthSe
         max_failed_attempts=security.lockout_max_failed_attempts,
         lockout_duration=timedelta(minutes=security.lockout_duration_minutes),
     )
-
-
-def authenticate(
-    session: SASession,
-    security: SecuritySettings,
-    *,
-    session_id: uuid.UUID,
-    csrf_token: str | None,
-    is_state_changing: bool,
-) -> Principal:
-    service = build_auth_service(session, security)
-    user, _ = service.validate_session(session_id, csrf_token, is_state_changing)
-    return Principal(user_id=user.id, display_name=user.display_name, is_active=user.is_active)
