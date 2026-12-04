@@ -1,8 +1,18 @@
-"""Effective-permission resolution and deny-by-default enforcement (ADR-010, ADR-019).
+"""Effective-permission resolution and deny-by-default enforcement.
 
-Chain: active user -> active membership -> unrevoked grant -> active role -> active
-permission. Any broken link yields no permission. No caching: revocation is immediate.
-The pure policy lives in domain/authorization.py and is re-exported here.
+ADR-010 / ADR-019: organization authority.
+ADR-020: platform authority is a SEPARATE resolution path.
+
+Organization chain: active user -> active membership -> unrevoked grant ->
+active NON-PLATFORM role -> active non-platform permission, all bounded by org_id.
+
+Platform chain: active user -> ANY active membership -> unrevoked grant ->
+active PLATFORM role -> active platform permission. No organization filter,
+because a platform role is global. A platform capability therefore still requires
+the actor to hold at least one active membership; no platform grant table is
+invented (ADR-020 consequences).
+
+No caching: revocation takes effect on the next request.
 """
 
 from __future__ import annotations
@@ -12,7 +22,13 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.domain.authorization import AuthorizationContext, assert_no_escalation
+from pyrb.modules.iam.application.permissions import PLATFORM_PREFIX
+from pyrb.modules.iam.domain.authorization import (
+    AuthorizationContext,
+    PlatformContext,
+    assert_no_escalation,
+    assert_platform_capability,
+)
 from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, MembershipRequiredError
 from pyrb.modules.iam.infrastructure.models import (
     Grant,
@@ -25,10 +41,13 @@ from pyrb.modules.iam.infrastructure.models import (
 
 __all__ = [
     "AuthorizationContext",
+    "PlatformContext",
     "active_membership",
     "assert_no_escalation",
     "authorize",
+    "authorize_platform",
     "resolve_permissions",
+    "resolve_platform_permissions",
 ]
 
 
@@ -46,7 +65,8 @@ def active_membership(
 def resolve_permissions(
     session: SASession, user_id: uuid.UUID, org_id: uuid.UUID
 ) -> frozenset[str]:
-    """Return the actor's effective permission codes in one organization."""
+    """Organization-scoped authority. Platform roles and codes are excluded twice:
+    by role flag and by code prefix, so a mis-flagged row still cannot escalate."""
     user = session.get(User, user_id)
     if user is None or not user.is_active:
         return frozenset()
@@ -64,8 +84,36 @@ def resolve_permissions(
             Grant.org_id == org_id,
             Grant.revoked_at.is_(None),
             Role.is_active.is_(True),
+            Role.is_platform.is_(False),
             Permission.is_active.is_(True),
+            ~Permission.code.startswith(PLATFORM_PREFIX),
             or_(Role.org_id.is_(None), Role.org_id == org_id),
+        )
+        .distinct()
+    )
+    return frozenset(session.execute(stmt).scalars().all())
+
+
+def resolve_platform_permissions(session: SASession, user_id: uuid.UUID) -> frozenset[str]:
+    """Global authority conferred only by roles explicitly marked is_platform."""
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        return frozenset()
+
+    stmt = (
+        select(Permission.code)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(Role, Role.id == RolePermission.role_id)
+        .join(Grant, Grant.role_id == Role.id)
+        .join(Membership, Membership.id == Grant.membership_id)
+        .where(
+            Membership.user_id == user_id,
+            Membership.is_active.is_(True),
+            Grant.revoked_at.is_(None),
+            Role.is_active.is_(True),
+            Role.is_platform.is_(True),
+            Permission.is_active.is_(True),
+            Permission.code.startswith(PLATFORM_PREFIX),
         )
         .distinct()
     )
@@ -75,7 +123,6 @@ def resolve_permissions(
 def authorize(
     session: SASession, *, user_id: uuid.UUID, org_id: uuid.UUID, permission: str
 ) -> AuthorizationContext:
-    """Verify membership and the required permission, or raise. Deny by default."""
     if active_membership(session, user_id, org_id) is None:
         raise MembershipRequiredError()
 
@@ -83,4 +130,14 @@ def authorize(
     context = AuthorizationContext(user_id=user_id, org_id=org_id, permissions=permissions)
     if not context.has(permission):
         raise AuthorizationDeniedError()
+    return context
+
+
+def authorize_platform(
+    session: SASession, *, user_id: uuid.UUID, permission: str
+) -> PlatformContext:
+    context = PlatformContext(
+        user_id=user_id, permissions=resolve_platform_permissions(session, user_id)
+    )
+    assert_platform_capability(context, permission)
     return context

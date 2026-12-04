@@ -21,3 +21,10 @@ Refines: ADR-010 (Accepted), ADR-014 (Accepted), P0.2 D7, P0.3 D10. Does not sup
   grant.org_id to membership.org_id, and a trigger rejects grants whose custom role belongs
   to a different organization.
 - System roles are global (org_id NULL); custom roles are organization-owned.
+
+## Supersession note (2026-12-04)
+Decision 3 is refined by ADR-020. Organization-scoped authority is unchanged, but
+global account activation and deactivation now require an explicit platform
+capability resolved only from platform roles. This is not a superuser bypass.
+Decision 2 grant lifecycle is refined by ADR-021: membership revocation cascades
+to its grants, and reactivation restores no grants.

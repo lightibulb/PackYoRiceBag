@@ -15,17 +15,20 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.iam.api import schemas
 from pyrb.modules.iam.api.dependencies import (
     SESSION_COOKIE_NAME,
+    require_any_permission,
     require_authenticated,
     require_login_rate_limit,
     require_permission,
+    require_platform_permission,
 )
 from pyrb.modules.iam.application import permissions as catalogue
 from pyrb.modules.iam.application import queries
 from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
+    PlatformContext,
     resolve_permissions,
 )
-from pyrb.modules.iam.application.commands import auth, grants, roles, users
+from pyrb.modules.iam.application.commands import auth, grants, platform_users, roles, users
 from pyrb.modules.iam.application.dto import RoleView, UserView
 from pyrb.modules.iam.application.principal import Principal
 from pyrb.platform.db import session_dependency
@@ -241,7 +244,11 @@ def replace_role_permissions(
     session: SessionDep,
     context: Annotated[
         AuthorizationContext,
-        Depends(require_permission(catalogue.ROLE_PERMISSIONS_ASSIGN)),
+        Depends(
+            require_any_permission(
+                catalogue.ROLE_PERMISSIONS_ASSIGN, catalogue.ROLE_PERMISSIONS_REVOKE
+            )
+        ),
     ],
 ) -> list[str]:
     codes = roles.handle_replace_role_permissions(
@@ -272,48 +279,6 @@ def create_user(
         login_identity=body.login_identity,
         password=body.password,
         display_name=body.display_name,
-    )
-    return _user_response(queries.user_view(user))
-
-
-@router.post(
-    "/api/v1/iam/users/{user_id}/deactivate",
-    response_model=schemas.UserResponse,
-)
-def deactivate_user(
-    user_id: uuid.UUID,
-    session: SessionDep,
-    context: Annotated[
-        AuthorizationContext,
-        Depends(require_permission(catalogue.USERS_DEACTIVATE)),
-    ],
-) -> schemas.UserResponse:
-    user = users.handle_set_user_active(
-        session,
-        context,
-        user_id=user_id,
-        active=False,
-    )
-    return _user_response(queries.user_view(user))
-
-
-@router.post(
-    "/api/v1/iam/users/{user_id}/activate",
-    response_model=schemas.UserResponse,
-)
-def activate_user(
-    user_id: uuid.UUID,
-    session: SessionDep,
-    context: Annotated[
-        AuthorizationContext,
-        Depends(require_permission(catalogue.USERS_ACTIVATE)),
-    ],
-) -> schemas.UserResponse:
-    user = users.handle_set_user_active(
-        session,
-        context,
-        user_id=user_id,
-        active=True,
     )
     return _user_response(queries.user_view(user))
 
@@ -399,3 +364,39 @@ def effective_permissions(
         org_id=context.org_id,
         permissions=sorted(codes),
     )
+
+
+@router.post(
+    "/api/v1/iam/platform/users/{user_id}/deactivate",
+    response_model=schemas.UserResponse,
+)
+def platform_deactivate_user(
+    user_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        PlatformContext,
+        Depends(require_platform_permission(catalogue.PLATFORM_USERS_DEACTIVATE)),
+    ],
+) -> schemas.UserResponse:
+    user = platform_users.handle_platform_set_user_active(
+        session, context, user_id=user_id, active=False
+    )
+    return _user_response(queries.user_view(user))
+
+
+@router.post(
+    "/api/v1/iam/platform/users/{user_id}/activate",
+    response_model=schemas.UserResponse,
+)
+def platform_activate_user(
+    user_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        PlatformContext,
+        Depends(require_platform_permission(catalogue.PLATFORM_USERS_ACTIVATE)),
+    ],
+) -> schemas.UserResponse:
+    user = platform_users.handle_platform_set_user_active(
+        session, context, user_id=user_id, active=True
+    )
+    return _user_response(queries.user_view(user))

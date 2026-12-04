@@ -58,10 +58,22 @@ def handle_grant_membership(
 def handle_revoke_membership(
     session: SASession, context: AuthorizationContext, *, user_id: uuid.UUID
 ) -> None:
+    """Revoke a membership and cascade to its grants (ADR-021 / D-R5).
+
+    Revocation is soft. Grant rows are retained with revoked_at set, preserving
+    history. Reactivating the membership later restores the membership ONLY; it
+    does not resurrect these grants. Fresh role assignment must be re-authorized.
+    """
     membership = MembershipRepository(session).get(user_id, context.org_id)
     if membership is None:
         raise MembershipRequiredError()
     membership.is_active = False
+
+    now = datetime.now(UTC)
+    grants = GrantRepository(session)
+    for grant in grants.list_for_membership(membership.id):
+        grants.revoke(grant, now)
+
     session.commit()
 
 

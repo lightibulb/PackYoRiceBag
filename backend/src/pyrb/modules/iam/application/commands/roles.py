@@ -15,7 +15,13 @@ from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
     assert_no_escalation,
 )
+from pyrb.modules.iam.application.permissions import (
+    ROLE_PERMISSIONS_ASSIGN,
+    ROLE_PERMISSIONS_REVOKE,
+    is_platform_code,
+)
 from pyrb.modules.iam.domain.errors import (
+    EscalationDeniedError,
     GrantConflictError,
     PermissionNotFoundError,
     RoleNotFoundError,
@@ -33,7 +39,7 @@ def _editable_role(session: SASession, context: AuthorizationContext, role_id: u
     role = RoleRepository(session).get(role_id)
     if role is None or (role.org_id is not None and role.org_id != context.org_id):
         raise RoleNotFoundError()
-    if role.is_system:
+    if role.is_system or role.is_platform:
         raise RoleProtectedError()
     return role
 
@@ -41,6 +47,8 @@ def _editable_role(session: SASession, context: AuthorizationContext, role_id: u
 def _resolve_permission_ids(
     session: SASession, context: AuthorizationContext, codes: frozenset[str]
 ) -> list[uuid.UUID]:
+    if any(is_platform_code(code) for code in codes):
+        raise EscalationDeniedError()
     assert_no_escalation(context, codes)
     found = PermissionRepository(session).by_codes(codes)
     if len(found) != len(codes):
@@ -111,7 +119,28 @@ def handle_replace_role_permissions(
     role_id: uuid.UUID,
     permission_codes: frozenset[str],
 ) -> frozenset[str]:
+    """Replace a role permission set with split assign/revoke authority (D-R4).
+
+    Added permissions require iam:roles.permissions.assign; removed permissions
+    require iam:roles.permissions.revoke. A mixed change requires both. The check
+    is enforced here in the application layer, not only at the route, and runs
+    BEFORE any write so an unauthorized mixed change applies nothing.
+    """
     role = _editable_role(session, context, role_id)
+
+    current = set(PermissionRepository(session).codes_for_role(role.id))
+    requested = set(permission_codes)
+    added = requested - current
+    removed = current - requested
+
+    required: set[str] = set()
+    if added:
+        required.add(ROLE_PERMISSIONS_ASSIGN)
+    if removed:
+        required.add(ROLE_PERMISSIONS_REVOKE)
+    if required:
+        assert_no_escalation(context, frozenset(required))
+
     permission_ids = _resolve_permission_ids(session, context, permission_codes)
     RoleRepository(session).replace_permissions(role.id, permission_ids)
     session.commit()

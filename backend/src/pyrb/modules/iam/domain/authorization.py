@@ -5,7 +5,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from pyrb.modules.iam.domain.errors import EscalationDeniedError
+from pyrb.modules.iam.domain.errors import (
+    EscalationDeniedError,
+    PlatformAuthorityRequiredError,
+)
 
 
 @dataclass(frozen=True)
@@ -24,3 +27,20 @@ def assert_no_escalation(context: AuthorizationContext, required: frozenset[str]
     """A grantor may only confer authority they already hold in this organization."""
     if not required.issubset(context.permissions):
         raise EscalationDeniedError()
+
+
+@dataclass(frozen=True)
+class PlatformContext:
+    """Verified GLOBAL authority. Never carries an organization (ADR-020)."""
+
+    user_id: uuid.UUID
+    permissions: frozenset[str]
+
+    def has(self, permission: str) -> bool:
+        return permission in self.permissions
+
+
+def assert_platform_capability(context: PlatformContext, permission: str) -> None:
+    """Deny by default. Organization authority can never satisfy this."""
+    if not context.has(permission):
+        raise PlatformAuthorityRequiredError()

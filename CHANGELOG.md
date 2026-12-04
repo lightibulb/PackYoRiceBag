@@ -11,3 +11,20 @@
 ### Deliberately not added
 - No business modules, no business tables, no authentication, no frontend scaffold.
 - No uuid6 dependency: ADR-P0F1-001 is still Proposed (P0.F.2/03), so platform/ids.py is deferred.
+
+
+### P1.2 Security Remediation (authored, pending CI verification)
+- R1: Cross-org user administration reworked. Platform capability required (ADR-020).
+- R2: Account deactivation now revokes all sessions atomically.
+- R3: Concurrent failed-login accounting uses FOR UPDATE + post-hash critical section.
+- R4: Role permission assignment and revocation are separately authorized.
+- R5: Membership revocation cascades to grants (ADR-021). Reactivation restores nothing.
+- R6: Frozen catalogue contract test pins migration 0003 seed data.
+- R7: ORM metadata reconciled with migration constraints and indexes.
+- R8: Scope columns immutable via BEFORE UPDATE triggers (migration 0005).
+- R9: Session last_seen updates are monotonic under concurrency.
+- R10: Documentation reconciled with implementation.
+- New migrations: 0004 (platform role scope), 0005 (scope immutability).
+- New ADRs: ADR-020 (platform admin), ADR-021 (membership cascade).
+- Breaking: removed org-scoped POST /api/v1/iam/users/{id}/deactivate and /activate.
+- Added: platform endpoints under /api/v1/iam/platform/users/{id}/deactivate|activate.

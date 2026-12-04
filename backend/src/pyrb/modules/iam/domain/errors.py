@@ -66,3 +66,10 @@ class SelfLockoutError(AppError):
     code = "iam.self_lockout"
     title = "Operation Not Permitted"
     safe_detail = "You cannot deactivate your own account."
+
+
+class PlatformAuthorityRequiredError(AppError):
+    status_code = 403
+    code = "iam.platform_authority_required"
+    title = "Platform Authority Required"
+    safe_detail = "This operation requires a platform-level capability."

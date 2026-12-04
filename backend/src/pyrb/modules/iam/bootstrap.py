@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 
 from pyrb.config import get_settings
 from pyrb.modules.iam.application.auth_service import hash_password
-from pyrb.modules.iam.application.permissions import CATALOGUE
+from pyrb.modules.iam.application.permissions import CATALOGUE, PLATFORM_CATALOGUE
 from pyrb.modules.iam.infrastructure.authorization_repositories import (
     GrantRepository,
     MembershipRepository,
@@ -155,6 +155,93 @@ def bootstrap_organization_admin(
         session.close()
 
 
+PLATFORM_ADMIN_ROLE = "platform_admin"
+
+
+def bootstrap_platform_admin(
+    factory: sessionmaker[SASession],
+    *,
+    login_identity: str,
+    password: str,
+    display_name: str,
+    org_id: uuid.UUID,
+) -> str:
+    """Create the first PLATFORM administrator in ONE transaction (ADR-020).
+
+    The platform role is global (org_id NULL), system-owned and is_platform true.
+    Its grant attaches to a membership, because platform authority reuses the
+    ordinary grant chain. Requires migration 0004.
+    """
+    session: SASession = factory()
+    try:
+        bootstrap_organization_admin(
+            factory,
+            login_identity=login_identity,
+            password=password,
+            display_name=display_name,
+            org_id=org_id,
+        )
+        users = UserRepository(session)
+        user = users.get_by_login_identity(login_identity)
+        if user is None:
+            raise RuntimeError("bootstrap user missing after organization bootstrap")
+
+        codes = frozenset(code for code, _ in PLATFORM_CATALOGUE)
+        permissions = PermissionRepository(session).by_codes(codes)
+        if len(permissions) != len(codes):
+            raise RuntimeError("platform catalogue missing; run alembic upgrade head (0004)")
+
+        role = session.execute(
+            select(Role).where(Role.name == PLATFORM_ADMIN_ROLE, Role.org_id.is_(None))
+        ).scalar_one_or_none()
+        if role is None:
+            role = Role(
+                id=uuid7(),
+                org_id=None,
+                name=PLATFORM_ADMIN_ROLE,
+                description="Platform administrator. Global account lifecycle only.",
+                is_system=True,
+                is_platform=True,
+                is_active=True,
+            )
+            session.add(role)
+            session.flush()
+
+        attached = {
+            row.permission_id
+            for row in session.execute(
+                select(RolePermission).where(RolePermission.role_id == role.id)
+            ).scalars()
+        }
+        for permission in permissions:
+            if permission.id not in attached:
+                session.add(
+                    RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
+                )
+
+        membership = MembershipRepository(session).get(user.id, org_id)
+        if membership is None:
+            raise RuntimeError("membership missing after organization bootstrap")
+        grants = GrantRepository(session)
+        if grants.active(membership.id, role.id) is None:
+            grants.add(
+                Grant(
+                    id=uuid7(),
+                    org_id=org_id,
+                    membership_id=membership.id,
+                    role_id=role.id,
+                    granted_by_id=None,
+                )
+            )
+        session.commit()
+        return "platform admin ready"
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 def _read_password() -> str | None:
     supplied = os.environ.get("PYRB_BOOTSTRAP_PASSWORD")
     if supplied:
@@ -171,6 +258,11 @@ def main() -> int:
     parser.add_argument("--login", required=True, help="Login identity, e.g. an email.")
     parser.add_argument("--name", required=True, help="Display name.")
     parser.add_argument("--org-id", help="Organization UUID. Omit to create the user only.")
+    parser.add_argument(
+        "--platform-admin",
+        action="store_true",
+        help="Also grant the global platform account-lifecycle capability.",
+    )
     args = parser.parse_args()
 
     password = _read_password()
@@ -182,7 +274,15 @@ def main() -> int:
     engine = create_database_engine(settings.database)
     factory = create_session_factory(engine)
     try:
-        if args.org_id:
+        if args.org_id and args.platform_admin:
+            result = bootstrap_platform_admin(
+                factory,
+                login_identity=args.login,
+                password=password,
+                display_name=args.name,
+                org_id=uuid.UUID(args.org_id),
+            )
+        elif args.org_id:
             result = bootstrap_organization_admin(
                 factory,
                 login_identity=args.login,

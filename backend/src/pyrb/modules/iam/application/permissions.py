@@ -30,6 +30,12 @@ MEMBERSHIPS_READ: Final = "iam:memberships.read"
 MEMBERSHIPS_GRANT: Final = "iam:memberships.grant"
 MEMBERSHIPS_REVOKE: Final = "iam:memberships.revoke"
 
+PLATFORM_PREFIX: Final = "iam:platform."
+PLATFORM_USERS_DEACTIVATE: Final = "iam:platform.users.deactivate"
+PLATFORM_USERS_ACTIVATE: Final = "iam:platform.users.activate"
+
+# CATALOGUE is the FROZEN P1.2 set seeded by merged migration 0003.
+# Never append to it: 0003 iterates it, so appending changes historical replay.
 CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (USERS_READ, "List and view users within an organization."),
     (USERS_CREATE, "Create a user record."),
@@ -49,3 +55,15 @@ CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (MEMBERSHIPS_GRANT, "Add a user to the organization."),
     (MEMBERSHIPS_REVOKE, "Deactivate an organization membership."),
 )
+
+
+# Seeded only by migration 0004 (ADR-020).
+PLATFORM_CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
+    (PLATFORM_USERS_DEACTIVATE, "Deactivate a global user account across every organization."),
+    (PLATFORM_USERS_ACTIVATE, "Reactivate a global user account across every organization."),
+)
+
+
+def is_platform_code(code: str) -> bool:
+    """Platform capabilities are never organization-scoped (ADR-020)."""
+    return code.startswith(PLATFORM_PREFIX)

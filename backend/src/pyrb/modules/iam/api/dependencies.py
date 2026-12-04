@@ -14,10 +14,18 @@ from sqlalchemy.orm import Session as SASession
 
 from pyrb.config import SecuritySettings
 from pyrb.modules.iam.application.auth_service import AuthService, SessionExpiredError
-from pyrb.modules.iam.application.authorization import AuthorizationContext, authorize
+from pyrb.modules.iam.application.authorization import (
+    AuthorizationContext,
+    PlatformContext,
+    active_membership,
+    authorize,
+    authorize_platform,
+    resolve_permissions,
+)
 from pyrb.modules.iam.application.commands.session import handle_validate_session
 from pyrb.modules.iam.application.principal import Principal, build_auth_service
 from pyrb.modules.iam.application.rate_limit import RateLimitExceededError
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, MembershipRequiredError
 from pyrb.platform.db import session_dependency
 
 SESSION_COOKIE_NAME = "pyrb_session"
@@ -80,6 +88,44 @@ def require_permission(permission: str) -> Callable[..., AuthorizationContext]:
             user_id=principal.user_id,
             org_id=org_id,
             permission=permission,
+        )
+
+    return dependency
+
+
+def require_platform_permission(permission: str) -> Callable[..., PlatformContext]:
+    """Global authority. Deliberately takes no org_id: platform scope is not
+    organization-bound (ADR-020)."""
+
+    def dependency(
+        session: Annotated[SASession, Depends(session_dependency)],
+        principal: Annotated[Principal, Depends(require_authenticated)],
+    ) -> PlatformContext:
+        return authorize_platform(session, user_id=principal.user_id, permission=permission)
+
+    return dependency
+
+
+def require_any_permission(*codes: str) -> Callable[..., AuthorizationContext]:
+    """Grant access when the actor holds AT LEAST ONE of the listed capabilities.
+
+    Used for endpoints whose command handler performs the fine-grained per-capability
+    check (e.g. role-permission assign vs revoke). Deny-by-default is preserved: no
+    listed capability means no context is returned.
+    """
+
+    def dependency(
+        session: Annotated[SASession, Depends(session_dependency)],
+        principal: Annotated[Principal, Depends(require_authenticated)],
+        org_id: Annotated[uuid.UUID, Query(alias="org_id")],
+    ) -> AuthorizationContext:
+        if active_membership(session, principal.user_id, org_id) is None:
+            raise MembershipRequiredError()
+        permissions = resolve_permissions(session, principal.user_id, org_id)
+        if not any(code in permissions for code in codes):
+            raise AuthorizationDeniedError()
+        return AuthorizationContext(
+            user_id=principal.user_id, org_id=org_id, permissions=permissions
         )
 
     return dependency

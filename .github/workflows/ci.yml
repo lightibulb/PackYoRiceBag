@@ -106,3 +106,7 @@ jobs:
           python -m alembic upgrade head
           python -m alembic downgrade base
           python -m alembic upgrade head
+
+      - name: Concurrency proof suite (real PostgreSQL)
+        working-directory: backend
+        run: python -m pytest -m "concurrency" -q

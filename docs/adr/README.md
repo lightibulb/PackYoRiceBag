@@ -29,6 +29,8 @@ are UNMET, so no uuid6 dependency is added and platform/ids.py is not created.
 | ADR-017 | Supported Python runtime range | Accepted |
 | ADR-018 | UUIDv7 generation without third-party dependency | Accepted |
 | ADR-019 | IAM authorization scoping and permission identifiers | Accepted |
+| ADR-020 | Platform-level account administration | Accepted (owner directive 2026-12-04) |
+| ADR-021 | Membership revocation cascades to grants | Accepted (owner directive 2026-12-04) |
 
 ## Promotion plan (not performed)
 P0.F1/04 specifies COPYING the founding ADRs into this directory with a supersession note,

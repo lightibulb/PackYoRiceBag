@@ -1,12 +1,28 @@
-"""Authentication service (P1.1c, ADR-010).
+"""Authentication service (P1.1c, ADR-010; concurrency hardened by P1.2-R3).
 
 Server-side sessions with Argon2id verification, CSRF issuance, idle and absolute
 expiry, immediate revocation, failed-login lockout, and timing-equalized responses.
-Authorization (roles/permissions) is P1.2.
+
+Concurrency strategy (audit finding R3):
+  1. Look up the identity with NO lock. Unknown identities still pay an Argon2 verify
+     so account existence cannot be inferred from latency.
+  2. Run Argon2 with NO row lock held. Hashing is expensive; holding a lock across it
+     would serialise the whole login path and risk lock timeouts.
+  3. Acquire SELECT ... FOR UPDATE on iam.user with populate_existing, which both
+     serialises contenders and refreshes the identity map from the locked row.
+  4. Re-read the clock and take EVERY counter and lockout decision inside that one
+     critical section, so the increment and the threshold comparison can never
+     observe different states.
+
+A locked account rejects even a correct password and does NOT increment the counter,
+so hammering a locked account cannot extend its lockout. An expired lock grants a
+fresh window. A successful login clears the counter.
+
+Canonical lock order is iam.user BEFORE iam.session, matching handle_set_user_active.
+validate_session only reads iam.user without a lock, so no lock cycle is possible.
 
 The service never commits; the calling command handler owns the transaction
-(P0.1 rule 22). Timeouts and lockout thresholds are injected so tests can isolate
-configuration.
+(P0.1 rule 22). The row lock is released when that handler commits or rolls back.
 """
 
 from __future__ import annotations
@@ -53,8 +69,6 @@ class CsrfError(AppError):
 hasher = PasswordHasher()
 
 
-# Precomputed hash used to equalize response timing when the login identity is
-# unknown, so account existence cannot be inferred from latency.
 @lru_cache(maxsize=1)
 def _dummy_hash() -> str:
     """Computed once on first use, not at import time."""
@@ -100,34 +114,35 @@ class AuthService:
         user_agent: str | None,
         ip_address: str | None,
     ) -> tuple[SessionModel, str, User]:
-        now = datetime.now(UTC)
-        user = self._users.get_by_login_identity(login_identity)
-
-        if user is None:
-            # Equalize timing so account existence cannot be inferred.
+        candidate = self._users.get_by_login_identity(login_identity)
+        if candidate is None:
             self._verify_against_dummy(password)
             raise AuthenticationError()
 
-        # Clear an expired lock so the account gets a fresh attempt window.
-        if user.locked_until is not None and now >= user.locked_until:
+        # Step 2: expensive hashing, deliberately outside any row lock.
+        password_ok = self._verify_password(candidate, password)
+
+        # Step 3: serialise contenders and refresh from the locked row.
+        user = self._users.get_by_id_for_update(candidate.id)
+        if user is None:
+            raise AuthenticationError()
+        now = datetime.now(UTC)
+
+        if user.locked_until is not None:
+            if now < user.locked_until:
+                raise AuthenticationError()
             user.failed_login_count = 0
             user.locked_until = None
 
-        # Always run Argon2 for existing users to keep timing uniform.
-        password_ok = self._verify_password(user, password)
-
-        # A locked account is rejected even with the correct password.
-        if user.locked_until is not None and now < user.locked_until:
-            raise AuthenticationError()
-
         if not password_ok:
-            self._record_failed_login(user, now)
+            user.failed_login_count += 1
+            if user.failed_login_count >= self._max_failed_attempts:
+                user.locked_until = now + self._lockout_duration
             raise AuthenticationError()
 
         if not user.is_active:
             raise AuthenticationError()
 
-        # Successful login clears the failure counter.
         user.failed_login_count = 0
         user.locked_until = None
 
@@ -175,7 +190,6 @@ class AuthService:
         user = self._users.get_by_id(sess.user_id)
         if user is None or not user.is_active:
             raise SessionExpiredError()
-
         return user, sess
 
     def _verify_password(self, user: User, password: str) -> bool:
@@ -188,8 +202,3 @@ class AuthService:
     def _verify_against_dummy(self, password: str) -> None:
         with contextlib.suppress(VerifyMismatchError):
             hasher.verify(_dummy_hash(), password)
-
-    def _record_failed_login(self, user: User, now: datetime) -> None:
-        user.failed_login_count = (user.failed_login_count or 0) + 1
-        if user.failed_login_count >= self._max_failed_attempts:
-            user.locked_until = now + self._lockout_duration

@@ -155,3 +155,56 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   stored value. Regression includes a barrier-synchronized concurrent test.
 - P12R-STATUS Batch 1 authored by the agent. NOT EXECUTED: the agent has no shell,
   no PostgreSQL, and no Git access. No claim of passing tests is made.
+
+- P12R-03 R3 FIXED (authored, NOT EXECUTED by the agent). Failed-login accounting was a
+  read-modify-write on an ORM object loaded BEFORE Argon2, with no row lock, so concurrent
+  failures lost increments and the lockout decision used stale state. AuthService.login now
+  hashes with no lock held, then takes SELECT ... FOR UPDATE on iam.user with
+  populate_existing and performs the active-lock check, expired-lock reset, increment,
+  threshold comparison, active check and success reset inside that one critical section.
+  Enforcement layer: PostgreSQL row lock plus application decision inside the lock.
+  Regression: backend/tests/concurrency/test_scenario_r3_failed_login.py (5 barrier-synchronized
+  tests with exact counter assertions) and
+  backend/tests/integration/iam/test_lockout_rollback.py (1 rollback test).
+  CI gained a dedicated concurrency step.
+- P12R-03a POLICY RECORDED. A locked account does NOT increment the counter, so hammering a
+  locked account cannot extend its lockout. An expired lock grants a fresh window. A
+  successful login clears the counter. Concurrent success/failure is order-independent:
+  the stored counter reflects the last committed transition.
+- P12R-03b LOCK ORDER RECORDED. Canonical order is iam.user BEFORE iam.session, shared by
+  AuthService.login and handle_set_user_active. validate_session reads iam.user without a
+  lock, so no lock cycle exists between the authentication and administration paths.
+
+## P1.2 owner decisions, 2026-12-04 (see docs/project/P1.2-DECISIONS.md)
+
+- P12-DECISIONS D-R4, D-R5, D-A, D-C recorded. ADR-020 and ADR-021 issued.
+  ADR-019 carries a supersession note; its Accepted status is unchanged.
+- P12R-01 REOPENED / NON-COMPLIANT. The earlier boundary fix allowed an organization
+  administrator to deactivate a global iam.user. D-A forbids this. Rework required.
+- P12R-01a RESOLVED by owner decision D-A. Global account control is platform-only.
+  Organization administrators administer membership only.
+- P12R-05 POLICY SET by ADR-021. Membership revocation cascades to its grants;
+  reactivation restores nothing; fresh assignment must be authorized.
+- P12R-04 POLICY SET by D-R4. Assignment and revocation are separate capabilities,
+  enforced in the application layer by diffing old and new permission sets.
+- P12R-06 DOWNGRADED to MITIGATED. Migration 0003 is merged and pushed at 0d70380, so
+  DB-011 and P0.2 D13 forbid editing it. Determinism will be enforced by a frozen
+  catalogue contract test plus an idempotent migration 0004, not by rewriting history.
+  Residual risk: 0003 replay still reads the runtime catalogue; CI blocks drift.
+- P12R-10 IN PROGRESS. STATUS and HANDOFF reconciled to actual state. Duplicate
+  P11C-07 / P11C-08 entries remain and are scheduled for the R10 batch.
+
+- P12R-01 REWORK APPLIED. users.py handle_set_user_active removed (D-A). Global account
+  lifecycle is platform-only via commands/platform_users.py. Verified by Batch 3 state check.
+- P12R-04 FIXED. Role-permission assignment and revocation are separately authorized.
+  handle_replace_role_permissions computes added/removed sets and requires
+  iam:roles.permissions.assign and/or iam:roles.permissions.revoke accordingly, enforcing
+  the check in the application layer before any write. The PUT route now uses
+  require_any_permission(assign, revoke) so a revoke-only principal is not blocked at the
+  edge. Regression: tests/integration/iam/test_role_permission_split.py.
+- P12R-04a RESIDUAL. handle_create_role still seeds permissions under ROLES_CREATE without a
+  separate ASSIGN capability check. Flagged for a follow-up decision; not silently changed.
+- P12R-05 FIXED. Membership revocation cascades to its grants in the same transaction
+  (ADR-021). Reactivation restores the membership only, never the revoked grants; fresh role
+  assignment must be re-authorized. Grant rows are soft-retained, not deleted.
+  Regression: tests/integration/iam/test_membership_grant_lifecycle.py.
