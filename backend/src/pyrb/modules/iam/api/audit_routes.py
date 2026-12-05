@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.iam.api.dependencies import require_permission
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.platform.audit import queries
+from pyrb.platform.audit.models import AuditEvent
 from pyrb.platform.audit.permissions import AUDIT_EVENTS_READ
 from pyrb.platform.db import session_dependency
 
@@ -46,7 +47,7 @@ class AuditEventResponse(BaseModel):
     metadata: dict | None
 
 
-def _to_response(event) -> AuditEventResponse:
+def _to_response(event: AuditEvent) -> AuditEventResponse:
     return AuditEventResponse(
         id=event.id,
         occurred_at=event.occurred_at,
