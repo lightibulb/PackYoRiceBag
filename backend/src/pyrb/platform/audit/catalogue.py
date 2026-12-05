@@ -1,0 +1,57 @@
+"""Stable audit event identifiers.
+
+Action identifiers are stable machine strings, never human sentences. Categories,
+outcomes, actor types and severities are controlled vocabularies enforced by
+database CHECK constraints in migration 0009.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+# Categories
+CATEGORY_AUTH: Final = "auth"
+CATEGORY_ACCESS_CONTROL: Final = "access_control"
+CATEGORY_ORGANIZATIONAL: Final = "organizational"
+CATEGORY_SYSTEM_CONFIG: Final = "system_config"
+CATEGORY_BUSINESS: Final = "business"
+
+# Outcomes
+OUTCOME_SUCCESS: Final = "success"
+OUTCOME_DENIED: Final = "denied"
+OUTCOME_FAILED: Final = "failed"
+
+# Actor types
+ACTOR_USER: Final = "user"
+ACTOR_SYSTEM: Final = "system"
+ACTOR_SERVICE: Final = "service"
+ACTOR_ANONYMOUS: Final = "anonymous"
+
+# Severities
+SEVERITY_INFO: Final = "info"
+SEVERITY_WARNING: Final = "warning"
+SEVERITY_CRITICAL: Final = "critical"
+
+# --- Authentication and session activity ---
+AUTH_LOGIN_SUCCEEDED: Final = "auth.login.succeeded"
+AUTH_LOGIN_FAILED: Final = "auth.login.failed"
+AUTH_LOGOUT: Final = "auth.logout"
+AUTH_SESSION_REVOKED: Final = "auth.session.revoked"
+AUTH_ACCOUNT_LOCKED: Final = "auth.account.locked"
+
+# --- User and access-control activity ---
+IAM_USER_CREATED: Final = "iam.user.created"
+IAM_USER_DEACTIVATED: Final = "iam.user.deactivated"
+IAM_USER_ACTIVATED: Final = "iam.user.activated"
+IAM_ROLE_CREATED: Final = "iam.role.created"
+IAM_ROLE_PERMISSIONS_UPDATED: Final = "iam.role.permissions.updated"
+IAM_MEMBERSHIP_GRANTED: Final = "iam.membership.granted"
+IAM_MEMBERSHIP_REVOKED: Final = "iam.membership.revoked"
+IAM_ROLE_GRANTED: Final = "iam.role.granted"
+IAM_ROLE_REVOKED: Final = "iam.role.revoked"
+
+# --- Organizational activity ---
+ORG_BRANCH_CREATED: Final = "org.branch.created"
+ORG_BRANCH_DEACTIVATED: Final = "org.branch.deactivated"
+ORG_WAREHOUSE_CREATED: Final = "org.warehouse.created"
+ORG_WAREHOUSE_DEACTIVATED: Final = "org.warehouse.deactivated"

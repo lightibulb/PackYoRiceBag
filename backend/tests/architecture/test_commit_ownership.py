@@ -11,7 +11,9 @@ COMMIT_METHODS = {"commit", "begin", "rollback"}
 
 ALLOWED_PREFIXES = (
     "platform/db/",
+    "platform/audit/",
     "modules/iam/application/commands/",
+    "modules/org/application/commands/",
 )
 ALLOWED_FILES = {
     "main.py",

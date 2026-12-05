@@ -1,14 +1,4 @@
-"""Platform-level global account lifecycle (ADR-020, audit finding R1 rework).
-
-Enforcement layer: APPLICATION. The command re-checks the platform capability even
-though the route already did, so any future caller inherits the boundary.
-
-There is deliberately NO organization membership check: platform authority is global.
-iam.session carries no org_id, so revoking every session of the account inherently
-invalidates access across ALL organizations in the same transaction.
-
-Lock order matches AuthService.login: iam.user BEFORE iam.session.
-"""
+"""Platform-level global account lifecycle with audit recording (ADR-020)."""
 
 from __future__ import annotations
 
@@ -25,6 +15,14 @@ from pyrb.modules.iam.domain.authorization import PlatformContext, assert_platfo
 from pyrb.modules.iam.domain.errors import SelfLockoutError, UserNotFoundError
 from pyrb.modules.iam.infrastructure.models import User
 from pyrb.modules.iam.infrastructure.repositories import SessionRepository, UserRepository
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_ACCESS_CONTROL,
+    IAM_USER_ACTIVATED,
+    IAM_USER_DEACTIVATED,
+    SEVERITY_CRITICAL,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 
 
 def handle_platform_set_user_active(
@@ -51,5 +49,15 @@ def handle_platform_set_user_active(
     if not active:
         SessionRepository(session).revoke_all_for_user(user_id, now)
 
+    action = IAM_USER_ACTIVATED if active else IAM_USER_DEACTIVATED
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=action,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            resource=AuditResource(type="user", id=str(user_id)),
+            severity=SEVERITY_CRITICAL,
+        )
+    )
     session.commit()
     return user

@@ -15,6 +15,8 @@ from sqlalchemy import Connection, create_engine, pool
 
 from pyrb.config import get_settings
 from pyrb.modules.iam.infrastructure import models as iam_models  # noqa: F401
+from pyrb.modules.org.infrastructure import models as org_models  # noqa: F401
+from pyrb.platform.audit import models as audit_models  # noqa: F401
 from pyrb.platform.db import Base
 
 config = context.config

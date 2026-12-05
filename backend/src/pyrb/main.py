@@ -14,8 +14,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from pyrb.config import Settings, get_settings
+from pyrb.modules.iam.api.audit_routes import router as audit_router
 from pyrb.modules.iam.api.routes import router as iam_router
 from pyrb.modules.iam.application.rate_limit import TokenBucket
+from pyrb.modules.org.api.routes import router as org_router
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
 from pyrb.platform.web.errors import register_exception_handlers
@@ -70,5 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(iam_router)
+    application.include_router(org_router)
+    application.include_router(audit_router)
 
     return application

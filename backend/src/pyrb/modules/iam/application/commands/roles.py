@@ -32,6 +32,13 @@ from pyrb.modules.iam.infrastructure.authorization_repositories import (
     RoleRepository,
 )
 from pyrb.modules.iam.infrastructure.models import Role
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_ACCESS_CONTROL,
+    IAM_ROLE_CREATED,
+    IAM_ROLE_PERMISSIONS_UPDATED,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 from pyrb.platform.ids import uuid7
 
 
@@ -75,6 +82,16 @@ def handle_create_role(
     )
     RoleRepository(session).add(role)
     RoleRepository(session).replace_permissions(role.id, permission_ids)
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_CREATED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="role", id=str(role.id)),
+            metadata={"name": name},
+        )
+    )
     try:
         session.commit()
     except IntegrityError as exc:
@@ -143,5 +160,15 @@ def handle_replace_role_permissions(
 
     permission_ids = _resolve_permission_ids(session, context, permission_codes)
     RoleRepository(session).replace_permissions(role.id, permission_ids)
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_PERMISSIONS_UPDATED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="role", id=str(role.id)),
+            metadata={"added": sorted(added), "removed": sorted(removed)},
+        )
+    )
     session.commit()
     return permission_codes

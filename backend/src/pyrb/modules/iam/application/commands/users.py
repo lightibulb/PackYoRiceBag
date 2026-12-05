@@ -1,15 +1,4 @@
-"""Organization-scoped user commands.
-
-ADR-020 (owner directive): an organization administrator may NOT activate or
-deactivate a global iam.user record. Global account lifecycle lives in
-commands/platform_users.py and requires a platform capability. Organization
-administrators remove access by revoking MEMBERSHIP (commands/grants.py), which
-cascades to grants per ADR-021.
-
-Residual, declared: handle_create_user still creates a global user record under an
-organization-scoped capability. A created user holds no authority until a membership
-and grants exist. Whether creation should also be platform-only is an open decision.
-"""
+"""Organization-scoped user commands with audit recording (ADR-020)."""
 
 from __future__ import annotations
 
@@ -20,6 +9,12 @@ from pyrb.modules.iam.application.auth_service import hash_password
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.domain.errors import GrantConflictError
 from pyrb.modules.iam.infrastructure.models import User
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_ACCESS_CONTROL,
+    IAM_USER_CREATED,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 from pyrb.platform.ids import uuid7
 
 
@@ -39,6 +34,16 @@ def handle_create_user(
         is_active=True,
     )
     session.add(user)
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_USER_CREATED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="user", id=str(user.id)),
+            metadata={"login_identity": login_identity},
+        )
+    )
     try:
         session.commit()
     except IntegrityError as exc:

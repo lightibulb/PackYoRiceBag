@@ -1,4 +1,4 @@
-"""Membership and role-grant command handlers.
+"""Membership and role-grant command handlers with audit recording.
 
 Revocation is soft, preserving authorization history. Cross-org grants are rejected by
 the composite foreign key and the role-scope trigger in migration 0003.
@@ -29,6 +29,15 @@ from pyrb.modules.iam.infrastructure.authorization_repositories import (
     RoleRepository,
 )
 from pyrb.modules.iam.infrastructure.models import Grant, Membership, User
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_ACCESS_CONTROL,
+    IAM_MEMBERSHIP_GRANTED,
+    IAM_MEMBERSHIP_REVOKED,
+    IAM_ROLE_GRANTED,
+    IAM_ROLE_REVOKED,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 from pyrb.platform.ids import uuid7
 
 
@@ -42,11 +51,30 @@ def handle_grant_membership(
     existing = memberships.get(user_id, context.org_id)
     if existing is not None:
         existing.is_active = True
+        AuditRecorder(session).record(
+            user_action_spec(
+                action=IAM_MEMBERSHIP_GRANTED,
+                category=CATEGORY_ACCESS_CONTROL,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=AuditResource(type="user", id=str(user_id)),
+                metadata={"reactivated": True},
+            )
+        )
         session.commit()
         return existing
 
     membership = Membership(id=uuid7(), user_id=user_id, org_id=context.org_id, is_active=True)
     memberships.add(membership)
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_MEMBERSHIP_GRANTED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="user", id=str(user_id)),
+        )
+    )
     try:
         session.commit()
     except IntegrityError as exc:
@@ -74,6 +102,15 @@ def handle_revoke_membership(
     for grant in grants.list_for_membership(membership.id):
         grants.revoke(grant, now)
 
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_MEMBERSHIP_REVOKED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="user", id=str(user_id)),
+        )
+    )
     session.commit()
 
 
@@ -115,6 +152,16 @@ def handle_grant_role(
         granted_by_id=context.user_id,
     )
     grants.add(grant)
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_GRANTED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="user", id=str(user_id)),
+            metadata={"role_id": str(role_id)},
+        )
+    )
     try:
         session.commit()
     except IntegrityError as exc:
@@ -135,4 +182,14 @@ def handle_revoke_role(
     if grant is None:
         raise GrantConflictError("That role is not currently granted.")
     GrantRepository(session).revoke(grant, datetime.now(UTC))
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_REVOKED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="user", id=str(user_id)),
+            metadata={"role_id": str(role_id)},
+        )
+    )
     session.commit()

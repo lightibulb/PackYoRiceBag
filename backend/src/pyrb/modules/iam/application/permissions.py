@@ -2,6 +2,10 @@
 
 This module owns the identifiers; migration 0003 seeds them. Other modules register
 their own permissions in their own migrations when they are implemented.
+
+CATALOGUE is FROZEN at 17 codes for P1.2. Do not extend it; new modules define their
+own permission constants and seed them via their own migrations (see org/permissions.py
+and migration 0008 for the pattern).
 """
 
 from __future__ import annotations
@@ -30,12 +34,6 @@ MEMBERSHIPS_READ: Final = "iam:memberships.read"
 MEMBERSHIPS_GRANT: Final = "iam:memberships.grant"
 MEMBERSHIPS_REVOKE: Final = "iam:memberships.revoke"
 
-PLATFORM_PREFIX: Final = "iam:platform."
-PLATFORM_USERS_DEACTIVATE: Final = "iam:platform.users.deactivate"
-PLATFORM_USERS_ACTIVATE: Final = "iam:platform.users.activate"
-
-# CATALOGUE is the FROZEN P1.2 set seeded by merged migration 0003.
-# Never append to it: 0003 iterates it, so appending changes historical replay.
 CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (USERS_READ, "List and view users within an organization."),
     (USERS_CREATE, "Create a user record."),
@@ -48,16 +46,18 @@ CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (ROLES_DEACTIVATE, "Deactivate a custom organization role."),
     (ROLE_PERMISSIONS_ASSIGN, "Attach permissions to a role."),
     (ROLE_PERMISSIONS_REVOKE, "Remove permissions from a role."),
-    (USER_ROLES_GRANT, "Grant a role to an organization membership."),
-    (USER_ROLES_REVOKE, "Revoke a role from an organization membership."),
+    (USER_ROLES_GRANT, "Grant a role to a user."),
+    (USER_ROLES_REVOKE, "Revoke a role from a user."),
     (PERMISSIONS_READ, "Read the permission catalogue."),
     (MEMBERSHIPS_READ, "List organization memberships."),
     (MEMBERSHIPS_GRANT, "Add a user to the organization."),
-    (MEMBERSHIPS_REVOKE, "Deactivate an organization membership."),
+    (MEMBERSHIPS_REVOKE, "Remove a user from the organization."),
 )
 
+PLATFORM_PREFIX: Final = "iam:platform."
+PLATFORM_USERS_DEACTIVATE: Final = "iam:platform.users.deactivate"
+PLATFORM_USERS_ACTIVATE: Final = "iam:platform.users.activate"
 
-# Seeded only by migration 0004 (ADR-020).
 PLATFORM_CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (PLATFORM_USERS_DEACTIVATE, "Deactivate a global user account across every organization."),
     (PLATFORM_USERS_ACTIVATE, "Reactivate a global user account across every organization."),

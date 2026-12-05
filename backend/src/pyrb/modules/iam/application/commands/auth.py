@@ -1,4 +1,8 @@
-"""Login and logout command handlers. Moves the P1.1c route-owned commits here."""
+"""Login and logout command handlers with audit recording.
+
+Audit events are written to the SAME transaction as the operation, so a committed
+login/logout always has a committed audit row, and a rollback removes both.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,23 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.config import SecuritySettings
 from pyrb.modules.iam.application.auth_service import AuthenticationError
 from pyrb.modules.iam.application.principal import Principal, build_auth_service
+from pyrb.modules.iam.infrastructure.models import Session as SessionModel
+from pyrb.platform.audit.catalogue import (
+    ACTOR_ANONYMOUS,
+    AUTH_LOGIN_FAILED,
+    AUTH_LOGIN_SUCCEEDED,
+    AUTH_LOGOUT,
+    CATEGORY_AUTH,
+    OUTCOME_FAILED,
+    OUTCOME_SUCCESS,
+)
+from pyrb.platform.audit.context import (
+    AuditActor,
+    AuditEventSpec,
+    AuditRequestContext,
+    AuditResource,
+)
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 
 
 def handle_login(
@@ -21,12 +42,37 @@ def handle_login(
     ip_address: str | None,
 ) -> tuple[uuid.UUID, str, Principal]:
     service = build_auth_service(session, security)
+    recorder = AuditRecorder(session)
+    request_ctx = AuditRequestContext(source="POST /api/v1/auth/login", client_ip=ip_address)
+
     try:
         sess, csrf_token, user = service.login(login_identity, password, user_agent, ip_address)
     except AuthenticationError:
-        # Persist the failure counter and any lockout before propagating.
+        # Failed login: anonymous actor, identity recorded for investigation.
+        # The password is never included. Commits with the failure counter.
+        recorder.record(
+            AuditEventSpec(
+                action=AUTH_LOGIN_FAILED,
+                category=CATEGORY_AUTH,
+                outcome=OUTCOME_FAILED,
+                actor=AuditActor(type=ACTOR_ANONYMOUS),
+                request_context=request_ctx,
+                metadata={"login_identity": login_identity},
+            )
+        )
         session.commit()
         raise
+
+    recorder.record(
+        AuditEventSpec(
+            action=AUTH_LOGIN_SUCCEEDED,
+            category=CATEGORY_AUTH,
+            outcome=OUTCOME_SUCCESS,
+            actor=AuditActor(type="user", user_id=user.id, display=user.display_name),
+            request_context=request_ctx,
+            resource=AuditResource(type="session", id=str(sess.id)),
+        )
+    )
     session.commit()
     return (
         sess.id,
@@ -36,5 +82,30 @@ def handle_login(
 
 
 def handle_logout(session: SASession, security: SecuritySettings, *, session_id: uuid.UUID) -> None:
+    # Attribute the logout to the session's user when resolvable.
+    sess_row = session.get(SessionModel, session_id)
+    actor_user_id = sess_row.user_id if sess_row is not None else None
+
     build_auth_service(session, security).logout(session_id)
+
+    recorder = AuditRecorder(session)
+    if actor_user_id is not None:
+        recorder.record(
+            user_action_spec(
+                action=AUTH_LOGOUT,
+                category=CATEGORY_AUTH,
+                user_id=actor_user_id,
+                resource=AuditResource(type="session", id=str(session_id)),
+            )
+        )
+    else:
+        recorder.record(
+            AuditEventSpec(
+                action=AUTH_LOGOUT,
+                category=CATEGORY_AUTH,
+                outcome=OUTCOME_SUCCESS,
+                actor=AuditActor(type=ACTOR_ANONYMOUS),
+                resource=AuditResource(type="session", id=str(session_id)),
+            )
+        )
     session.commit()
