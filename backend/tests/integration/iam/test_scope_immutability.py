@@ -1,12 +1,30 @@
 # R8 regression: org_id and scope columns are immutable after creation.
 # Requires real PostgreSQL with migration 0005 applied. Marker db.
+# P1.3 note: membership.org_id now has a real FK to org.organization, so the two
+# membership tests create their parent organization first. The immutability
+# assertions are unchanged. The role test needs no parent org (role.org_id has
+# no FK), so it is left exactly as before.
+
 from __future__ import annotations
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
+from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.ids import uuid7
+
+
+def _new_org(db_session) -> Organization:
+    org = Organization(
+        id=uuid7(),
+        code=f"scope-{uuid7()}",
+        name="Scope Org",
+        status="active",
+    )
+    db_session.add(org)
+    db_session.flush()
+    return org
 
 
 @pytest.mark.db
@@ -35,6 +53,7 @@ def test_membership_org_id_is_immutable(db_session) -> None:
     from pyrb.modules.iam.application.auth_service import hash_password
     from pyrb.modules.iam.infrastructure.models import Membership, User
 
+    org = _new_org(db_session)
     user = User(
         id=uuid7(),
         login_identity=f"imm-{uuid7()}@example.com",
@@ -45,8 +64,7 @@ def test_membership_org_id_is_immutable(db_session) -> None:
     db_session.add(user)
     db_session.flush()
 
-    org_id = uuid7()
-    membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
+    membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
     db_session.add(membership)
     db_session.flush()
 
@@ -63,6 +81,7 @@ def test_membership_user_id_is_immutable(db_session) -> None:
     from pyrb.modules.iam.application.auth_service import hash_password
     from pyrb.modules.iam.infrastructure.models import Membership, User
 
+    org = _new_org(db_session)
     user = User(
         id=uuid7(),
         login_identity=f"imm2-{uuid7()}@example.com",
@@ -73,7 +92,7 @@ def test_membership_user_id_is_immutable(db_session) -> None:
     db_session.add(user)
     db_session.flush()
 
-    membership = Membership(id=uuid7(), user_id=user.id, org_id=uuid7(), is_active=True)
+    membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
     db_session.add(membership)
     db_session.flush()
 

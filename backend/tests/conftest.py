@@ -173,10 +173,19 @@ class IamKit:
 
 
 @pytest.fixture
-def iam_org_id():
+def iam_org_id(db_session):
+    from pyrb.modules.org.infrastructure.models import Organization
     from pyrb.platform.ids import uuid7
 
-    return uuid7()
+    org = Organization(
+        id=uuid7(),
+        code=f"test-{uuid7()}",
+        name="Test Organization",
+        status="active",
+    )
+    db_session.add(org)
+    db_session.flush()
+    return org.id
 
 
 @pytest.fixture

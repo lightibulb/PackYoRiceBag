@@ -80,6 +80,16 @@ def test_other_organization_grants_are_untouched(iam_kit, iam_org_id) -> None:
     actor = iam_kit.user()
     target = iam_kit.user()
     other_org = uuid7()
+    from pyrb.modules.org.infrastructure.models import Organization
+
+    _other = Organization(
+        id=other_org,
+        code=f"other-{other_org}",
+        name="Other Org",
+        status="active",
+    )
+    iam_kit.session.add(_other)
+    iam_kit.session.flush()
 
     membership_a = iam_kit.membership(target, iam_org_id)
     role_a = iam_kit.role(org_id=iam_org_id, codes=[catalogue.USERS_READ])
