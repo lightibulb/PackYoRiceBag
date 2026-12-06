@@ -141,6 +141,10 @@ def handle_set_value(
         raise ConfigScopeNotAllowedError()
     defn = _definition_for_scope(key, scope)
     _assert_org_permission(context, scope)
+    # The row must land in the AUTHENTICATED organization. A caller-supplied org_id
+    # that differs from the verified context is a cross-tenant write attempt.
+    if org_id != context.org_id:
+        raise AuthorizationDeniedError()
 
     serialized = _serialize(defn.validate(value), defn)
     repo = ConfigValueRepository(session)
@@ -214,6 +218,10 @@ def handle_reset_value(
         raise ConfigScopeNotAllowedError()
     defn = _definition_for_scope(key, scope)
     _assert_org_permission(context, scope)
+    # The row must land in the AUTHENTICATED organization. A caller-supplied org_id
+    # that differs from the verified context is a cross-tenant write attempt.
+    if org_id != context.org_id:
+        raise AuthorizationDeniedError()
 
     repo = ConfigValueRepository(session)
     existing = repo.get_for_update(key, scope, org_id, branch_id)

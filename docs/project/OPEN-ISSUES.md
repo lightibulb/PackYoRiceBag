@@ -253,3 +253,15 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   AuthenticationError so lockout is not separable at the command layer.
 - P15-14 OPEN — AUDIT POLICY. Audit-query access is deliberately NOT audited in P1.4
   to remove recursion risk. Revisit if audit-read access itself must be traceable.
+
+- P15-15 FIXED (found by CI). config handle_set_value / handle_reset_value wrote to the
+  CALLER-SUPPLIED org_id rather than the authenticated context.org_id. The HTTP route
+  passed org_ctx.org_id so the API path was safe, but a direct command invocation could
+  write across tenants — the P1.2-R1 pattern. Both commands now raise
+  AuthorizationDeniedError when org_id != context.org_id. Regression:
+  test_command_rejects_write_under_a_foreign_organization,
+  test_reset_rejects_a_foreign_organization.
+- P15-16 FIXED (found by CI). Fiscal and config integration/concurrency fixtures used
+  bare uuid7() actor IDs while audit.event.actor_user_id and
+  config.setting_value.updated_by_id carry real FKs to iam.user. Fixtures now create
+  real user rows. Same class of defect as the earlier fk_membership_organization failure.

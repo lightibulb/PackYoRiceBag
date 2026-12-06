@@ -1,6 +1,8 @@
 # P1.5 configuration lifecycle integration tests. Real PostgreSQL. Marker db.
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import Engine
 
@@ -9,6 +11,7 @@ from pyrb.modules.config.application.commands import settings as config_commands
 from pyrb.modules.config.application.registry import (
     SCOPE_BRANCH,
     SCOPE_ORGANIZATION,
+    ConfigInvalidValueError,
 )
 from pyrb.modules.config.application.resolver import resolve
 from pyrb.modules.config.infrastructure.models import SettingValue
@@ -42,8 +45,25 @@ def _seed_org(session) -> tuple[Organization, Branch]:
     return org, branch
 
 
-def _ctx(user_id, org_id, codes=ALL_ORG_PERMS) -> AuthorizationContext:
-    return AuthorizationContext(user_id=user_id, org_id=org_id, permissions=codes)
+def _actor(session) -> uuid.UUID:
+    """Create a real iam.user row: setting_value.updated_by_id has a FK to it."""
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"actor-{uuid7()}@example.com",
+        password_hash=hash_password("actor-password"),
+        display_name="Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
+def _ctx(session, org_id, codes=ALL_ORG_PERMS) -> AuthorizationContext:
+    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=codes)
 
 
 @pytest.mark.db
@@ -52,7 +72,7 @@ def test_set_then_resolve_org_value(db_engine: Engine) -> None:
     session = factory()
     try:
         org, _ = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
         row = config_commands.handle_set_value(
             session,
             ctx,
@@ -80,7 +100,7 @@ def test_update_increments_version_and_requires_expected_version(db_engine: Engi
     session = factory()
     try:
         org, _ = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
         config_commands.handle_set_value(
             session,
             ctx,
@@ -125,9 +145,9 @@ def test_invalid_value_is_rejected_before_write(db_engine: Engine) -> None:
     session = factory()
     try:
         org, _ = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
 
-        with pytest.raises(config_commands.ConfigInvalidValueError):
+        with pytest.raises(ConfigInvalidValueError):
             config_commands.handle_set_value(
                 session,
                 ctx,
@@ -158,7 +178,7 @@ def test_branch_override_rejected_when_key_disallows_branch(db_engine: Engine) -
     session = factory()
     try:
         org, branch = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
 
         with pytest.raises(config_commands.ConfigScopeNotAllowedError):
             config_commands.handle_set_value(
@@ -181,7 +201,7 @@ def test_missing_permission_is_rejected(db_engine: Engine) -> None:
     session = factory()
     try:
         org, _ = _seed_org(session)
-        reader = _ctx(uuid7(), org.id, frozenset({perms.ORG_CONFIG_READ}))
+        reader = _ctx(session, org.id, frozenset({perms.ORG_CONFIG_READ}))
 
         with pytest.raises(AuthorizationDeniedError):
             config_commands.handle_set_value(
@@ -204,7 +224,7 @@ def test_reset_removes_override_and_restores_default(db_engine: Engine) -> None:
     session = factory()
     try:
         org, _ = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
         config_commands.handle_set_value(
             session,
             ctx,
@@ -237,7 +257,7 @@ def test_successful_update_emits_audit_event(db_engine: Engine) -> None:
     session = factory()
     try:
         org, _ = _seed_org(session)
-        ctx = _ctx(uuid7(), org.id)
+        ctx = _ctx(session, org.id)
         config_commands.handle_set_value(
             session,
             ctx,

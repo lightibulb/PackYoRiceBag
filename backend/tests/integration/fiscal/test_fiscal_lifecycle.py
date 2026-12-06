@@ -56,8 +56,25 @@ def _org(session, code_prefix: str) -> Organization:
     return org
 
 
-def _ctx(org_id: uuid.UUID, codes: frozenset[str] = ALL_PERMS) -> AuthorizationContext:
-    return AuthorizationContext(user_id=uuid7(), org_id=org_id, permissions=codes)
+def _actor(session) -> uuid.UUID:
+    """Create a real iam.user row: audit.actor_user_id has a FK to it."""
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"actor-{uuid7()}@example.com",
+        password_hash=hash_password("actor-password"),
+        display_name="Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
+def _ctx(session, org_id: uuid.UUID, codes: frozenset[str] = ALL_PERMS) -> AuthorizationContext:
+    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=codes)
 
 
 def _audit_count(session, org_id: uuid.UUID, action: str) -> int:
@@ -79,7 +96,7 @@ def test_year_creation_emits_audit(db_engine: Engine) -> None:
         org = _org(session, "fy")
         year = years.handle_create_fiscal_year(
             session,
-            _ctx(org.id),
+            _ctx(session, org.id),
             label="FY2026-27",
             start_date=date(2026, 7, 1),
             end_date=date(2027, 7, 1),
@@ -96,7 +113,7 @@ def test_overlapping_year_is_rejected(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "ov")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         years.handle_create_fiscal_year(
             session, ctx, label="A", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -118,7 +135,7 @@ def test_duplicate_year_label_is_rejected(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "dup")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         years.handle_create_fiscal_year(
             session, ctx, label="SAME", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -140,7 +157,7 @@ def test_generation_is_gap_free_and_audited(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "gen")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 7, 1), end_date=date(2027, 7, 1)
         )
@@ -167,7 +184,7 @@ def test_manual_period_overlap_is_rejected(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "mo")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -200,7 +217,7 @@ def test_close_is_audited_and_idempotent(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "cl")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -227,7 +244,7 @@ def test_reopen_requires_reason_and_preserves_closure(db_engine: Engine) -> None
     session = factory()
     try:
         org = _org(session, "ro")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -259,7 +276,7 @@ def test_command_rejects_missing_capability(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "cap")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -268,7 +285,7 @@ def test_command_rejects_missing_capability(db_engine: Engine) -> None:
         )[0]
         periods.handle_close_period(session, ctx, period_id=target.id)
 
-        weak = _ctx(org.id, frozenset({perms.FISCAL_PERIODS_READ}))
+        weak = _ctx(session, org.id, frozenset({perms.FISCAL_PERIODS_READ}))
         with pytest.raises(AuthorizationDeniedError):
             periods.handle_reopen_period(session, weak, period_id=target.id, reason="nope")
     finally:
@@ -281,7 +298,7 @@ def test_date_policy_open_closed_and_uncovered(db_engine: Engine) -> None:
     session = factory()
     try:
         org = _org(session, "pol")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
@@ -314,8 +331,8 @@ def test_cross_tenant_period_is_invisible(db_engine: Engine) -> None:
     try:
         org_a = _org(session, "ta")
         org_b = _org(session, "tb")
-        ctx_a = _ctx(org_a.id)
-        ctx_b = _ctx(org_b.id)
+        ctx_a = _ctx(session, org_a.id)
+        ctx_b = _ctx(session, org_b.id)
         year_a = years.handle_create_fiscal_year(
             session, ctx_a, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )

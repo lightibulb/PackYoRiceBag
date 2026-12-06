@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from datetime import date
 from threading import Barrier, Event, Thread
 
@@ -36,6 +37,23 @@ ALL_PERMS = frozenset(
 )
 
 
+def _actor(session) -> uuid.UUID:
+    """Create a real iam.user row: audit.actor_user_id has a FK to it."""
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"actor-{uuid7()}@example.com",
+        password_hash=hash_password("actor-password"),
+        display_name="Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
 def _seed_year(db_engine: Engine):
     factory = create_session_factory(db_engine)
     session = factory()
@@ -45,7 +63,7 @@ def _seed_year(db_engine: Engine):
         )
         session.add(org)
         session.commit()
-        ctx = AuthorizationContext(user_id=uuid7(), org_id=org.id, permissions=ALL_PERMS)
+        ctx = AuthorizationContext(user_id=_actor(session), org_id=org.id, permissions=ALL_PERMS)
         year = years.handle_create_fiscal_year(
             session, ctx, label="FY", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
