@@ -1,0 +1,317 @@
+"""Configuration command handlers. One transaction per handler (P0.1 rule 22).
+
+Writes are atomic with their audit event: if the audit insert fails, the value change
+rolls back (P1.4 same-transaction policy for critical mutations).
+
+Optimistic concurrency: the caller supplies the expected version. A missing row expects
+None; an existing row expects its current version. Mismatches fail closed.
+
+Branch-in-organization integrity is enforced by the composite foreign key
+fk_config_setting_value_branch_org, not by an application pre-check. That specific
+violation is translated into its own domain error so it is never reported as a
+version conflict.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as SASession
+
+from pyrb.modules.config.application import permissions as perms
+from pyrb.modules.config.application.registry import (
+    SCOPE_ORGANIZATION,
+    SCOPE_SYSTEM,
+    ConfigKeyUnknownError,
+    ConfigScopeNotAllowedError,
+    SettingDefinition,
+    get,
+)
+from pyrb.modules.config.infrastructure.models import SettingValue
+from pyrb.modules.config.infrastructure.repositories import ConfigValueRepository
+from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.iam.domain.authorization import PlatformContext, assert_platform_capability
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.platform.audit.catalogue import CATEGORY_SYSTEM_CONFIG
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import AppError
+from pyrb.platform.ids import uuid7
+
+ACTION_UPDATED = "config.value.updated"
+ACTION_RESET = "config.value.reset"
+
+_BRANCH_FK = "fk_config_setting_value_branch_org"
+
+
+class ConfigVersionConflictError(AppError):
+    status_code = 409
+    code = "config.version_conflict"
+    title = "Configuration Version Conflict"
+    safe_detail = "The value was modified concurrently; refresh and retry."
+
+
+class ConfigBranchNotInOrganizationError(AppError):
+    status_code = 422
+    code = "config.branch_not_in_organization"
+    title = "Branch Not In Organization"
+    safe_detail = "The branch does not belong to the supplied organization."
+
+
+def _translate_integrity_error(exc: IntegrityError) -> AppError:
+    diag = getattr(exc.orig, "diag", None)
+    constraint = getattr(diag, "constraint_name", "") or ""
+    if constraint == _BRANCH_FK:
+        return ConfigBranchNotInOrganizationError()
+    return ConfigVersionConflictError()
+
+
+def _required_permission(scope: str) -> str:
+    if scope == SCOPE_SYSTEM:
+        return perms.PLATFORM_SYSTEM_CONFIG_UPDATE
+    if scope == SCOPE_ORGANIZATION:
+        return perms.ORG_CONFIG_UPDATE
+    return perms.BRANCH_CONFIG_UPDATE
+
+
+def _assert_org_permission(context: AuthorizationContext, scope: str) -> None:
+    if _required_permission(scope) not in context.permissions:
+        raise AuthorizationDeniedError()
+
+
+def _serialize(value: Any, defn: SettingDefinition) -> Any:
+    if defn.value_type == "decimal":
+        return str(value)
+    if defn.value_type == "date" and isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+def _redact_for_audit(value: Any, defn: SettingDefinition) -> Any:
+    return "[REDACTED]" if defn.sensitive else value
+
+
+def _definition_for_scope(key: str, scope: str) -> SettingDefinition:
+    defn = get(key)
+    if defn is None:
+        raise ConfigKeyUnknownError()
+    if not defn.accepts_scope(scope):
+        raise ConfigScopeNotAllowedError()
+    return defn
+
+
+def _audit_metadata(
+    *,
+    key: str,
+    scope: str,
+    defn: SettingDefinition,
+    new_value: Any,
+    previous_value: Any,
+    version: int,
+    reason: str | None,
+) -> dict[str, Any]:
+    return {
+        "key": key,
+        "scope": scope,
+        "new_value": _redact_for_audit(new_value, defn),
+        "previous_value": (
+            _redact_for_audit(previous_value, defn) if previous_value is not None else None
+        ),
+        "version": version,
+        "reason": reason,
+    }
+
+
+def handle_set_value(
+    session: SASession,
+    context: AuthorizationContext,
+    *,
+    key: str,
+    value: Any,
+    scope: str,
+    org_id: uuid.UUID | None,
+    branch_id: uuid.UUID | None,
+    expected_version: int | None,
+    reason: str | None = None,
+) -> SettingValue:
+    if scope == SCOPE_SYSTEM:
+        raise ConfigScopeNotAllowedError()
+    defn = _definition_for_scope(key, scope)
+    _assert_org_permission(context, scope)
+
+    serialized = _serialize(defn.validate(value), defn)
+    repo = ConfigValueRepository(session)
+    existing = repo.get_for_update(key, scope, org_id, branch_id)
+
+    previous_value = existing.value if existing is not None else None
+    if existing is None:
+        if expected_version is not None:
+            raise ConfigVersionConflictError()
+        row = SettingValue(
+            id=uuid7(),
+            key=key,
+            scope=scope,
+            organization_id=org_id,
+            branch_id=branch_id,
+            value=serialized,
+            version=1,
+            updated_by_id=context.user_id,
+            updated_at=datetime.now(UTC),
+        )
+        repo.add(row)
+        new_version = 1
+    else:
+        if expected_version is None or expected_version != existing.version:
+            raise ConfigVersionConflictError()
+        existing.value = serialized
+        existing.version += 1
+        existing.updated_by_id = context.user_id
+        existing.updated_at = datetime.now(UTC)
+        row = existing
+        new_version = existing.version
+
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=ACTION_UPDATED,
+            category=CATEGORY_SYSTEM_CONFIG,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="config_value", id=key),
+            metadata=_audit_metadata(
+                key=key,
+                scope=scope,
+                defn=defn,
+                new_value=serialized,
+                previous_value=previous_value,
+                version=new_version,
+                reason=reason,
+            ),
+        )
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise _translate_integrity_error(exc) from exc
+    return row
+
+
+def handle_reset_value(
+    session: SASession,
+    context: AuthorizationContext,
+    *,
+    key: str,
+    scope: str,
+    org_id: uuid.UUID | None,
+    branch_id: uuid.UUID | None,
+    expected_version: int,
+    reason: str | None = None,
+) -> None:
+    if scope == SCOPE_SYSTEM:
+        raise ConfigScopeNotAllowedError()
+    defn = _definition_for_scope(key, scope)
+    _assert_org_permission(context, scope)
+
+    repo = ConfigValueRepository(session)
+    existing = repo.get_for_update(key, scope, org_id, branch_id)
+    if existing is None:
+        raise ConfigKeyUnknownError()
+    if existing.version != expected_version:
+        raise ConfigVersionConflictError()
+
+    previous_value = existing.value
+    repo.delete(existing)
+
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=ACTION_RESET,
+            category=CATEGORY_SYSTEM_CONFIG,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="config_value", id=key),
+            metadata={
+                "key": key,
+                "scope": scope,
+                "previous_value": _redact_for_audit(previous_value, defn),
+                "version": expected_version,
+                "reason": reason,
+            },
+        )
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise _translate_integrity_error(exc) from exc
+
+
+def handle_set_system_value(
+    session: SASession,
+    context: PlatformContext,
+    *,
+    key: str,
+    value: Any,
+    expected_version: int | None,
+    reason: str | None = None,
+) -> SettingValue:
+    """Platform-scope write. Owns its transaction; the route never commits."""
+    assert_platform_capability(context, perms.PLATFORM_SYSTEM_CONFIG_UPDATE)
+    defn = _definition_for_scope(key, SCOPE_SYSTEM)
+
+    serialized = _serialize(defn.validate(value), defn)
+    repo = ConfigValueRepository(session)
+    existing = repo.get_for_update(key, SCOPE_SYSTEM, None, None)
+
+    previous_value = existing.value if existing is not None else None
+    if existing is None:
+        if expected_version is not None:
+            raise ConfigVersionConflictError()
+        row = SettingValue(
+            id=uuid7(),
+            key=key,
+            scope=SCOPE_SYSTEM,
+            organization_id=None,
+            branch_id=None,
+            value=serialized,
+            version=1,
+            updated_by_id=context.user_id,
+            updated_at=datetime.now(UTC),
+        )
+        repo.add(row)
+        new_version = 1
+    else:
+        if expected_version is None or expected_version != existing.version:
+            raise ConfigVersionConflictError()
+        existing.value = serialized
+        existing.version += 1
+        existing.updated_by_id = context.user_id
+        existing.updated_at = datetime.now(UTC)
+        row = existing
+        new_version = existing.version
+
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=ACTION_UPDATED,
+            category=CATEGORY_SYSTEM_CONFIG,
+            user_id=context.user_id,
+            resource=AuditResource(type="config_value", id=key),
+            metadata=_audit_metadata(
+                key=key,
+                scope=SCOPE_SYSTEM,
+                defn=defn,
+                new_value=serialized,
+                previous_value=previous_value,
+                version=new_version,
+                reason=reason,
+            ),
+        )
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise _translate_integrity_error(exc) from exc
+    return row

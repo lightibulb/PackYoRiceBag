@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.application.auth_service import (
     AuthService,
@@ -35,7 +36,7 @@ def auth_user(db_engine: Engine) -> User:
         session.close()
 
 
-def _make_service(db_engine: Engine) -> tuple[AuthService, object]:
+def _make_service(db_engine: Engine) -> tuple[AuthService, SASession]:
     factory = create_session_factory(db_engine)
     session = factory()
     service = AuthService(

@@ -28,3 +28,27 @@
 - New ADRs: ADR-020 (platform admin), ADR-021 (membership cascade).
 - Breaking: removed org-scoped POST /api/v1/iam/users/{id}/deactivate and /activate.
 - Added: platform endpoints under /api/v1/iam/platform/users/{id}/deactivate|activate.
+
+## P1.5 Fiscal Periods and System Configuration (authored; CI verification pending)
+
+### Added
+- Fiscal years and periods with HALF-OPEN date intervals [start, end).
+- Period lifecycle: open/closed, controlled close and reopen with mandatory reason.
+- Deterministic monthly/quarterly/annual period generation from any year start.
+- Reusable date-to-period policy for future modules, with optional row locking.
+- Pre-close validator extension point (zero validators shipped).
+- Typed, scoped system configuration with a code registry and DB-stored values.
+- Configuration precedence branch -> organization -> system -> code default.
+- Optimistic concurrency on configuration updates via a version column.
+- Migrations 0011 (fiscal), 0012 (fiscal permissions + audit fiscal category),
+  0013 (config values), 0014 (config permissions).
+- ADR-022 and ADR-023, both Proposed pending owner ratification.
+
+### Changed
+- Audit event category CHECK extended to admit 'fiscal'.
+
+### Not implemented (explicitly out of scope)
+- General ledger, journals, financial statements, posting workflows.
+- Procurement, inventory movements, stock valuation, production, sales.
+- Tax calculation, FBR withholding, currency conversion, exchange rates.
+- Unit-of-measure conversion engine. org.default_unit is display preference only.

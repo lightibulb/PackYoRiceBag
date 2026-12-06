@@ -14,6 +14,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from pyrb.config import Settings, get_settings
+from pyrb.modules.config.api.routes import router as config_router
+from pyrb.modules.fiscal.api.routes import router as fiscal_router
 from pyrb.modules.iam.api.audit_routes import router as audit_router
 from pyrb.modules.iam.api.routes import router as iam_router
 from pyrb.modules.iam.application.rate_limit import TokenBucket
@@ -74,5 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(iam_router)
     application.include_router(org_router)
     application.include_router(audit_router)
+    application.include_router(fiscal_router)
+    application.include_router(config_router)
 
     return application

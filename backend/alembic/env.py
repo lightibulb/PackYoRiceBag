@@ -14,6 +14,8 @@ from alembic import context
 from sqlalchemy import Connection, create_engine, pool
 
 from pyrb.config import get_settings
+from pyrb.modules.config.infrastructure import models as config_models  # noqa: F401
+from pyrb.modules.fiscal.infrastructure import models as fiscal_models  # noqa: F401
 from pyrb.modules.iam.infrastructure import models as iam_models  # noqa: F401
 from pyrb.modules.org.infrastructure import models as org_models  # noqa: F401
 from pyrb.platform.audit import models as audit_models  # noqa: F401

@@ -2,7 +2,7 @@
 
 Rice-mill ERP. Modular monolith: FastAPI (sync) + SQLAlchemy 2.0 + PostgreSQL 17.
 
-Current phase: P1.1 - application foundation. No business functionality exists yet.
+
 
 ## Authority (read in this order)
 1. Accepted ADRs - docs/adr/ index and docs/architecture/P0.1/adr/ founding set
@@ -14,7 +14,7 @@ Current phase: P1.1 - application foundation. No business functionality exists y
 See docs/guides/getting-started.md.
 
 ## Layout
-- backend/src/pyrb/ - application (platform kernel only at P1.1)
+- backend/src/pyrb/ - application: platform kernel plus iam, org, fiscal, config modules
 - backend/tests/ - unit / integration / architecture (real PostgreSQL)
 - backend/alembic/ - single migration history
 - scripts/ - dev and quality entrypoints

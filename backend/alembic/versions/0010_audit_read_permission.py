@@ -8,6 +8,7 @@ Seeds the organization-scoped audit read capability. Seed data is FROZEN inside 
 file (literal id + code): no runtime permission-catalogue import, no runtime id
 generator (R6 discipline for a new revision).
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence

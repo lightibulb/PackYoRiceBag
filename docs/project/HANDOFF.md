@@ -1,34 +1,39 @@
-# Handoff, 2026-12-04 (P1.2 remediation, Batch 6)
+# Handoff, 2026-12-06 (P1.5 Batch 5, documentation)
 
-Phase, branch, last commit: P1.2 security remediation, main.
-Task in progress and stopping point: Batch 6 documentation reconciliation authored.
-All ten findings (R1-R10) have code or documentation changes. P1.2 is NOT accepted.
+Phase / branch / last commit: P1.5 documentation reconciliation, branch main.
+HEAD not captured in this session; run `git rev-parse HEAD` before resuming.
 
-What works (verified how): ruff format, ruff check, mypy (argon2-absence errors only),
-and 38 unit/architecture tests pass locally. All source compiles. Migration chain is
-structurally valid (0001 through 0005).
+Task in progress + exact stopping point: P1.5 Batches 1-5 authored. Batch 5 wrote
+ADR-022, ADR-023, the ADR register update, docs/project/P1.5-DECISIONS.md, module
+charters for fiscal/config/org, STATUS, HANDOFF, OPEN-ISSUES, the P1 foundation
+assessment, and CHANGELOG. No source code was changed by Batch 5.
 
-What is broken or failing tests: No local failures. DB-marked tests (integration/iam,
-concurrency) require PostgreSQL 17 and have NOT been executed locally. CI must verify.
+What works (verified how): owner-executed ruff format, ruff check, mypy, and the
+unit + architecture fast subset. Fiscal pure-domain rules (half-open intervals,
+anchored month arithmetic, leap years, overlap, coverage) are covered by unit tests
+that need no database.
 
-Decisions made this session: ADR-020 (platform account administration, refines ADR-019
-decision 3). ADR-021 (membership revocation cascades to grants). D-R4 (assign/revoke
-separation). D-C (preserve merged migration 0003, add 0004). D-A (org admins cannot
-control global accounts; platform capability required).
+What is broken / failing tests: no known local failures. The following have NO
+execution evidence in this session and must not be reported as passing:
+fiscal integration/concurrency, config integration, P1.4 audit db/concurrency,
+migrations 0011-0014 on PostgreSQL 17, and the Python 3.12 CI leg.
 
-Files mid-edit: None. All batch scripts completed.
+Decisions made this session: ADR-022 (fiscal calendar/period model) and ADR-023
+(typed scoped configuration), both PROPOSED pending owner ratification.
+D1-D14 recorded in docs/project/P1.5-DECISIONS.md.
 
-Environment notes: Python 3.14.10, no PostgreSQL, no libpq, no Rust, venv not created.
-ruff is a Termux binary. mypy reports only argon2 import-not-found (deferred to CI).
+Files mid-edit: none. All batch scripts completed.
 
-Next concrete step:
-1. git add -A && git commit -m "P1.2 remediation: R1-R10 with ADR-020/021, batches 1-6"
-2. git push
-3. Review CI results on Python 3.12 and 3.14 against PostgreSQL 17
-4. If CI passes: perform cross-cutting security re-review per audit requirement 12
-5. If CI fails: fix, re-push, iterate
-6. After re-review: update STATUS.md to reflect verified state
-7. Owner decides whether P1.2 acceptance criteria are met
+Environment notes: Termux, Python 3.14.10, no local PostgreSQL, no libpq, no Rust.
+ruff is a Termux binary. mypy must be run from backend/ with no path argument.
 
-Read-first list: docs/project/P1.2-DECISIONS.md, docs/adr/ADR-020*.md, docs/adr/ADR-021*.md,
-backend/src/pyrb/modules/iam/README.md, this file, STATUS.md, OPEN-ISSUES.md.
+Next concrete step (single task): push and capture a full green CI run on Python
+3.12 and 3.14 against PostgreSQL 17, including integration, db, concurrency, and the
+fresh migration chain 0001 -> 0014.
+
+Read-first list: docs/project/STATUS.md, this file,
+docs/project/P1.5-DECISIONS.md, docs/project/P1-FOUNDATION-ASSESSMENT.md,
+docs/adr/ADR-022-fiscal-calendar-and-periods.md,
+docs/adr/ADR-023-system-configuration.md,
+backend/src/pyrb/modules/fiscal/README.md,
+backend/src/pyrb/modules/config/README.md.

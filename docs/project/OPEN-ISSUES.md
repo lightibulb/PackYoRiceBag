@@ -208,3 +208,48 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   (ADR-021). Reactivation restores the membership only, never the revoked grants; fresh role
   assignment must be re-authorized. Grant rows are soft-retained, not deleted.
   Regression: tests/integration/iam/test_membership_grant_lifecycle.py.
+
+## P1.5 fiscal periods and system configuration
+
+- P15-01 OPEN. ADR-022 (fiscal model) and ADR-023 (system configuration) are PROPOSED.
+  D1-D14 were declared by the agent and implemented under those declarations; the owner
+  approved proceeding but did not individually ratify them. Ratification required
+  before P2 depends on this foundation. See docs/project/P1.5-DECISIONS.md.
+- P15-02 OPEN — ARCHITECTURE DRIFT. `modules/fiscal/` and `modules/config/` are NOT in
+  the approved P0.2 D2/D4 fourteen-module tree. ADR-022 decision 12 and ADR-023
+  decision 10 record the rationale. Owner must ratify or relocate.
+- P15-03 OPEN — ARCHITECTURE DRIFT. Fiscal-year overlap prevention uses
+  `pg_advisory_xact_lock` instead of a row lock, deviating from ADR-009. Justification:
+  the parent organization row lives in another module's schema. ADR-022 decision 5.
+- P15-04 OPEN — PROVISIONAL VALUE AGAINST BRIEF. `org.locale` defaults to "en-PK",
+  a Pakistani assumption the P1.5 brief forbids hardcoding globally. Owner must
+  ratify or change to a neutral default. ADR-023.
+- P15-05 OPEN — PROVISIONAL VALUE. `org.default_currency` accepts only seven codes
+  (PKR, USD, EUR, GBP, AED, INR, CNY). This is a provisional constraint, not
+  authoritative ISO 4217 validation.
+- P15-06 OPEN — UNTESTED PATHS. Three code paths added during the Batch 4 remediation
+  have no regression test: ConfigBranchNotInOrganizationError translation,
+  handle_set_system_value, and GET /api/v1/config/effective.
+- P15-07 OPEN — VERIFICATION GAP. No PostgreSQL 17 execution evidence captured in the
+  authoring session for fiscal integration (10) / concurrency (4), config integration
+  (9), P1.4 audit db/concurrency, or migrations 0011-0014. CI is authoritative.
+- P15-08 OPEN — DECLARED ODDITY. System-config permissions use the `iam:platform.`
+  prefix (`iam:platform.system_config.*`) because ADR-020's is_platform_code()
+  recognizes only that prefix. Reuses enforced machinery; naming is misleading.
+- P15-09 OPEN — PRE-CLOSE VALIDATORS. Zero pre-close validators are registered.
+  Closing records `pre_close_validators: []`. Future accounting/operational modules
+  MUST register validators; no reconciliation success is currently claimed.
+- P15-10 OPEN — ARCHITECTURE DRIFT (pre-existing, from P1.3).
+  `org/api/routes.py` converts domain errors to HTTPException, bypassing the central
+  RFC 9457 problem+json handler that iam, fiscal, and config use. Not silently changed
+  during P1.5.
+- P15-11 OPEN — ORM/MIGRATION DRIFT (pre-existing, from P1.4). The AuditEvent ORM model
+  omits the category CHECK constraint; migration 0009/0012 owns it. R7-class drift.
+- P15-12 OPEN — DECLARED LIMITATION. org, fiscal, and config command handlers return
+  ORM objects; routes convert via application queries. Keeps infrastructure out of
+  routes but leaks ORM types upward. Full DTO-only returns is a later refinement.
+- P15-13 OPEN — AUDIT GAP (pre-existing, from P1.4). `auth.account.locked` is defined
+  in the audit catalogue but never emitted; service.login raises a generic
+  AuthenticationError so lockout is not separable at the command layer.
+- P15-14 OPEN — AUDIT POLICY. Audit-query access is deliberately NOT audited in P1.4
+  to remove recursion risk. Revisit if audit-read access itself must be traceable.

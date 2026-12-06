@@ -14,6 +14,8 @@ ALLOWED_PREFIXES = (
     "platform/audit/",
     "modules/iam/application/commands/",
     "modules/org/application/commands/",
+    "modules/fiscal/application/commands/",
+    "modules/config/application/commands/",
 )
 ALLOWED_FILES = {
     "main.py",

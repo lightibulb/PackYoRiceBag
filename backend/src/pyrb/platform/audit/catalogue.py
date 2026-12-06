@@ -15,6 +15,8 @@ CATEGORY_ACCESS_CONTROL: Final = "access_control"
 CATEGORY_ORGANIZATIONAL: Final = "organizational"
 CATEGORY_SYSTEM_CONFIG: Final = "system_config"
 CATEGORY_BUSINESS: Final = "business"
+# Added by P1.5; migration 0012 extends ck_audit_event_category.
+CATEGORY_FISCAL: Final = "fiscal"
 
 # Outcomes
 OUTCOME_SUCCESS: Final = "success"
@@ -55,3 +57,11 @@ ORG_BRANCH_CREATED: Final = "org.branch.created"
 ORG_BRANCH_DEACTIVATED: Final = "org.branch.deactivated"
 ORG_WAREHOUSE_CREATED: Final = "org.warehouse.created"
 ORG_WAREHOUSE_DEACTIVATED: Final = "org.warehouse.deactivated"
+
+
+# --- Fiscal calendar and period activity (P1.5) ---
+FISCAL_YEAR_CREATED: Final = "fiscal.year.created"
+FISCAL_PERIOD_CREATED: Final = "fiscal.period.created"
+FISCAL_PERIODS_GENERATED: Final = "fiscal.periods.generated"
+FISCAL_PERIOD_CLOSED: Final = "fiscal.period.closed"
+FISCAL_PERIOD_REOPENED: Final = "fiscal.period.reopened"
