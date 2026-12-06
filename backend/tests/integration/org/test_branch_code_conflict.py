@@ -1,0 +1,50 @@
+# Systemic regression for the audit-flush defect: a duplicate code must surface as a
+# domain error, not a raw IntegrityError, in EVERY module using AuditRecorder.
+# Real PostgreSQL. Marker db.
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import Engine
+
+from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.iam.domain.errors import GrantConflictError
+from pyrb.modules.org.application.commands import branches
+from pyrb.modules.org.infrastructure.models import Organization
+from pyrb.platform.db import create_session_factory
+from pyrb.platform.ids import uuid7
+
+
+def _actor(session) -> uuid.UUID:
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"actor-{uuid7()}@example.com",
+        password_hash=hash_password("actor-password"),
+        display_name="Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
+@pytest.mark.db
+def test_duplicate_branch_code_is_translated_to_domain_error(db_engine: Engine) -> None:
+    factory = create_session_factory(db_engine)
+    session = factory()
+    try:
+        org = Organization(id=uuid7(), code=f"dup-{uuid7()}", name="Dup Org", status="active")
+        session.add(org)
+        session.commit()
+
+        ctx = AuthorizationContext(user_id=_actor(session), org_id=org.id, permissions=frozenset())
+        branches.handle_create_branch(session, ctx, code="SAME", name="First")
+
+        with pytest.raises(GrantConflictError):
+            branches.handle_create_branch(session, ctx, code="SAME", name="Second")
+    finally:
+        session.close()

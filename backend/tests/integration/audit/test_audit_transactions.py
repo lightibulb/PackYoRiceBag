@@ -98,8 +98,11 @@ def test_invalid_audit_event_prevents_business_commit(db_engine: Engine) -> None
             actor=AuditActor(type=catalogue.ACTOR_ANONYMOUS),
             org_context=AuditOrgContext(org_id=org_id),
         )
+        AuditRecorder(session).record(bad_spec)
+        # The invariant is that the BUSINESS COMMIT fails closed. record() only
+        # stages the event, so the violation surfaces at the transaction boundary.
         with pytest.raises(IntegrityError):
-            AuditRecorder(session).record(bad_spec)
+            session.commit()
         session.rollback()
     finally:
         session.close()

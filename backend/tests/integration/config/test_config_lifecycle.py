@@ -278,7 +278,7 @@ def test_successful_update_emits_audit_event(db_engine: Engine) -> None:
             .all()
         )
         assert len(events) == 1
-        assert events[0].metadata_["key"] == "org.locale"
+        assert events[0].metadata_["setting_key"] == "org.locale"
         assert events[0].metadata_["new_value"] == "en-GB"
     finally:
         session.close()

@@ -265,3 +265,20 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   bare uuid7() actor IDs while audit.event.actor_user_id and
   config.setting_value.updated_by_id carry real FKs to iam.user. Fixtures now create
   real user rows. Same class of defect as the earlier fk_membership_organization failure.
+
+- P15-17 FIXED (found by CI). Audit redaction treats a field named "key" as secret
+  material. Config audit metadata used "key" for the SETTING IDENTIFIER, so every
+  config audit event stored "[REDACTED]" and an investigator could not tell which
+  setting changed. Violated P1.4 section 9 (redaction must not corrupt non-sensitive
+  evidence). Metadata field renamed to "setting_key". The redactor itself is UNCHANGED:
+  a field genuinely named "key" is still redacted. Regressions:
+  test_bare_key_field_is_still_redacted, test_setting_key_identifier_is_preserved.
+- P15-18 FIXED (found by CI). AuditRecorder.record() called session.flush(), emitting
+  pending business INSERTs before the command handler's try/except IntegrityError
+  block. Unique/check violations therefore escaped as raw IntegrityError instead of
+  the module's domain error. SYSTEMIC across iam, org, fiscal, config create commands;
+  only fiscal had a duplicate-key test, so the rest were latent. record() now stages
+  only; all constraint decisions land at the command's single commit. The P1.4
+  fail-closed assertion moved to the commit boundary (invariant unchanged, stronger).
+  Regressions: test_duplicate_year_label_is_rejected,
+  test_duplicate_branch_code_is_translated_to_domain_error.

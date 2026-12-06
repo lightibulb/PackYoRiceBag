@@ -114,7 +114,7 @@ def _audit_metadata(
     reason: str | None,
 ) -> dict[str, Any]:
     return {
-        "key": key,
+        "setting_key": key,
         "scope": scope,
         "new_value": _redact_for_audit(new_value, defn),
         "previous_value": (
@@ -241,7 +241,7 @@ def handle_reset_value(
             org_id=context.org_id,
             resource=AuditResource(type="config_value", id=key),
             metadata={
-                "key": key,
+                "setting_key": key,
                 "scope": scope,
                 "previous_value": _redact_for_audit(previous_value, defn),
                 "version": expected_version,

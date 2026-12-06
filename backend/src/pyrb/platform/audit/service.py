@@ -123,9 +123,15 @@ class AuditRecorder:
         self._session = session
 
     def record(self, spec: AuditEventSpec) -> AuditEvent:
+        """Stage the event in the caller's transaction without flushing.
+
+        Flushing here would emit pending business INSERTs early, so a unique or
+        check violation would surface OUTSIDE the command handler's error-translation
+        boundary and escape as a raw IntegrityError. Staging only keeps every
+        constraint decision at the single commit the command owns.
+        """
         event = _build_event(spec)
         self._session.add(event)
-        self._session.flush()
         return event
 
 

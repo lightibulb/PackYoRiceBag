@@ -63,3 +63,16 @@ def test_excessive_size_is_replaced_with_marker() -> None:
     payload = {"blob": "x" * 20000}
     out = bound_metadata(payload)
     assert out == {"_truncated": True, "_reason": "metadata_exceeded_size_limit"}
+
+
+def test_bare_key_field_is_still_redacted() -> None:
+    """A field genuinely named 'key' may hold key material; redaction is not weakened."""
+    out = redact_metadata({"key": "secret-material"})
+    assert out["key"] == REDACTED
+
+
+def test_setting_key_identifier_is_preserved() -> None:
+    """Audit evidence must survive: the config setting identifier is not a secret."""
+    out = redact_metadata({"setting_key": "org.locale", "scope": "organization"})
+    assert out["setting_key"] == "org.locale"
+    assert out["scope"] == "organization"
