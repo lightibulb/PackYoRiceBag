@@ -10,10 +10,25 @@ from sqlalchemy import Engine
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.domain.errors import GrantConflictError
+from pyrb.modules.org.application import permissions as org_perms
 from pyrb.modules.org.application.commands import branches
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
+
+# Batch C added command-level capability re-checks so the API route is not the
+# only enforcement layer. These tests exercise TENANT ISOLATION and duplicate-code
+# translation, not authorization, so their contexts carry the organization
+# administration capabilities. Denial without capability is proven separately in
+# test_command_authorization.py.
+_ORG_CAPS = frozenset(
+    {
+        org_perms.BRANCHES_CREATE,
+        org_perms.BRANCHES_DEACTIVATE,
+        org_perms.WAREHOUSES_CREATE,
+        org_perms.WAREHOUSES_DEACTIVATE,
+    }
+)
 
 
 def _actor(session) -> uuid.UUID:
@@ -41,7 +56,7 @@ def test_duplicate_branch_code_is_translated_to_domain_error(db_engine: Engine) 
         session.add(org)
         session.commit()
 
-        ctx = AuthorizationContext(user_id=_actor(session), org_id=org.id, permissions=frozenset())
+        ctx = AuthorizationContext(user_id=_actor(session), org_id=org.id, permissions=_ORG_CAPS)
         branches.handle_create_branch(session, ctx, code="SAME", name="First")
 
         with pytest.raises(GrantConflictError):

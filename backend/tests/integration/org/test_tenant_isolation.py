@@ -12,9 +12,24 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.org.application import permissions as org_perms
 from pyrb.modules.org.application.commands import branches, warehouses
 from pyrb.modules.org.infrastructure.models import Branch, Organization, Warehouse
 from pyrb.platform.ids import uuid7
+
+# Batch C added command-level capability re-checks so the API route is not the
+# only enforcement layer. These tests exercise TENANT ISOLATION and duplicate-code
+# translation, not authorization, so their contexts carry the organization
+# administration capabilities. Denial without capability is proven separately in
+# test_command_authorization.py.
+_ORG_CAPS = frozenset(
+    {
+        org_perms.BRANCHES_CREATE,
+        org_perms.BRANCHES_DEACTIVATE,
+        org_perms.WAREHOUSES_CREATE,
+        org_perms.WAREHOUSES_DEACTIVATE,
+    }
+)
 
 
 def _make_org(session, code: str) -> Organization:
@@ -25,7 +40,7 @@ def _make_org(session, code: str) -> Organization:
 
 
 def _make_context(org_id: uuid.UUID) -> AuthorizationContext:
-    return AuthorizationContext(user_id=uuid7(), org_id=org_id, permissions=frozenset())
+    return AuthorizationContext(user_id=uuid7(), org_id=org_id, permissions=_ORG_CAPS)
 
 
 @pytest.mark.db

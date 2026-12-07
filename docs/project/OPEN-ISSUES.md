@@ -365,3 +365,13 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   provisioning and status administration.
 - P1R-C6 RESIDUAL. Org missing-resource paths still raise LookupError for compatibility
   with earlier tests. Batch K must align the full RFC 9457 error contract.
+
+- P1R-C7 FIXED (found by CI). Batch C added command-level capability re-checks to org
+  commands. Three pre-existing tests built AuthorizationContext with an EMPTY permission
+  set because only the API route enforced capability when they were written, so they
+  failed with AuthorizationDeniedError before reaching the behaviour under test.
+  Fixtures now carry the organization-administration capabilities; assertions are
+  UNCHANGED (LookupError for cross-tenant, GrantConflictError for duplicate code).
+  The capability checks were NOT removed. New negative regressions prove the invariant
+  the old fixtures silently assumed:
+  tests/integration/org/test_command_authorization.py (4 tests).
