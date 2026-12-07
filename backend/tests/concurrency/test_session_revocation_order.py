@@ -8,7 +8,7 @@ from datetime import timedelta
 from threading import Event, Thread
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from pyrb.config import SecuritySettings
 from pyrb.modules.iam.application import permissions as catalogue
@@ -77,20 +77,29 @@ def _platform_actor(factory) -> object:
 def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     db_engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """B1: the decision must use the row observed UNDER the lock.
+
+    PAUSE BEFORE ANY LOCK: the validator is stopped right after its unlocked
+    pre-read, holding no row lock, so the competing logout can commit
+    unimpeded. Pausing inside the critical section would make the ordering
+    depend on lock contention rather than on the intended sequence.
+    """
     factory, _user_id, session_id = _seed(db_engine)
     reached, release = Event(), Event()
     outcome: list[str] = []
     errors: list[BaseException] = []
+    logout_errors: list[BaseException] = []
 
-    original = SessionRepository.update_last_seen
+    original = SessionRepository.get_by_id
 
-    def paused(self, sid, last_seen, idle_expires_at):
+    def paused(self, sid):
+        row = original(self, sid)
         reached.set()
-        if not release.wait(timeout=20):
+        if not release.wait(timeout=40):
             raise RuntimeError("release timed out")
-        return original(self, sid, last_seen, idle_expires_at)
+        return row
 
-    monkeypatch.setattr(SessionRepository, "update_last_seen", paused)
+    monkeypatch.setattr(SessionRepository, "get_by_id", paused)
 
     def validator() -> None:
         session = factory()
@@ -104,23 +113,45 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
         finally:
             session.close()
 
-    thread = Thread(target=validator)
-    thread.start()
+    def logout_worker() -> None:
+        session = factory()
+        try:
+            auth.handle_logout(session, SecuritySettings(), session_id=session_id)
+        except BaseException as exc:
+            logout_errors.append(exc)
+        finally:
+            session.close()
+
+    tv = Thread(target=validator)
+    tv.start()
+    tl = None
     try:
         got_there = reached.wait(timeout=20)
         if got_there:
-            logout = factory()
-            try:
-                auth.handle_logout(logout, SecuritySettings(), session_id=session_id)
-            finally:
-                logout.close()
+            tl = Thread(target=logout_worker)
+            tl.start()
+            tl.join(timeout=25)
     finally:
         release.set()
-    thread.join(timeout=45)
+    tv.join(timeout=45)
+    if tl is not None:
+        tl.join(timeout=45)
 
-    # Report the REAL exception first; a bare "never reached" hides the cause.
-    assert not errors, f"validator raised before/inside the lock: {errors!r}"
-    assert got_there, "validator never reached update_last_seen"
+    if tl is not None and tl.is_alive():
+        with db_engine.connect() as conn:
+            waits = conn.execute(
+                text(
+                    "SELECT pid, state, wait_event_type, wait_event, left(query, 100) "
+                    "FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND state <> 'idle' "
+                    "ORDER BY pid"
+                )
+            ).all()
+        raise AssertionError(f"logout did not complete; backend waits: {waits}")
+
+    assert not errors, f"validator raised: {errors!r}"
+    assert not logout_errors, f"logout raised: {logout_errors!r}"
+    assert got_there, "validator never reached the pre-read"
     assert outcome == ["rejected"], "a session revoked before the lock was accepted"
 
 
