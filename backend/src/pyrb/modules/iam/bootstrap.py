@@ -19,7 +19,6 @@ from sqlalchemy.orm import sessionmaker
 
 from pyrb.config import get_settings
 from pyrb.modules.iam.application.auth_service import hash_password
-from pyrb.modules.iam.application.permissions import CATALOGUE, PLATFORM_CATALOGUE
 from pyrb.modules.iam.infrastructure.authorization_repositories import (
     GrantRepository,
     MembershipRepository,
@@ -27,6 +26,10 @@ from pyrb.modules.iam.infrastructure.authorization_repositories import (
 )
 from pyrb.modules.iam.infrastructure.models import Grant, Membership, Role, RolePermission, User
 from pyrb.modules.iam.infrastructure.repositories import UserRepository
+from pyrb.permission_registry import (
+    ORG_ADMIN_PERMISSIONS,
+    PLATFORM_ADMIN_PERMISSIONS,
+)
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.ids import uuid7
 
@@ -91,11 +94,11 @@ def bootstrap_organization_admin(
             users.add(user)
             session.flush()
 
-        codes = frozenset(code for code, _ in CATALOGUE)
+        codes = ORG_ADMIN_PERMISSIONS
         permissions = PermissionRepository(session).by_codes(codes)
         if len(permissions) != len(codes):
             raise RuntimeError(
-                "permission catalogue incomplete; run alembic upgrade head (revision 0003) first"
+                "permission catalogue incomplete; run alembic upgrade head (through 0014) first"
             )
 
         role = session.execute(
@@ -186,10 +189,12 @@ def bootstrap_platform_admin(
         if user is None:
             raise RuntimeError("bootstrap user missing after organization bootstrap")
 
-        codes = frozenset(code for code, _ in PLATFORM_CATALOGUE)
+        codes = PLATFORM_ADMIN_PERMISSIONS
         permissions = PermissionRepository(session).by_codes(codes)
         if len(permissions) != len(codes):
-            raise RuntimeError("platform catalogue missing; run alembic upgrade head (0004)")
+            raise RuntimeError(
+                "platform catalogue incomplete; run alembic upgrade head (through 0014) first"
+            )
 
         role = session.execute(
             select(Role).where(Role.name == PLATFORM_ADMIN_ROLE, Role.org_id.is_(None))

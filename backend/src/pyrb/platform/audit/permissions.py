@@ -9,3 +9,8 @@ from __future__ import annotations
 from typing import Final
 
 AUDIT_EVENTS_READ: Final = "audit:events.read"
+
+# Descriptions MUST match migration 0010.
+PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (AUDIT_EVENTS_READ, "Read audit events for the actor's organization."),
+)

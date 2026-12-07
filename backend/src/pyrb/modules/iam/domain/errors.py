@@ -73,3 +73,17 @@ class PlatformAuthorityRequiredError(AppError):
     code = "iam.platform_authority_required"
     title = "Platform Authority Required"
     safe_detail = "This operation requires a platform-level capability."
+
+
+class PlatformGrantProtectedError(AppError):
+    status_code = 403
+    code = "iam.platform_grant_protected"
+    title = "Platform Grant Protected"
+    safe_detail = "Platform authority cannot be managed by organization-scoped operations."
+
+
+class PlatformRevokeReasonRequiredError(AppError):
+    status_code = 400
+    code = "iam.platform_revoke_reason_required"
+    title = "Revoke Reason Required"
+    safe_detail = "Revoking platform authority requires a written justification."

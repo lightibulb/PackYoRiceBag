@@ -14,3 +14,18 @@ WAREHOUSES_READ: Final = "org:warehouses.read"
 WAREHOUSES_CREATE: Final = "org:warehouses.create"
 WAREHOUSES_UPDATE: Final = "org:warehouses.update"
 WAREHOUSES_DEACTIVATE: Final = "org:warehouses.deactivate"
+
+# Authoritative tuple. Descriptions MUST match migration 0008 literals; a contract
+# test pins the code set so drift between code and migration fails CI.
+PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (ORGANIZATIONS_READ, "View organization details."),
+    (ORGANIZATIONS_UPDATE, "Update organization profile."),
+    (BRANCHES_READ, "List and view branches."),
+    (BRANCHES_CREATE, "Create a new branch."),
+    (BRANCHES_UPDATE, "Update branch details."),
+    (BRANCHES_DEACTIVATE, "Deactivate a branch."),
+    (WAREHOUSES_READ, "List and view warehouses."),
+    (WAREHOUSES_CREATE, "Create a new warehouse."),
+    (WAREHOUSES_UPDATE, "Update warehouse details."),
+    (WAREHOUSES_DEACTIVATE, "Deactivate a warehouse."),
+)

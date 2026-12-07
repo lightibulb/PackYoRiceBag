@@ -65,3 +65,5 @@ FISCAL_PERIOD_CREATED: Final = "fiscal.period.created"
 FISCAL_PERIODS_GENERATED: Final = "fiscal.periods.generated"
 FISCAL_PERIOD_CLOSED: Final = "fiscal.period.closed"
 FISCAL_PERIOD_REOPENED: Final = "fiscal.period.reopened"
+
+IAM_PLATFORM_ROLE_REVOKED: Final = "iam.platform.role.revoked"

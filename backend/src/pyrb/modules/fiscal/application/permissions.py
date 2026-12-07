@@ -15,3 +15,14 @@ FISCAL_PERIODS_CREATE: Final = "fiscal:periods.create"
 FISCAL_PERIODS_GENERATE: Final = "fiscal:periods.generate"
 FISCAL_PERIODS_CLOSE: Final = "fiscal:periods.close"
 FISCAL_PERIODS_REOPEN: Final = "fiscal:periods.reopen"
+
+# Descriptions MUST match migration 0012.
+PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (FISCAL_YEARS_READ, "Read fiscal years."),
+    (FISCAL_YEARS_CREATE, "Create a fiscal year."),
+    (FISCAL_PERIODS_READ, "Read fiscal periods."),
+    (FISCAL_PERIODS_CREATE, "Create a period."),
+    (FISCAL_PERIODS_GENERATE, "Generate periods."),
+    (FISCAL_PERIODS_CLOSE, "Close a period."),
+    (FISCAL_PERIODS_REOPEN, "Reopen a period."),
+)

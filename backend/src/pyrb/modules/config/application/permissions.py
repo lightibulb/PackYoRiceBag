@@ -17,3 +17,14 @@ ORG_CONFIG_UPDATE: Final = "config:organization.update"
 
 BRANCH_CONFIG_READ: Final = "config:branch.read"
 BRANCH_CONFIG_UPDATE: Final = "config:branch.update"
+
+# Descriptions MUST match migration 0014. Note the two iam:platform.* codes:
+# classification is by CODE PREFIX, not by owning module.
+PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (PLATFORM_SYSTEM_CONFIG_READ, "Read platform-level configuration values."),
+    (PLATFORM_SYSTEM_CONFIG_UPDATE, "Update platform-level configuration values."),
+    (ORG_CONFIG_READ, "Read organization configuration."),
+    (ORG_CONFIG_UPDATE, "Update organization configuration."),
+    (BRANCH_CONFIG_READ, "Read branch configuration."),
+    (BRANCH_CONFIG_UPDATE, "Update branch configuration."),
+)

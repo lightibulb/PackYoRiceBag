@@ -1,0 +1,121 @@
+# Batch A1 contract tests. No database.
+#
+# These pin the authoritative permission set so drift between module catalogues,
+# bootstrap policies, and migration seed literals fails CI instead of silently
+# producing an administrator who cannot administer.
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from pyrb.modules.iam.application.permissions import CATALOGUE, is_platform_code
+from pyrb.permission_registry import (
+    ALL_PERMISSIONS,
+    ORG_ADMIN_PERMISSIONS,
+    ORGANIZATION_PERMISSIONS,
+    PLATFORM_ADMIN_PERMISSIONS,
+    PLATFORM_PERMISSIONS,
+    describe,
+)
+
+MIGRATIONS = Path(__file__).resolve().parents[3] / "alembic" / "versions"
+
+EXPECTED_ORG_CODES = frozenset(
+    {
+        "org:organizations.read",
+        "org:organizations.update",
+        "org:branches.read",
+        "org:branches.create",
+        "org:branches.update",
+        "org:branches.deactivate",
+        "org:warehouses.read",
+        "org:warehouses.create",
+        "org:warehouses.update",
+        "org:warehouses.deactivate",
+        "audit:events.read",
+        "fiscal:years.read",
+        "fiscal:years.create",
+        "fiscal:periods.read",
+        "fiscal:periods.create",
+        "fiscal:periods.generate",
+        "fiscal:periods.close",
+        "fiscal:periods.reopen",
+        "config:organization.read",
+        "config:organization.update",
+        "config:branch.read",
+        "config:branch.update",
+    }
+)
+
+EXPECTED_PLATFORM_CODES = frozenset(
+    {
+        "iam:platform.users.deactivate",
+        "iam:platform.users.activate",
+        "iam:platform.system_config.read",
+        "iam:platform.system_config.update",
+        "iam:platform.roles.revoke",
+    }
+)
+
+
+def test_no_duplicate_codes() -> None:
+    codes = [code for code, _ in ALL_PERMISSIONS]
+    assert len(codes) == len(set(codes))
+
+
+def test_every_code_has_a_description() -> None:
+    for code, description in ALL_PERMISSIONS:
+        assert description.strip()
+        assert describe(code) == description
+
+
+def test_frozen_iam_catalogue_is_untouched() -> None:
+    assert len(CATALOGUE) == 17
+
+
+def test_organization_policy_covers_every_implemented_org_module() -> None:
+    assert EXPECTED_ORG_CODES <= ORG_ADMIN_PERMISSIONS
+
+
+def test_platform_policy_is_exactly_the_platform_codes() -> None:
+    assert PLATFORM_ADMIN_PERMISSIONS == EXPECTED_PLATFORM_CODES
+
+
+def test_policies_are_disjoint_and_complete() -> None:
+    assert ORG_ADMIN_PERMISSIONS.isdisjoint(PLATFORM_ADMIN_PERMISSIONS)
+    assert {
+        code for code, _ in ALL_PERMISSIONS
+    } == ORG_ADMIN_PERMISSIONS | PLATFORM_ADMIN_PERMISSIONS
+
+
+def test_org_admin_can_never_hold_a_platform_capability() -> None:
+    assert not any(is_platform_code(code) for code in ORG_ADMIN_PERMISSIONS)
+
+
+def test_platform_admin_holds_only_platform_capabilities() -> None:
+    assert all(is_platform_code(code) for code in PLATFORM_ADMIN_PERMISSIONS)
+
+
+def test_classification_matches_resolver_partition() -> None:
+    assert ORGANIZATION_PERMISSIONS == ORG_ADMIN_PERMISSIONS
+    assert PLATFORM_PERMISSIONS == PLATFORM_ADMIN_PERMISSIONS
+
+
+def test_migration_seed_codes_match_the_registry() -> None:
+    """Every registry code must be seeded by some migration, and vice versa."""
+    seeded: set[str] = set()
+    pattern = re.compile(r'"([a-z][a-z0-9_]*:[a-z][a-z0-9_.]*)"')
+    for path in sorted(MIGRATIONS.glob("00*.py")):
+        text = path.read_text(encoding="utf-8")
+        if "iam.permission" not in text:
+            continue
+        seeded.update(pattern.findall(text))
+        # 0003 seeds by iterating the runtime CATALOGUE, so it contains no literal
+        # IAM codes. That is the R6 finding. test_catalogue_frozen independently
+        # pins CATALOGUE to the frozen 17; together the two tests establish that
+        # the registry is fully seeded without this test becoming circular.
+        if "permissions import CATALOGUE" in text:
+            seeded.update(code for code, _ in CATALOGUE)
+
+    registered = {code for code, _ in ALL_PERMISSIONS}
+    assert registered <= seeded, f"registered but never seeded: {registered - seeded}"

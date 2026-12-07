@@ -19,6 +19,7 @@ from pyrb.modules.iam.application.authorization import (
 from pyrb.modules.iam.domain.errors import (
     GrantConflictError,
     MembershipRequiredError,
+    PlatformGrantProtectedError,
     RoleNotFoundError,
     UserNotFoundError,
 )
@@ -99,7 +100,7 @@ def handle_revoke_membership(
 
     now = datetime.now(UTC)
     grants = GrantRepository(session)
-    for grant in grants.list_for_membership(membership.id):
+    for grant in grants.list_organization_grants(membership.id):
         grants.revoke(grant, now)
 
     AuditRecorder(session).record(
@@ -137,6 +138,8 @@ def handle_grant_role(
         raise RoleNotFoundError()
     if not role.is_active:
         raise RoleNotFoundError()
+    if role.is_platform:
+        raise PlatformGrantProtectedError()
 
     assert_no_escalation(context, PermissionRepository(session).codes_for_role(role.id))
 
@@ -178,6 +181,9 @@ def handle_revoke_role(
     role_id: uuid.UUID,
 ) -> None:
     membership = _target_membership(session, context, user_id)
+    target_role = RoleRepository(session).get(role_id)
+    if target_role is not None and target_role.is_platform:
+        raise PlatformGrantProtectedError()
     grant = GrantRepository(session).active(membership.id, role_id)
     if grant is None:
         raise GrantConflictError("That role is not currently granted.")

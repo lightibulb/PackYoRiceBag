@@ -132,6 +132,55 @@ class GrantRepository:
         )
         return list(self._session.execute(stmt).scalars().all())
 
+    def list_organization_grants(self, membership_id: uuid.UUID) -> list[Grant]:
+        """Unrevoked grants whose role is NOT a platform role.
+
+        The membership-revocation cascade uses this so an organization-scoped
+        operation can never revoke platform authority (Batch A2). The invariant
+        lives at the persistence boundary, not only in the command.
+        """
+        stmt = (
+            select(Grant)
+            .join(Role, Role.id == Grant.role_id)
+            .where(
+                Grant.membership_id == membership_id,
+                Grant.revoked_at.is_(None),
+                Role.is_platform.is_(False),
+            )
+            .order_by(Grant.id)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def active_platform_grant_ids(self, user_id: uuid.UUID, role_id: uuid.UUID) -> list[uuid.UUID]:
+        """Ids of every active platform-role grant for a user, across memberships.
+
+        Returned sorted so callers can lock in canonical order. No FOR UPDATE here:
+        ADR-009 forbids joined locking reads.
+        """
+        stmt = (
+            select(Grant.id)
+            .join(Membership, Membership.id == Grant.membership_id)
+            .join(Role, Role.id == Grant.role_id)
+            .where(
+                Membership.user_id == user_id,
+                Grant.role_id == role_id,
+                Grant.revoked_at.is_(None),
+                Role.is_platform.is_(True),
+            )
+            .order_by(Grant.id)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def get_for_update(self, grant_id: uuid.UUID) -> Grant | None:
+        """Single-table keyed lock with identity-map refresh (ADR-009)."""
+        stmt = (
+            select(Grant)
+            .where(Grant.id == grant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def add(self, grant: Grant) -> None:
         self._session.add(grant)
 

@@ -57,10 +57,18 @@ CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
 PLATFORM_PREFIX: Final = "iam:platform."
 PLATFORM_USERS_DEACTIVATE: Final = "iam:platform.users.deactivate"
 PLATFORM_USERS_ACTIVATE: Final = "iam:platform.users.activate"
+PLATFORM_ROLES_REVOKE: Final = "iam:platform.roles.revoke"
 
 PLATFORM_CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (PLATFORM_USERS_DEACTIVATE, "Deactivate a global user account across every organization."),
     (PLATFORM_USERS_ACTIVATE, "Reactivate a global user account across every organization."),
+)
+
+
+# Seeded by migration 0015. Kept SEPARATE from PLATFORM_CATALOGUE so each tuple
+# maps 1:1 to the migration that seeds it, preserving historical replay (R6).
+PLATFORM_GRANT_CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
+    (PLATFORM_ROLES_REVOKE, "Revoke a platform role grant. Platform authority only."),
 )
 
 

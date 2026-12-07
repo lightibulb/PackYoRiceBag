@@ -108,7 +108,11 @@ def resolve_platform_permissions(session: SASession, user_id: uuid.UUID) -> froz
         .join(Membership, Membership.id == Grant.membership_id)
         .where(
             Membership.user_id == user_id,
-            Membership.is_active.is_(True),
+            # ADR-024 (Batch A2): platform authority is GLOBAL. It is deliberately
+            # NOT gated on Membership.is_active, so revoking an organization
+            # membership cannot silently disable a platform administrator.
+            # The kill switches are user.is_active, role.is_active, and an
+            # explicit platform-authorized grant revocation.
             Grant.revoked_at.is_(None),
             Role.is_active.is_(True),
             Role.is_platform.is_(True),
