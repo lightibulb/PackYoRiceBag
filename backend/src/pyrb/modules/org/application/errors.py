@@ -1,0 +1,31 @@
+"""Organization lifecycle errors (Batch C).
+
+Stable machine codes for lifecycle integrity. Missing-resource paths in the existing
+org API still use LookupError for compatibility with earlier tests; Batch K will
+align the full error contract.
+"""
+
+from __future__ import annotations
+
+from pyrb.platform.errors import AppError
+
+
+class OrganizationInactiveError(AppError):
+    status_code = 409
+    code = "org.organization_inactive"
+    title = "Organization Inactive"
+    safe_detail = "The organization is inactive and rejects new or activated subordinate entities."
+
+
+class BranchInactiveError(AppError):
+    status_code = 409
+    code = "org.branch_inactive"
+    title = "Branch Inactive"
+    safe_detail = "The branch is inactive and rejects new or activated warehouses."
+
+
+class BranchHasActiveWarehousesError(AppError):
+    status_code = 409
+    code = "org.branch_has_active_warehouses"
+    title = "Branch Has Active Warehouses"
+    safe_detail = "Deactivate all warehouses before deactivating the branch."

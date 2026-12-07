@@ -32,3 +32,17 @@ from the authorization layer, plus `iam.grant_conflict` for duplicate codes.
 `org/api/routes.py` converts domain errors to `HTTPException`, bypassing the central
 RFC 9457 problem+json handler used by iam, fiscal, and config. Recorded as an
 architecture-drift finding; not silently changed during P1.5.
+
+## Batch C lifecycle rules (2026-12-07)
+
+Statuses: active | inactive.
+
+- Inactive organization rejects new or activated branches and warehouses.
+- Inactive branch rejects new or activated warehouses.
+- Branch deactivation is blocked while any active warehouse exists.
+- Organization deactivation is blocked while any active branch exists.
+- Warehouse activation requires an active organization and active branch.
+- Canonical lock order: organization -> branch -> warehouse.
+
+Branch-level authorization is formally deferred by ADR-025. Org permissions are
+organization-wide in Phase 1; branch_id filters are not security boundaries.

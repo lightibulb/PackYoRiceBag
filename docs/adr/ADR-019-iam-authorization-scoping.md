@@ -28,3 +28,9 @@ global account activation and deactivation now require an explicit platform
 capability resolved only from platform roles. This is not a superuser bypass.
 Decision 2 grant lifecycle is refined by ADR-021: membership revocation cascades
 to its grants, and reactivation restores no grants.
+
+## Supersession note (2026-12-07)
+
+Decision 2's branch-level grant expectation is refined by ADR-025. Phase 1 grants
+remain organization-scoped. Branch-level authorization is formally deferred, and
+branch-sensitive business modules are blocked until it is implemented and tested.

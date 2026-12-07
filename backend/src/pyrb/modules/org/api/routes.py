@@ -64,6 +64,19 @@ def deactivate_branch(
     return schemas.BranchResponse(**queries.branch_view(branch).__dict__)
 
 
+@router.post("/branches/{branch_id}/activate", response_model=schemas.BranchResponse)
+def activate_branch(
+    branch_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.BRANCHES_UPDATE))],
+) -> schemas.BranchResponse:
+    try:
+        branch = branches.handle_activate_branch(session, context, branch_id=branch_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return schemas.BranchResponse(**queries.branch_view(branch).__dict__)
+
+
 @router.get("/warehouses", response_model=list[schemas.WarehouseResponse])
 def list_warehouses(
     session: SessionDep,
@@ -88,6 +101,19 @@ def create_warehouse(
         )
     except GrantConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)
+
+
+@router.post("/warehouses/{warehouse_id}/activate", response_model=schemas.WarehouseResponse)
+def activate_warehouse(
+    warehouse_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.WAREHOUSES_UPDATE))],
+) -> schemas.WarehouseResponse:
+    try:
+        wh = warehouses.handle_activate_warehouse(session, context, warehouse_id=warehouse_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)

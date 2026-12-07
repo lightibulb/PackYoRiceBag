@@ -343,3 +343,25 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   revoking an already-inactive membership emits a second iam.membership.revoked audit
   event, overstating history. Fiscal close/reopen already treat no-ops as silent.
   Recorded rather than silently changed, because it alters ADR-021 command semantics.
+
+## Batch C organization lifecycle and branch-scope deferral
+
+- P1R-C1 FIXED (authored, NOT EXECUTED by the agent). Branch-level authorization is
+  formally deferred by ADR-025. Phase 1 org administration is organization-wide.
+  Branch-sensitive business modules are BLOCKED until branch grants, branch-aware
+  context, and cross-branch negative tests exist.
+- P1R-C2 FIXED (authored, NOT EXECUTED). Org lifecycle statuses are constrained to
+  active/inactive. Inactive org rejects new/activated branches and warehouses.
+  Inactive branch rejects new/activated warehouses. Branch deactivation is blocked
+  while active warehouses exist. Migration 0016 adds CHECK constraints and lifecycle
+  triggers. Regression: tests/integration/org/test_lifecycle_integrity.py.
+- P1R-C3 FIXED (authored, NOT EXECUTED). Branch deactivation vs warehouse creation
+  serializes through canonical organization -> branch -> warehouse locking.
+  Regression: tests/concurrency/test_org_lifecycle_concurrency.py (both orderings).
+- P1R-C4 DOCUMENTED. ADR-024 created to remove Batch A2 documentation drift: platform
+  authority is independent of organization membership lifecycle.
+- P1R-C5 RESIDUAL. Organization status mutation/provisioning is not exposed as a
+  complete operator path yet. Batch E must implement reproducible organization
+  provisioning and status administration.
+- P1R-C6 RESIDUAL. Org missing-resource paths still raise LookupError for compatibility
+  with earlier tests. Batch K must align the full RFC 9457 error contract.

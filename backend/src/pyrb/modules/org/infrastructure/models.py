@@ -30,6 +30,7 @@ class Organization(Base):
     __table_args__ = (
         UniqueConstraint("code", name="uq_organization_code"),
         CheckConstraint("length(code) > 0", name="ck_organization_code_not_empty"),
+        CheckConstraint("status IN ('active','inactive')", name="status_allowed"),
         {"schema": "org"},
     )
 
@@ -53,6 +54,7 @@ class Branch(Base):
         UniqueConstraint("organization_id", "code", name="uq_branch_org_code"),
         # Composite unique constraint to allow warehouses to reference (org_id, branch_id)
         UniqueConstraint("organization_id", "id", name="uq_branch_org_id"),
+        CheckConstraint("status IN ('active','inactive')", name="status_allowed"),
         ForeignKeyConstraint(
             ["organization_id"],
             ["org.organization.id"],
@@ -82,6 +84,7 @@ class Warehouse(Base):
     __tablename__ = "warehouse"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_warehouse_org_code"),
+        CheckConstraint("status IN ('active','inactive')", name="status_allowed"),
         ForeignKeyConstraint(
             ["organization_id"],
             ["org.organization.id"],

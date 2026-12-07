@@ -29,3 +29,10 @@ Cite: PG 17 Row Security Policies; SET LOCAL; CREATE POLICY.
 ## Cross-organization references
 Rejected by composite FKs. Cross-branch within same org allowed only via explicit transfer documents.
 Cross-org reporting requires explicit admin permission + scoped query; never implicit join across orgs.
+
+## P1 remediation note (2026-12-07)
+
+Organization isolation is implemented and tested. Branch-level authorization is
+formally deferred by ADR-025. Branch_id filters are not security boundaries in
+Phase 1. Branch-sensitive business modules must not proceed until branch grants,
+branch-aware context, and negative cross-branch tests exist.
