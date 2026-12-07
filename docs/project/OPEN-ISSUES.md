@@ -282,3 +282,64 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   fail-closed assertion moved to the commit boundary (invariant unchanged, stronger).
   Regressions: test_duplicate_year_label_is_rejected,
   test_duplicate_branch_code_is_translated_to_domain_error.
+
+## Phase 1 comprehensive remediation (owner decisions 2026-12-07)
+
+- DECISIONS RATIFIED. D1(b) platform authority decoupled from membership lifecycle;
+  D2(b) branch scoping formally deferred with downstream restrictions; D3 implement
+  runtime DB role separation but report it as unverified by the authoring agent;
+  D4 org.locale default moves to a neutral value in Batch F.
+- P1R-A2 FIXED (authored, NOT EXECUTED by the agent). Organization administrators could
+  revoke platform role grants and cascade them away via membership revocation.
+  Enforcement now at three layers: resolver ignores Membership.is_active for platform
+  authority; grant commands reject is_platform roles; the membership cascade uses
+  list_organization_grants which excludes platform roles at the persistence boundary.
+  Platform revocation requires iam:platform.roles.revoke (migration 0015).
+  Regression: tests/integration/iam/test_platform_authority_protection.py (6 tests).
+- P1R-A2a RESIDUAL. Platform grants still physically reference a membership row, but
+  are logically independent of its lifecycle. Full schema decoupling deferred.
+- P1R-A2b RESIDUAL. Platform role grants are created only by the bootstrap CLI; no
+  platform grant-creation API exists. Deliberate least-privilege choice.
+
+- P1R-B1 FIXED (authored, NOT EXECUTED by the agent). validate_session decided
+  validity on an UNLOCKED read, then called update_last_seen which locked and
+  refreshed the row but only compared last_seen_at. A revocation committed in
+  between was refreshed into the identity map and ignored. update_last_seen now
+  returns the authoritative locked row; validate_session re-checks revoked_at and
+  expiry on THAT row. Regressions: test_logout_committing_before_the_lock_rejects_
+  the_delayed_request, test_update_last_seen_cannot_revive_a_revoked_session.
+- P1R-B2 FIXED (authored, NOT EXECUTED). Declared canonical order iam.user BEFORE
+  iam.session was violated by handle_logout and by any audited command running
+  after require_authenticated: the session lock was taken first and the audit
+  foreign key then required a KEY SHARE on iam.user, while platform deactivation
+  held user FOR UPDATE and waited for the session. Both paths now take
+  FOR KEY SHARE on iam.user first. KEY SHARE is self-compatible so concurrent
+  validations do not serialise. Regression: test_deactivation_and_logout_do_not_deadlock.
+  NOTE: the deadlock was structurally confirmed by inspection but never observed
+  before the fix; the regression is the first execution evidence.
+
+- P1R-B3 FIXED (authored, NOT EXECUTED by the agent). _target_membership and
+  handle_revoke_membership used an UNLOCKED membership read. A role grant committing
+  between the revocation's grant enumeration and its commit left an unrevoked grant on
+  an inactive membership; reactivation then made that role effective again. Both paths
+  now take MembershipRepository.get_for_update and re-check is_active after the lock;
+  the cascade enumerates AFTER the lock. Regressions:
+  test_b3_grant_after_revocation_commit_is_rejected,
+  test_b3_revocation_cascades_a_grant_committed_before_it.
+- P1R-B4 FIXED (authored, NOT EXECUTED). _editable_role read the role with no lock, so
+  the assign/revoke diff could be computed against a stale permission set. An actor
+  holding ASSIGN but not REVOKE could remove a concurrently added permission.
+  _editable_role now takes FOR UPDATE held through diff, authorization, replacement and
+  commit; grant paths take FOR SHARE for a stable permission snapshot. Regressions:
+  test_b4_assign_only_cannot_remove_a_concurrent_addition,
+  test_b4_concurrent_replacements_do_not_interleave,
+  test_b4_grant_snapshot_blocks_concurrent_replacement.
+- P1R-B5 PARTIAL. Remaining concurrency-sensitive paths reviewed: platform account
+  lifecycle (already FOR UPDATE user then ordered sessions), fiscal year/period
+  (advisory + FOR UPDATE), config version updates (FOR UPDATE + optimistic version),
+  audit append (no ordering invariant). Org branch/warehouse lifecycle races are NOT
+  addressed here; they are coupled to the lifecycle-integrity findings in Batch C.
+- P1R-B5a OBSERVATION (deferred to Batch D). handle_revoke_membership is not idempotent:
+  revoking an already-inactive membership emits a second iam.membership.revoked audit
+  event, overstating history. Fiscal close/reopen already treat no-ops as silent.
+  Recorded rather than silently changed, because it alters ADR-021 command semantics.

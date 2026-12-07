@@ -116,13 +116,12 @@ class SessionRepository:
 
     def update_last_seen(
         self, session_id: uuid.UUID, last_seen: datetime, idle_expires_at: datetime
-    ) -> None:
-        """Advance the activity window monotonically (R9).
+    ) -> SessionModel | None:
+        """Lock, refresh, slide monotonically, and RETURN the authoritative row.
 
-        The row is locked and refreshed, then the predicate is re-checked, so an
-        older timestamp committing later can never move last_seen backwards or
-        shorten idle life. Equal timestamps are a no-op, avoiding a needless write.
-        Both values are timezone-aware UTC; comparisons are well defined.
+        B1: the caller must decide validity on the row observed UNDER THE LOCK,
+        not on an earlier unlocked read. A revoked session is never slid forward,
+        and an older or equal timestamp is a no-op (R9 monotonicity preserved).
         """
         stmt = (
             select(SessionModel)
@@ -132,8 +131,11 @@ class SessionRepository:
         )
         sess = self._session.execute(stmt).scalar_one_or_none()
         if sess is None:
-            return
+            return None
+        if sess.revoked_at is not None:
+            return sess
         if sess.last_seen_at >= last_seen:
-            return
+            return sess
         sess.last_seen_at = last_seen
         sess.idle_expires_at = idle_expires_at
+        return sess

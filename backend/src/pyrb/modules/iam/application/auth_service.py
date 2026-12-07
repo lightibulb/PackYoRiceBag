@@ -172,26 +172,37 @@ class AuthService:
         csrf_token: str | None,
         is_state_changing: bool,
     ) -> tuple[User, SessionModel]:
-        sess = self._sessions.get_by_id(session_id)
-        if sess is None or sess.revoked_at is not None:
-            raise SessionExpiredError()
+        """Decide validity on state observed UNDER THE LOCK (B1).
 
+        Lock order is iam.user BEFORE iam.session (B2). FOR KEY SHARE on the user
+        is the lock an audit-event foreign key takes later in the request, acquired
+        early so a concurrent platform deactivation cannot form a cycle.
+        """
+        candidate = self._sessions.get_by_id(session_id)
+        if candidate is None or candidate.revoked_at is not None:
+            raise SessionExpiredError()
         now = datetime.now(UTC)
-        if now >= sess.absolute_expires_at or now >= sess.idle_expires_at:
-            self._sessions.revoke(sess.id, now)
+        if now >= candidate.absolute_expires_at or now >= candidate.idle_expires_at:
+            self._sessions.revoke(candidate.id, now)
             raise SessionExpiredError()
-
         if is_state_changing:
             if csrf_token is None:
                 raise CsrfError()
-            if not secrets.compare_digest(_hash_csrf(csrf_token), sess.csrf_token_hash):
+            if not secrets.compare_digest(_hash_csrf(csrf_token), candidate.csrf_token_hash):
                 raise CsrfError()
-            self._sessions.update_last_seen(sess.id, now, now + self._idle_timeout)
 
-        user = self._users.get_by_id(sess.user_id)
+        user = self._users.get_by_id_for_key_share(candidate.user_id)
         if user is None or not user.is_active:
             raise SessionExpiredError()
-        return user, sess
+
+        locked = self._sessions.update_last_seen(session_id, now, now + self._idle_timeout)
+        if locked is None or locked.revoked_at is not None:
+            raise SessionExpiredError()
+        decided_at = datetime.now(UTC)
+        if decided_at >= locked.absolute_expires_at or decided_at >= locked.idle_expires_at:
+            self._sessions.revoke(locked.id, decided_at)
+            raise SessionExpiredError()
+        return user, locked
 
     def _verify_password(self, user: User, password: str) -> bool:
         try:

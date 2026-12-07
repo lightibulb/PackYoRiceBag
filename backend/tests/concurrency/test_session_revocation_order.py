@@ -1,8 +1,7 @@
 # Batch B1/B2. Real PostgreSQL, one connection per thread. Markers concurrency, db.
 #
-# Ordering is established with threading Events, never sleeps. The collaborator
-# wrapper below only PAUSES a real call; it does not replace PostgreSQL locking
-# semantics, so the row lock genuinely happens after the pause.
+# Ordering uses threading Events, never sleeps. The wrapper only PAUSES a real
+# repository call; PostgreSQL locking semantics are not replaced.
 from __future__ import annotations
 
 from datetime import timedelta
@@ -39,22 +38,36 @@ def _service(session) -> AuthService:
     )
 
 
+def _new_user(session) -> User:
+    user = User(
+        id=uuid7(),
+        login_identity=f"b1-{uuid7()}@example.com",
+        password_hash=hash_password(PASSWORD),
+        display_name="B1 User",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user
+
+
 def _seed(db_engine: Engine):
     factory = create_session_factory(db_engine)
     session = factory()
     try:
-        user = User(
-            id=uuid7(),
-            login_identity=f"b1-{uuid7()}@example.com",
-            password_hash=hash_password(PASSWORD),
-            display_name="B1 User",
-            is_active=True,
-        )
-        session.add(user)
-        session.commit()
+        user = _new_user(session)
         sess, _, _ = _service(session).login(user.login_identity, PASSWORD, None, None)
         session.commit()
         return factory, user.id, sess.id
+    finally:
+        session.close()
+
+
+def _platform_actor(factory) -> object:
+    """A REAL iam.user: audit.event.actor_user_id has a foreign key to it."""
+    session = factory()
+    try:
+        return _new_user(session).id
     finally:
         session.close()
 
@@ -64,10 +77,8 @@ def _seed(db_engine: Engine):
 def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     db_engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """B1: the decision must use the row observed UNDER the lock, not before it."""
     factory, _user_id, session_id = _seed(db_engine)
-    reached = Event()
-    release = Event()
+    reached, release = Event(), Event()
     outcome: list[str] = []
     errors: list[BaseException] = []
 
@@ -96,17 +107,20 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     thread = Thread(target=validator)
     thread.start()
     try:
-        assert reached.wait(timeout=20), "validator never reached the lock"
-        logout_session = factory()
-        try:
-            auth.handle_logout(logout_session, SecuritySettings(), session_id=session_id)
-        finally:
-            logout_session.close()
+        got_there = reached.wait(timeout=20)
+        if got_there:
+            logout = factory()
+            try:
+                auth.handle_logout(logout, SecuritySettings(), session_id=session_id)
+            finally:
+                logout.close()
     finally:
         release.set()
     thread.join(timeout=45)
 
-    assert not errors, errors
+    # Report the REAL exception first; a bare "never reached" hides the cause.
+    assert not errors, f"validator raised before/inside the lock: {errors!r}"
+    assert got_there, "validator never reached update_last_seen"
     assert outcome == ["rejected"], "a session revoked before the lock was accepted"
 
 
@@ -115,7 +129,6 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
 def test_validation_completing_before_logout_is_accepted_then_next_is_rejected(
     db_engine: Engine,
 ) -> None:
-    """Opposite ordering: the earlier serialization point wins; the next request fails."""
     factory, _user_id, session_id = _seed(db_engine)
     first = factory()
     try:
@@ -143,9 +156,15 @@ def test_validation_completing_before_logout_is_accepted_then_next_is_rejected(
 @pytest.mark.db
 def test_update_last_seen_cannot_revive_a_revoked_session(db_engine: Engine) -> None:
     factory, _user_id, session_id = _seed(db_engine)
+
+    logout = factory()
+    try:
+        auth.handle_logout(logout, SecuritySettings(), session_id=session_id)
+    finally:
+        logout.close()
+
     session = factory()
     try:
-        auth.handle_logout(factory(), SecuritySettings(), session_id=session_id)
         row = session.get(SessionModel, session_id)
         assert row is not None
         before = row.last_seen_at
@@ -154,7 +173,7 @@ def test_update_last_seen_cannot_revive_a_revoked_session(db_engine: Engine) -> 
             session_id, newer, newer + timedelta(hours=2)
         )
         session.commit()
-        assert locked is not None
+        assert locked is not None, "update_last_seen must return the locked row"
         assert locked.revoked_at is not None
         assert locked.last_seen_at == before
     finally:
@@ -164,8 +183,8 @@ def test_update_last_seen_cannot_revive_a_revoked_session(db_engine: Engine) -> 
 @pytest.mark.concurrency
 @pytest.mark.db
 def test_deactivation_and_logout_do_not_deadlock(db_engine: Engine) -> None:
-    """B2: both paths take iam.user before iam.session, so no cycle can form."""
     factory, user_id, session_id = _seed(db_engine)
+    actor_id = _platform_actor(factory)
     errors: list[BaseException] = []
     start = Event()
 
@@ -184,7 +203,7 @@ def test_deactivation_and_logout_do_not_deadlock(db_engine: Engine) -> None:
         try:
             start.wait(timeout=20)
             ctx = PlatformContext(
-                user_id=uuid7(),
+                user_id=actor_id,
                 permissions=frozenset({catalogue.PLATFORM_USERS_DEACTIVATE}),
             )
             platform_users.handle_platform_set_user_active(
