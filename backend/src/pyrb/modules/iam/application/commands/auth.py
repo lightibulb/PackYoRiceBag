@@ -10,8 +10,15 @@ import uuid
 
 from sqlalchemy.orm import Session as SASession
 
+import pyrb.platform.audit.catalogue as _audit_catalogue
+import pyrb.platform.audit.context as _audit_context
+import pyrb.platform.audit.redaction as _audit_redaction
+import pyrb.platform.audit.service as _audit_service
 from pyrb.config import SecuritySettings
-from pyrb.modules.iam.application.auth_service import AuthenticationError
+from pyrb.modules.iam.application.auth_service import (
+    AccountLockedError,
+    AuthenticationError,
+)
 from pyrb.modules.iam.application.principal import Principal, build_auth_service
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
 from pyrb.modules.iam.infrastructure.repositories import UserRepository
@@ -48,7 +55,7 @@ def handle_login(
 
     try:
         sess, csrf_token, user = service.login(login_identity, password, user_agent, ip_address)
-    except AuthenticationError:
+    except AuthenticationError as exc:
         # Failed login: anonymous actor, identity recorded for investigation.
         # The password is never included. Commits with the failure counter.
         recorder.record(
@@ -61,6 +68,18 @@ def handle_login(
                 metadata={"login_identity": login_identity},
             )
         )
+        # Batch D audit coverage
+        if isinstance(exc, AccountLockedError):
+            _audit_service.AuditRecorder(session).record(
+                _audit_context.AuditEventSpec(
+                    action=_audit_catalogue.AUTH_ACCOUNT_LOCKED,
+                    category=_audit_catalogue.CATEGORY_AUTH,
+                    outcome=_audit_catalogue.OUTCOME_FAILED,
+                    actor=_audit_context.AuditActor(type=_audit_catalogue.ACTOR_ANONYMOUS),
+                    severity=_audit_catalogue.SEVERITY_WARNING,
+                    metadata={"identity_digest": _audit_redaction.identity_digest(login_identity)},
+                )
+            )
         session.commit()
         raise
 

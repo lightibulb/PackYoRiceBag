@@ -11,6 +11,9 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
+import pyrb.platform.audit.catalogue as _audit_catalogue
+import pyrb.platform.audit.context as _audit_context
+import pyrb.platform.audit.service as _audit_service
 from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
     assert_no_escalation,
@@ -112,6 +115,17 @@ def handle_update_role(
     role.name = name
     role.description = description
     try:
+        # Batch D audit coverage
+        _audit_service.AuditRecorder(session).record(
+            _audit_service.user_action_spec(
+                action=_audit_catalogue.IAM_ROLE_UPDATED,
+                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=_audit_context.AuditResource(type="role", id=str(role.id)),
+                metadata={"name": name},
+            )
+        )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
@@ -125,6 +139,17 @@ def handle_deactivate_role(
     role = _editable_role(session, context, role_id)
     role.is_active = False
     role.deactivated_at = datetime.now(UTC)
+    # Batch D audit coverage
+    _audit_service.AuditRecorder(session).record(
+        _audit_service.user_action_spec(
+            action=_audit_catalogue.IAM_ROLE_DEACTIVATED,
+            category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=_audit_context.AuditResource(type="role", id=str(role.id)),
+            severity=_audit_catalogue.SEVERITY_WARNING,
+        )
+    )
     session.commit()
     return role
 

@@ -41,7 +41,7 @@ def handle_create_user(
             user_id=context.user_id,
             org_id=context.org_id,
             resource=AuditResource(type="user", id=str(user.id)),
-            metadata={"login_identity": login_identity},
+            metadata=None,
         )
     )
     try:

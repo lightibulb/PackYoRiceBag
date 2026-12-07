@@ -17,6 +17,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as SASession
 from sqlalchemy.orm import sessionmaker
 
+import pyrb.platform.audit.catalogue as _audit_catalogue
+import pyrb.platform.audit.context as _audit_context
+import pyrb.platform.audit.service as _audit_service
 from pyrb.config import get_settings
 from pyrb.modules.iam.application.auth_service import hash_password
 from pyrb.modules.iam.infrastructure.authorization_repositories import (
@@ -149,6 +152,19 @@ def bootstrap_organization_admin(
                 )
             )
 
+        # Batch D audit coverage
+        _audit_service.AuditRecorder(session).record(
+            _audit_context.AuditEventSpec(
+                action=_audit_catalogue.IAM_BOOTSTRAP_ORGANIZATION_ADMIN,
+                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
+                outcome=_audit_catalogue.OUTCOME_SUCCESS,
+                actor=_audit_context.AuditActor(type=_audit_catalogue.ACTOR_SYSTEM),
+                severity=_audit_catalogue.SEVERITY_CRITICAL,
+                resource=_audit_context.AuditResource(type="organization", id=str(org_id)),
+                org_context=_audit_context.AuditOrgContext(org_id=org_id),
+                metadata={"bootstrap": True},
+            )
+        )
         session.commit()
         return "organization admin ready"
     except Exception:
@@ -238,6 +254,18 @@ def bootstrap_platform_admin(
                     granted_by_id=None,
                 )
             )
+        # Batch D audit coverage
+        _audit_service.AuditRecorder(session).record(
+            _audit_context.AuditEventSpec(
+                action=_audit_catalogue.IAM_BOOTSTRAP_PLATFORM_ADMIN,
+                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
+                outcome=_audit_catalogue.OUTCOME_SUCCESS,
+                actor=_audit_context.AuditActor(type=_audit_catalogue.ACTOR_SYSTEM),
+                severity=_audit_catalogue.SEVERITY_CRITICAL,
+                resource=_audit_context.AuditResource(type="platform", id="bootstrap"),
+                metadata={"bootstrap": True},
+            )
+        )
         session.commit()
         return "platform admin ready"
     except Exception:

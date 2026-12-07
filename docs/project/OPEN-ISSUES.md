@@ -375,3 +375,33 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   The capability checks were NOT removed. New negative regressions prove the invariant
   the old fixtures silently assumed:
   tests/integration/org/test_command_authorization.py (4 tests).
+
+## Batch D audit subsystem
+
+- P1R-D1 FIXED (authored, NOT EXECUTED by the agent). org branch/warehouse create/
+  deactivate/activate, role update/deactivate, and bootstrap emitted no audit events;
+  auth.account.locked was declared but never raised. AccountLockedError (subclass of
+  AuthenticationError, HTTP contract unchanged) now signals a NEW lock and the login
+  handler records the event. Idempotent no-ops record nothing.
+- P1R-D2 FIXED (authored, NOT EXECUTED). Platform events (org_id NULL) were
+  unreachable. list_platform_events / get_platform_event return ONLY null-org events;
+  the org path returns ONLY tenant events. Neither is a superset of the other.
+  New route /api/v1/audit/platform/events requires iam:platform.audit.read.
+- P1R-D3 PARTIALLY FIXED. TRUNCATE now blocked by a statement trigger; both audit
+  triggers are ENABLE ALWAYS. scripts/provision-audit-privileges.sql defines the
+  runtime grant set, and test_audit_privileges.py proves denial under a non-superuser
+  probe role. RESIDUAL: the CI application itself still connects as a superuser;
+  running the app under a least-privilege role is Batch J (J2).
+- P1R-D4 FIXED (authored, NOT EXECUTED). Raw login_identity was persisted. Redaction
+  now treats login_identity/email as sensitive; call sites store identity_digest.
+  LIMITATION: unsalted SHA-256 of a low-entropy identifier is dictionary-attackable;
+  recorded rather than hidden. Two prior tests asserting raw-identity preservation
+  were INVERTED to assert redaction (policy change, not weakening).
+- P1R-D5 FIXED (authored, NOT EXECUTED). severity CHECK was claimed but absent, and
+  ORM declared no audit CHECKs. Migration 0017 renames constraints to ck_event_* so
+  ORM metadata and schema agree, and adds severity, schema_version and
+  actor-consistency checks. Historical migrations were NOT edited.
+- P1R-D6 FIXED (authored, NOT EXECUTED). Migration 0017 downgrade used invalid
+  PostgreSQL syntax DISABLE ALWAYS TRIGGER. PostgreSQL supports ENABLE ALWAYS TRIGGER
+  but not DISABLE ALWAYS TRIGGER. Downgrade now restores the pre-existing immutable
+  trigger with ENABLE TRIGGER and simply drops the 0017-introduced no-truncate trigger.

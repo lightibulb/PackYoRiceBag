@@ -52,3 +52,4 @@ test-results/
 # --- Local reference snapshot: never commit (duplicates docs/, machine-specific paths) ---
 PackYoRiceBag.txt
 *-repository-snapshot.txt
+.remediation-backups/

@@ -23,6 +23,7 @@ Rules:
 - organization deactivation is blocked while active branches exist;
 - organization_id / branch_id scope columns are immutable.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -172,7 +173,5 @@ def downgrade() -> None:
     op.drop_constraint("ck_warehouse_status_allowed", "warehouse", schema="org", type_="check")
     op.drop_constraint("ck_branch_status_allowed", "branch", schema="org", type_="check")
     op.drop_constraint(
-			"ck_organization_status_allowed", 
-			"organization", schema="org", 
-			type_="check"
-			)
+        "ck_organization_status_allowed", "organization", schema="org", type_="check"
+    )

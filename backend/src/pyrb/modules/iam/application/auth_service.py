@@ -52,6 +52,15 @@ class AuthenticationError(AppError):
     safe_detail = "Invalid credentials or inactive account."
 
 
+class AccountLockedError(AuthenticationError):
+    """Threshold crossed and a NEW lock was applied.
+
+    Subclass of AuthenticationError so the HTTP contract and every existing
+    caller are unchanged. The command handler uses the type to emit the
+    auth.account.locked audit event that the catalogue always declared.
+    """
+
+
 class SessionExpiredError(AppError):
     status_code = 401
     code = "iam.session_expired"
@@ -139,7 +148,7 @@ class AuthService:
             if user.failed_login_count >= self._max_failed_attempts:
                 user.locked_until = now + self._lockout_duration
             self._session.flush()
-            raise AuthenticationError()
+            raise AccountLockedError()
 
         if not user.is_active:
             raise AuthenticationError()

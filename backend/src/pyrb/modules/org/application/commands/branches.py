@@ -1,10 +1,14 @@
-"""Branch lifecycle commands (Batch C).
+"""Branch lifecycle commands.
+
+Batch C added lifecycle integrity. Batch D adds audit coverage.
 
 Canonical lock order: organization -> branch.
-Creation and activation require an active organization. Deactivation is allowed for
-cleanup even if the organization is inactive, but is blocked while active warehouses
-exist. Missing resources still raise LookupError for compatibility with the existing
-org API tests; Batch K will align the full error contract.
+
+Every committed transition records an audit event in the SAME transaction. An
+idempotent no-op records nothing, because no logical change occurred.
+
+Missing resources still raise LookupError for compatibility with the existing org API
+tests. Batch K will align the full RFC 9457 error contract.
 """
 
 from __future__ import annotations
@@ -27,6 +31,14 @@ from pyrb.modules.org.application.permissions import (
 )
 from pyrb.modules.org.infrastructure.models import Branch
 from pyrb.modules.org.infrastructure.repositories import BranchRepository, OrganizationRepository
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_ORGANIZATIONAL,
+    ORG_BRANCH_ACTIVATED,
+    ORG_BRANCH_CREATED,
+    ORG_BRANCH_DEACTIVATED,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 from pyrb.platform.ids import uuid7
 
 
@@ -38,21 +50,49 @@ def _lock_org(session: SASession, org_id: uuid.UUID, *, require_active: bool) ->
         raise OrganizationInactiveError()
 
 
+def _audit(
+    session: SASession,
+    context: AuthorizationContext,
+    action: str,
+    branch_id: uuid.UUID,
+    metadata: dict,
+) -> None:
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=action,
+            category=CATEGORY_ORGANIZATIONAL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="branch", id=str(branch_id)),
+            metadata=metadata,
+        )
+    )
+
+
 def handle_create_branch(
     session: SASession, context: AuthorizationContext, *, code: str, name: str
 ) -> Branch:
     if not context.has(BRANCHES_CREATE):
         raise AuthorizationDeniedError()
+
     _lock_org(session, context.org_id, require_active=True)
+
     branch = Branch(
-        id=uuid7(), organization_id=context.org_id, code=code, name=name, status="active"
+        id=uuid7(),
+        organization_id=context.org_id,
+        code=code,
+        name=name,
+        status="active",
     )
     BranchRepository(session).add(branch)
+    _audit(session, context, ORG_BRANCH_CREATED, branch.id, {"code": code})
+
     try:
         session.commit()
     except IntegrityError as exc:
         session.rollback()
         raise GrantConflictError("Branch code already exists in this organization.") from exc
+
     return branch
 
 
@@ -61,18 +101,25 @@ def handle_deactivate_branch(
 ) -> Branch:
     if not context.has(BRANCHES_DEACTIVATE):
         raise AuthorizationDeniedError()
+
     repo = BranchRepository(session)
     if repo.get_in_org(branch_id, context.org_id) is None:
         raise LookupError("Branch not found in this organization.")
+
     _lock_org(session, context.org_id, require_active=False)
+
     branch = repo.get_for_update(branch_id, context.org_id)
     if branch is None:
         raise LookupError("Branch not found in this organization.")
+
     if branch.status == "inactive":
         return branch
+
     if repo.has_active_warehouses(branch.id):
         raise BranchHasActiveWarehousesError()
+
     branch.status = "inactive"
+    _audit(session, context, ORG_BRANCH_DEACTIVATED, branch.id, {})
     session.commit()
     return branch
 
@@ -82,13 +129,21 @@ def handle_activate_branch(
 ) -> Branch:
     if not context.has(BRANCHES_UPDATE):
         raise AuthorizationDeniedError()
+
     repo = BranchRepository(session)
     if repo.get_in_org(branch_id, context.org_id) is None:
         raise LookupError("Branch not found in this organization.")
+
     _lock_org(session, context.org_id, require_active=True)
+
     branch = repo.get_for_update(branch_id, context.org_id)
     if branch is None:
         raise LookupError("Branch not found in this organization.")
+
+    if branch.status == "active":
+        return branch
+
     branch.status = "active"
+    _audit(session, context, ORG_BRANCH_ACTIVATED, branch.id, {})
     session.commit()
     return branch
