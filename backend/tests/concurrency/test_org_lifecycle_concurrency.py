@@ -1,8 +1,12 @@
 # Batch C concurrency proof: branch deactivation vs warehouse creation.
 # Real PostgreSQL, one connection per thread. Markers concurrency, db.
 #
-# Ordering is established with Events, never sleeps. The wrappers only pause a real
-# repository locking read; PostgreSQL lock semantics are not replaced.
+# Actors are real iam.user rows because org commands write audit events
+# whose actor_user_id carries a foreign key to iam.user.
+#
+# Ordering is established with Events, never sleeps. The wrappers only
+# pause a real repository locking read; PostgreSQL lock semantics are
+# not replaced.
 from __future__ import annotations
 
 import uuid
@@ -33,8 +37,24 @@ ALL = frozenset(
 )
 
 
-def _ctx(org_id: uuid.UUID) -> AuthorizationContext:
-    return AuthorizationContext(user_id=uuid7(), org_id=org_id, permissions=ALL)
+def _actor(session) -> uuid.UUID:
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"cc-actor-{uuid7()}@example.com",
+        password_hash=hash_password("cc-password"),
+        display_name="CC Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
+def _ctx(session, org_id: uuid.UUID) -> AuthorizationContext:
+    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=ALL)
 
 
 def _seed(db_engine: Engine):
@@ -44,7 +64,7 @@ def _seed(db_engine: Engine):
         org = Organization(id=uuid7(), code=f"cc-{uuid7()}", name="CC", status="active")
         session.add(org)
         session.commit()
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         branch = branches.handle_create_branch(session, ctx, code="CCB", name="CCB")
         return factory, org.id, branch.id, ctx
     finally:
@@ -93,7 +113,11 @@ def test_warehouse_commit_before_branch_deactivation_blocks_deactivation(
         session = factory()
         try:
             warehouses.handle_create_warehouse(
-                session, ctx, branch_id=branch_id, code="CCW", name="CCW"
+                session,
+                ctx,
+                branch_id=branch_id,
+                code="CCW",
+                name="CCW",
             )
         finally:
             session.close()
@@ -111,7 +135,8 @@ def test_warehouse_commit_before_branch_deactivation_blocks_deactivation(
         rows = (
             verify.execute(
                 select(Warehouse.id).where(
-                    Warehouse.branch_id == branch_id, Warehouse.status == "active"
+                    Warehouse.branch_id == branch_id,
+                    Warehouse.status == "active",
                 )
             )
             .scalars()
@@ -149,7 +174,11 @@ def test_branch_deactivation_before_warehouse_creation_rejects_warehouse(
         session = factory()
         try:
             warehouses.handle_create_warehouse(
-                session, ctx, branch_id=branch_id, code="CCW2", name="CCW2"
+                session,
+                ctx,
+                branch_id=branch_id,
+                code="CCW2",
+                name="CCW2",
             )
             outcomes.append("created")
         except BranchInactiveError:
