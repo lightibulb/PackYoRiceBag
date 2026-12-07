@@ -1,4 +1,10 @@
-"""P1.3 tenant isolation and composite FK regressions. Real PostgreSQL."""
+"""P1.3 tenant isolation and composite FK regressions. Real PostgreSQL.
+
+Contexts carry the organization capabilities because Batch C added command-level
+capability re-checks. These tests prove TENANT ISOLATION, not authorization;
+denial without capability is proven in test_command_authorization.py.
+Actors are real iam.user rows because org commands write audit events.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +14,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.org.application import permissions as perms
 from pyrb.modules.org.application.commands import branches, warehouses
 from pyrb.modules.org.infrastructure.models import (
     Branch,
@@ -15,6 +22,15 @@ from pyrb.modules.org.infrastructure.models import (
     Warehouse,
 )
 from pyrb.platform.ids import uuid7
+
+_CAPS = frozenset(
+    {
+        perms.BRANCHES_CREATE,
+        perms.BRANCHES_DEACTIVATE,
+        perms.WAREHOUSES_CREATE,
+        perms.WAREHOUSES_DEACTIVATE,
+    }
+)
 
 
 def _actor(session) -> uuid.UUID:
@@ -41,7 +57,7 @@ def _make_org(session, code: str) -> Organization:
 
 
 def _make_context(session, org_id: uuid.UUID) -> AuthorizationContext:
-    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=frozenset())
+    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=_CAPS)
 
 
 @pytest.mark.db
