@@ -6,6 +6,7 @@ metadata through bound_metadata), and errs toward over-redaction for safety.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -35,6 +36,8 @@ _SENSITIVE_EXACT = frozenset(
         "pin",
         "otp",
         "key",
+        "login_identity",
+        "email",
     }
 )
 
@@ -78,3 +81,17 @@ def bound_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
     if len(serialized.encode("utf-8")) > MAX_METADATA_BYTES:
         return {"_truncated": True, "_reason": "metadata_exceeded_size_limit"}
     return redacted
+
+
+def identity_digest(login_identity: str) -> str:
+    """Stable correlation token for a login identity, without storing it.
+
+    Lets an investigator link repeated attempts against the same identity while
+    the raw address stays out of the audit trail. LIMITATION: unsalted SHA-256
+    over a low-entropy identifier is dictionary-attackable by anyone holding the
+    audit table. This trades strict privacy for correlatability and is recorded,
+    not hidden. A salted/HMAC scheme belongs to an approved secret-management
+    design, which Phase 1 does not have.
+    """
+    normalized = login_identity.strip().lower().encode("utf-8")
+    return hashlib.sha256(normalized).hexdigest()[:16]

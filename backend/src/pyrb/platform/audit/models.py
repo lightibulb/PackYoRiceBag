@@ -1,4 +1,10 @@
-"""Audit event ORM model. Append-only; see migration 0009 immutability trigger."""
+"""Audit event ORM model. Append-only; see migrations 0009 and 0017.
+
+CheckConstraint names are SUFFIXES: Base metadata expands them to ck_event_<suffix>,
+which is exactly what migration 0017 creates. The historical ck_audit_event_* names
+could never match, because the naming convention uses the table name ("event") and
+does not include the schema.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +22,18 @@ from pyrb.platform.db import Base
 class AuditEvent(Base):
     __tablename__ = "event"
     __table_args__ = (
+        CheckConstraint("actor_type IN ('user','system','service','anonymous')", name="actor_type"),
+        CheckConstraint("outcome IN ('success','denied','failed')", name="outcome"),
+        CheckConstraint(
+            "category IN ('auth','access_control','organizational','system_config',"
+            "'business','fiscal')",
+            name="category",
+        ),
+        CheckConstraint("severity IN ('info','warning','critical')", name="severity"),
+        CheckConstraint("schema_version >= 1", name="schema_version"),
+        CheckConstraint(
+            "actor_type <> 'user' OR actor_user_id IS NOT NULL", name="actor_consistency"
+        ),
         Index("ix_audit_event_org_occurred", "org_id", "occurred_at"),
         Index("ix_audit_event_action", "action"),
         Index("ix_audit_event_actor_user", "actor_user_id"),

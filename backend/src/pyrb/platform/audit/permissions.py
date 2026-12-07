@@ -1,7 +1,9 @@
-"""Audit-related permission identifiers (P1.4).
+"""Audit permission identifiers.
 
-Seeded by migration 0010. Lives in platform/audit so the read API and any future
-platform-wide tooling share one source of truth.
+AUDIT_EVENTS_READ is organization-scoped (migration 0010).
+PLATFORM_AUDIT_EVENTS_READ is platform-scoped (migration 0017) and uses the
+iam:platform. prefix so is_platform_code() classifies it correctly, exactly as
+config does for its platform capabilities.
 """
 
 from __future__ import annotations
@@ -9,8 +11,15 @@ from __future__ import annotations
 from typing import Final
 
 AUDIT_EVENTS_READ: Final = "audit:events.read"
+PLATFORM_AUDIT_EVENTS_READ: Final = "iam:platform.audit.read"
 
-# Descriptions MUST match migration 0010.
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (AUDIT_EVENTS_READ, "Read audit events for the actor's organization."),
+)
+
+PLATFORM_PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (
+        PLATFORM_AUDIT_EVENTS_READ,
+        "Read platform-wide audit events that carry no organization scope.",
+    ),
 )

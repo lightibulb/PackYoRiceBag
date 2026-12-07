@@ -62,7 +62,7 @@ def test_build_event_redacts_metadata() -> None:
     )
     event = _build_event(spec)
     assert event.metadata_ is not None
-    assert event.metadata_["login_identity"] == "alice@example.com"
+    assert event.metadata_["login_identity"] == "[REDACTED]"
     assert event.metadata_["password"] == "[REDACTED]"
 
 

@@ -202,7 +202,7 @@ def test_stored_metadata_is_redacted_before_persistence(db_engine: Engine) -> No
         events = list_events(session, org_id=org_id)
         assert len(events) == 1
         assert events[0].metadata_ is not None
-        assert events[0].metadata_["login_identity"] == "alice@example.com"
+        assert events[0].metadata_["login_identity"] == "[REDACTED]"
         assert events[0].metadata_["password"] == "[REDACTED]"
     finally:
         session.close()

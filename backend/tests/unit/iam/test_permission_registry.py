@@ -54,6 +54,7 @@ EXPECTED_PLATFORM_CODES = frozenset(
         "iam:platform.system_config.read",
         "iam:platform.system_config.update",
         "iam:platform.roles.revoke",
+        "iam:platform.audit.read",
     }
 )
 

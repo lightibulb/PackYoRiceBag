@@ -67,3 +67,11 @@ FISCAL_PERIOD_CLOSED: Final = "fiscal.period.closed"
 FISCAL_PERIOD_REOPENED: Final = "fiscal.period.reopened"
 
 IAM_PLATFORM_ROLE_REVOKED: Final = "iam.platform.role.revoked"
+
+# --- Batch D: previously uncovered administrative mutations ---
+IAM_ROLE_UPDATED: Final = "iam.role.updated"
+IAM_ROLE_DEACTIVATED: Final = "iam.role.deactivated"
+ORG_BRANCH_ACTIVATED: Final = "org.branch.activated"
+ORG_WAREHOUSE_ACTIVATED: Final = "org.warehouse.activated"
+IAM_BOOTSTRAP_ORGANIZATION_ADMIN: Final = "iam.bootstrap.organization_admin"
+IAM_BOOTSTRAP_PLATFORM_ADMIN: Final = "iam.bootstrap.platform_admin"
