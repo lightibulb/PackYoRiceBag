@@ -33,3 +33,12 @@ class WarehouseResponse(BaseModel):
     code: str
     name: str
     status: str
+
+
+class OrganizationProvisionResponse(BaseModel):
+    """Returned by platform-only provisioning (Batch E)."""
+
+    id: uuid.UUID
+    code: str
+    name: str
+    status: str

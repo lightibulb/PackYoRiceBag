@@ -405,3 +405,15 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   PostgreSQL syntax DISABLE ALWAYS TRIGGER. PostgreSQL supports ENABLE ALWAYS TRIGGER
   but not DISABLE ALWAYS TRIGGER. Downgrade now restores the pre-existing immutable
   trigger with ENABLE TRIGGER and simply drops the 0017-introduced no-truncate trigger.
+
+## Batch E organization provisioning
+
+- P1R-E1 FIXED (authored, NOT EXECUTED by the agent). No path previously created an
+organization, so fresh installation was stuck: bootstrap required an existing org_id.
+handle_provision_organization now creates org + initial admin atomically (platform-only,
+iam:platform.organizations.create, migration 0018). bootstrap_installation covers fresh
+install. Orphaned organizations are impossible by construction. Regressions in
+tests/integration/org/test_provisioning.py.
+- P1R-E2 RESIDUAL. Provisioning requires the org_admin system role to exist; it is created
+by the bootstrap CLI during fresh install. API provisioning before bootstrap is rejected
+with a clear error rather than silently inventing roles.

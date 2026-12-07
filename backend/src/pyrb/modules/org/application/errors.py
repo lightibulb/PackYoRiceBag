@@ -29,3 +29,10 @@ class BranchHasActiveWarehousesError(AppError):
     code = "org.branch_has_active_warehouses"
     title = "Branch Has Active Warehouses"
     safe_detail = "Deactivate all warehouses before deactivating the branch."
+
+
+class OrganizationAlreadyExistsError(AppError):
+    status_code = 409
+    code = "org.organization_already_exists"
+    title = "Organization Already Exists"
+    safe_detail = "An organization with that code already exists."

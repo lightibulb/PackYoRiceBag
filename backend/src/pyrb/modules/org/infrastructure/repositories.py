@@ -44,6 +44,13 @@ class OrganizationRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def find_by_code(self, code: str) -> Organization | None:
+        stmt = select(Organization).where(Organization.code == code)
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, organization: Organization) -> None:
+        self._session.add(organization)
+
 
 class BranchRepository:
     def __init__(self, session: SASession) -> None:

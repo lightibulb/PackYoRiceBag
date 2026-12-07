@@ -35,6 +35,7 @@ _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     PLATFORM_CATALOGUE,
     PLATFORM_GRANT_CATALOGUE,
     org_perms.PERMISSIONS,
+    org_perms.PLATFORM_PERMISSIONS,
     audit_perms.PERMISSIONS,
     audit_perms.PLATFORM_PERMISSIONS,
     fiscal_perms.PERMISSIONS,

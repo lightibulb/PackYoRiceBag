@@ -29,3 +29,14 @@ PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (WAREHOUSES_UPDATE, "Update warehouse details."),
     (WAREHOUSES_DEACTIVATE, "Deactivate a warehouse."),
 )
+
+# Platform-scoped provisioning capability (Batch E). The iam:platform. prefix makes
+# is_platform_code() classify it correctly, matching the config precedent.
+PLATFORM_ORGANIZATIONS_CREATE: Final = "iam:platform.organizations.create"
+
+PLATFORM_PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
+    (
+        PLATFORM_ORGANIZATIONS_CREATE,
+        "Provision a new organization with its initial administrator.",
+    ),
+)

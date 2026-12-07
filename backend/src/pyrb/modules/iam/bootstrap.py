@@ -275,6 +275,129 @@ def bootstrap_platform_admin(
         session.close()
 
 
+def bootstrap_installation(
+    factory: sessionmaker[SASession],
+    *,
+    login_identity: str,
+    password: str,
+    display_name: str,
+    org_code: str,
+    org_name: str,
+) -> str:
+    """Fresh-install bootstrap: organization + platform admin + org admin, ONE txn.
+
+    This is the only path that creates the FIRST organization, because no platform
+    authority exists yet. It is operator-run, never auto-executed, and idempotent:
+    re-running returns early without duplicating rows. The organization and its initial
+    administrator commit together, so no orphaned organization is possible.
+    """
+    from pyrb.modules.org.infrastructure.models import Organization
+    from pyrb.modules.org.infrastructure.repositories import OrganizationRepository
+    from pyrb.permission_registry import ORG_ADMIN_PERMISSIONS, PLATFORM_ADMIN_PERMISSIONS
+
+    session: SASession = factory()
+    try:
+        orgs = OrganizationRepository(session)
+        org = orgs.find_by_code(org_code)
+        if org is None:
+            org = Organization(id=uuid7(), code=org_code, name=org_name, status="active")
+            orgs.add(org)
+            session.flush()
+
+        users = UserRepository(session)
+        user = users.get_by_login_identity(login_identity)
+        if user is None:
+            user = User(
+                id=uuid7(),
+                login_identity=login_identity,
+                password_hash=hash_password(password),
+                display_name=display_name,
+                is_active=True,
+            )
+            users.add(user)
+            session.flush()
+
+        perms = PermissionRepository(session)
+
+        def ensure_role(
+            name: str, description: str, codes: frozenset[str], is_platform: bool
+        ) -> Role:
+            role = session.execute(
+                select(Role).where(Role.name == name, Role.org_id.is_(None))
+            ).scalar_one_or_none()
+            if role is None:
+                role = Role(
+                    id=uuid7(),
+                    org_id=None,
+                    name=name,
+                    description=description,
+                    is_system=True,
+                    is_platform=is_platform,
+                    is_active=True,
+                )
+                session.add(role)
+                session.flush()
+            attached = {
+                row.permission_id
+                for row in session.execute(
+                    select(RolePermission).where(RolePermission.role_id == role.id)
+                ).scalars()
+            }
+            for permission in perms.by_codes(codes):
+                if permission.id not in attached:
+                    session.add(
+                        RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
+                    )
+            return role
+
+        memberships = MembershipRepository(session)
+        membership = memberships.get(user.id, org.id)
+        if membership is None:
+            membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
+            memberships.add(membership)
+            session.flush()
+        else:
+            membership.is_active = True
+
+        grant_repo = GrantRepository(session)
+
+        org_admin = ensure_role(
+            "org_admin", "Organization administrator.", ORG_ADMIN_PERMISSIONS, False
+        )
+        if grant_repo.active(membership.id, org_admin.id) is None:
+            grant_repo.add(
+                Grant(
+                    id=uuid7(),
+                    org_id=org.id,
+                    membership_id=membership.id,
+                    role_id=org_admin.id,
+                    granted_by_id=None,
+                )
+            )
+
+        platform_admin = ensure_role(
+            "platform_admin", "Platform administrator.", PLATFORM_ADMIN_PERMISSIONS, True
+        )
+        if grant_repo.active(membership.id, platform_admin.id) is None:
+            grant_repo.add(
+                Grant(
+                    id=uuid7(),
+                    org_id=org.id,
+                    membership_id=membership.id,
+                    role_id=platform_admin.id,
+                    granted_by_id=None,
+                )
+            )
+
+        session.commit()
+        return "installation ready"
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 def _read_password() -> str | None:
     supplied = os.environ.get("PYRB_BOOTSTRAP_PASSWORD")
     if supplied:
@@ -291,6 +414,8 @@ def main() -> int:
     parser.add_argument("--login", required=True, help="Login identity, e.g. an email.")
     parser.add_argument("--name", required=True, help="Display name.")
     parser.add_argument("--org-id", help="Organization UUID. Omit to create the user only.")
+    parser.add_argument("--org-code", help="Create the first organization with this code.")
+    parser.add_argument("--org-name", help="Display name for the first organization.")
     parser.add_argument(
         "--platform-admin",
         action="store_true",
@@ -307,7 +432,16 @@ def main() -> int:
     engine = create_database_engine(settings.database)
     factory = create_session_factory(engine)
     try:
-        if args.org_id and args.platform_admin:
+        if args.org_code and args.org_name:
+            result = bootstrap_installation(
+                factory,
+                login_identity=args.login,
+                password=password,
+                display_name=args.name,
+                org_code=args.org_code,
+                org_name=args.org_name,
+            )
+        elif args.org_id and args.platform_admin:
             result = bootstrap_platform_admin(
                 factory,
                 login_identity=args.login,

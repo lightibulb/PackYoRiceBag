@@ -11,15 +11,20 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.api.dependencies import require_permission
+from pyrb.modules.iam.api.dependencies import (
+    require_permission,
+    require_platform_permission,
+)
 from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.iam.domain.authorization import PlatformContext
 from pyrb.modules.iam.domain.errors import GrantConflictError
 from pyrb.modules.org.api import schemas
 from pyrb.modules.org.application import permissions as perms
 from pyrb.modules.org.application import queries
-from pyrb.modules.org.application.commands import branches, warehouses
+from pyrb.modules.org.application.commands import branches, organizations, warehouses
 from pyrb.platform.db import session_dependency
 
 router = APIRouter(prefix="/api/v1/org", tags=["org"])
@@ -132,3 +137,41 @@ def deactivate_warehouse(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)
+
+
+class OrganizationProvisionRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=255)
+    admin_login_identity: str = Field(min_length=3, max_length=255)
+    admin_password: str = Field(min_length=8, max_length=256)
+    admin_display_name: str = Field(min_length=1, max_length=255)
+
+
+@router.post(
+    "/platform/organizations",
+    response_model=schemas.OrganizationProvisionResponse,
+    status_code=201,
+)
+def provision_organization(
+    body: OrganizationProvisionRequest,
+    session: SessionDep,
+    context: Annotated[
+        PlatformContext,
+        Depends(require_platform_permission(perms.PLATFORM_ORGANIZATIONS_CREATE)),
+    ],
+) -> schemas.OrganizationProvisionResponse:
+    org = organizations.handle_provision_organization(
+        session,
+        context,
+        code=body.code,
+        name=body.name,
+        admin_login_identity=body.admin_login_identity,
+        admin_password=body.admin_password,
+        admin_display_name=body.admin_display_name,
+    )
+    return schemas.OrganizationProvisionResponse(
+        id=org.id,
+        code=org.code,
+        name=org.name,
+        status=org.status,
+    )
