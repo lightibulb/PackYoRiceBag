@@ -46,6 +46,21 @@ class UserRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def get_by_id_for_key_share(self, user_id: uuid.UUID) -> User | None:
+        """FOR KEY SHARE: the lock an audit FK takes, acquired early (B2).
+
+        Self-compatible, so concurrent readers do not block each other, but it
+        conflicts with FOR UPDATE held by account deactivation. Establishing
+        iam.user before iam.session removes the reverse-order cycle.
+        """
+        stmt = (
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def add(self, user: User) -> None:
         self._session.add(user)
 

@@ -54,6 +54,35 @@ class RoleRepository:
     def get(self, role_id: uuid.UUID) -> Role | None:
         return self._session.get(Role, role_id)
 
+    def get_for_update(self, role_id: uuid.UUID) -> Role | None:
+        """Exclusive lock for permission replacement (B4).
+
+        The caller reads the current permission set, computes the assign/revoke
+        diff, authorizes it, and replaces the set while holding this lock. Without
+        it a concurrent addition can be removed by an actor who lacks REVOKE.
+        """
+        stmt = (
+            select(Role)
+            .where(Role.id == role_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_share(self, role_id: uuid.UUID) -> Role | None:
+        """Shared lock for grant paths: a stable permission snapshot (B4).
+
+        FOR SHARE is self-compatible, so concurrent grants do not block each other,
+        but it conflicts with the FOR UPDATE held by permission replacement.
+        """
+        stmt = (
+            select(Role)
+            .where(Role.id == role_id)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def visible_in_org(self, org_id: uuid.UUID) -> list[Role]:
         stmt = (
             select(Role)
@@ -102,6 +131,23 @@ class MembershipRepository:
         stmt = select(Membership).where(
             Membership.user_id == user_id,
             Membership.org_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(self, user_id: uuid.UUID, org_id: uuid.UUID) -> Membership | None:
+        """Exclusive lock serializing membership lifecycle against role grants (B3).
+
+        Grant and revoke both take this lock and re-check is_active afterwards, so
+        a grant cannot slip in between a revocation's enumeration and its commit.
+        """
+        stmt = (
+            select(Membership)
+            .where(
+                Membership.user_id == user_id,
+                Membership.org_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return self._session.execute(stmt).scalar_one_or_none()
 

@@ -14,6 +14,7 @@ from pyrb.config import SecuritySettings
 from pyrb.modules.iam.application.auth_service import AuthenticationError
 from pyrb.modules.iam.application.principal import Principal, build_auth_service
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
+from pyrb.modules.iam.infrastructure.repositories import UserRepository
 from pyrb.platform.audit.catalogue import (
     ACTOR_ANONYMOUS,
     AUTH_LOGIN_FAILED,
@@ -85,6 +86,11 @@ def handle_logout(session: SASession, security: SecuritySettings, *, session_id:
     # Attribute the logout to the session's user when resolvable.
     sess_row = session.get(SessionModel, session_id)
     actor_user_id = sess_row.user_id if sess_row is not None else None
+    # B2 canonical lock order: iam.user BEFORE iam.session. The audit
+    # insert below takes an FK KEY SHARE on this user; taking it now
+    # prevents a cycle with platform deactivation.
+    if actor_user_id is not None:
+        UserRepository(session).get_by_id_for_key_share(actor_user_id)
 
     build_auth_service(session, security).logout(session_id)
 

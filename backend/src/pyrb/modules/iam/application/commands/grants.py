@@ -49,7 +49,7 @@ def handle_grant_membership(
         raise UserNotFoundError()
 
     memberships = MembershipRepository(session)
-    existing = memberships.get(user_id, context.org_id)
+    existing = memberships.get_for_update(user_id, context.org_id)
     if existing is not None:
         existing.is_active = True
         AuditRecorder(session).record(
@@ -93,7 +93,7 @@ def handle_revoke_membership(
     history. Reactivating the membership later restores the membership ONLY; it
     does not resurrect these grants. Fresh role assignment must be re-authorized.
     """
-    membership = MembershipRepository(session).get(user_id, context.org_id)
+    membership = MembershipRepository(session).get_for_update(user_id, context.org_id)
     if membership is None:
         raise MembershipRequiredError()
     membership.is_active = False
@@ -118,7 +118,7 @@ def handle_revoke_membership(
 def _target_membership(
     session: SASession, context: AuthorizationContext, user_id: uuid.UUID
 ) -> Membership:
-    membership = MembershipRepository(session).get(user_id, context.org_id)
+    membership = MembershipRepository(session).get_for_update(user_id, context.org_id)
     if membership is None or not membership.is_active:
         raise MembershipRequiredError()
     return membership
@@ -133,7 +133,7 @@ def handle_grant_role(
 ) -> Grant:
     membership = _target_membership(session, context, user_id)
 
-    role = RoleRepository(session).get(role_id)
+    role = RoleRepository(session).get_for_share(role_id)
     if role is None or (role.org_id is not None and role.org_id != context.org_id):
         raise RoleNotFoundError()
     if not role.is_active:
@@ -181,7 +181,7 @@ def handle_revoke_role(
     role_id: uuid.UUID,
 ) -> None:
     membership = _target_membership(session, context, user_id)
-    target_role = RoleRepository(session).get(role_id)
+    target_role = RoleRepository(session).get_for_share(role_id)
     if target_role is not None and target_role.is_platform:
         raise PlatformGrantProtectedError()
     grant = GrantRepository(session).active(membership.id, role_id)

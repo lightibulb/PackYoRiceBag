@@ -7,6 +7,7 @@ Create Date: 2026-12-07
 Batch A2. Platform authority must be revocable ONLY by a platform actor. Frozen
 literal seed: no runtime catalogue import, no runtime id generator (R6 discipline).
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence

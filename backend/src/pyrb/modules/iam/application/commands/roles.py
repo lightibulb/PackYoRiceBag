@@ -43,7 +43,7 @@ from pyrb.platform.ids import uuid7
 
 
 def _editable_role(session: SASession, context: AuthorizationContext, role_id: uuid.UUID) -> Role:
-    role = RoleRepository(session).get(role_id)
+    role = RoleRepository(session).get_for_update(role_id)
     if role is None or (role.org_id is not None and role.org_id != context.org_id):
         raise RoleNotFoundError()
     if role.is_system or role.is_platform:
