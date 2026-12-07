@@ -18,6 +18,7 @@ Batch D. Forward-only correction; migrations 0009/0012 are NOT edited.
 Privileges are NOT changed here: runtime-role separation is an operational step
 (scripts/provision-audit-privileges.sql) proven by a non-superuser regression test.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -88,8 +89,7 @@ def downgrade() -> None:
     op.get_bind().execute(
         sa.text("DELETE FROM iam.permission WHERE code = :code"), {"code": _SEED[1]}
     )
-    op.execute("ALTER TABLE audit.event DISABLE ALWAYS TRIGGER tg_audit_event_no_truncate")
-    op.execute("ALTER TABLE audit.event DISABLE ALWAYS TRIGGER tg_audit_event_immutable")
+    op.execute("ALTER TABLE audit.event ENABLE TRIGGER tg_audit_event_immutable")
     op.execute("DROP TRIGGER IF EXISTS tg_audit_event_no_truncate ON audit.event")
     op.execute("DROP FUNCTION IF EXISTS audit.fn_event_no_truncate()")
     for name in (
