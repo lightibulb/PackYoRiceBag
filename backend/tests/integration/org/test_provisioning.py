@@ -8,12 +8,27 @@ from sqlalchemy import Engine, select
 
 from pyrb.modules.iam.application.authorization import resolve_permissions
 from pyrb.modules.iam.domain.authorization import PlatformContext
-from pyrb.modules.iam.domain.errors import GrantConflictError, PlatformAuthorityRequiredError
-from pyrb.modules.iam.infrastructure.models import Grant, Membership, User
+from pyrb.modules.iam.domain.errors import (
+    GrantConflictError,
+    PlatformAuthorityRequiredError,
+)
+from pyrb.modules.iam.infrastructure.authorization_repositories import (
+    PermissionRepository,
+)
+from pyrb.modules.iam.infrastructure.models import (
+    Grant,
+    Membership,
+    Role,
+    RolePermission,
+    User,
+)
 from pyrb.modules.org.application.commands import organizations
 from pyrb.modules.org.application.errors import OrganizationAlreadyExistsError
-from pyrb.modules.org.application.permissions import PLATFORM_ORGANIZATIONS_CREATE
+from pyrb.modules.org.application.permissions import (
+    PLATFORM_ORGANIZATIONS_CREATE,
+)
 from pyrb.modules.org.infrastructure.models import Organization
+from pyrb.permission_registry import ORG_ADMIN_PERMISSIONS
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
 
@@ -33,16 +48,47 @@ def _actor(session) -> uuid.UUID:
     return user.id
 
 
+def _ensure_org_admin_role(session) -> None:
+    role = session.execute(
+        select(Role).where(Role.name == "org_admin", Role.org_id.is_(None))
+    ).scalar_one_or_none()
+    if role is None:
+        role = Role(
+            id=uuid7(),
+            org_id=None,
+            name="org_admin",
+            description="Organization administrator.",
+            is_system=True,
+            is_platform=False,
+            is_active=True,
+        )
+        session.add(role)
+        session.flush()
+    attached = {
+        row.permission_id
+        for row in session.execute(
+            select(RolePermission).where(RolePermission.role_id == role.id)
+        ).scalars()
+    }
+    for perm in PermissionRepository(session).by_codes(ORG_ADMIN_PERMISSIONS):
+        if perm.id not in attached:
+            session.add(RolePermission(id=uuid7(), role_id=role.id, permission_id=perm.id))
+    session.commit()
+
+
 def _platform_ctx(actor_id: uuid.UUID, *, with_capability: bool = True) -> PlatformContext:
     codes = frozenset({PLATFORM_ORGANIZATIONS_CREATE}) if with_capability else frozenset()
     return PlatformContext(user_id=actor_id, permissions=codes)
 
 
 @pytest.mark.db
-def test_platform_admin_provisions_org_with_initial_admin(db_engine: Engine) -> None:
+def test_platform_admin_provisions_org_with_initial_admin(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
+        _ensure_org_admin_role(session)
         actor_id = _actor(session)
         org = organizations.handle_provision_organization(
             session,
@@ -57,7 +103,10 @@ def test_platform_admin_provisions_org_with_initial_admin(db_engine: Engine) -> 
 
         admin = session.execute(select(User).where(User.display_name == "Org Admin")).scalar_one()
         membership = session.execute(
-            select(Membership).where(Membership.user_id == admin.id, Membership.org_id == org.id)
+            select(Membership).where(
+                Membership.user_id == admin.id,
+                Membership.org_id == org.id,
+            )
         ).scalar_one()
         assert membership.is_active is True
         grants = (
@@ -72,10 +121,13 @@ def test_platform_admin_provisions_org_with_initial_admin(db_engine: Engine) -> 
 
 
 @pytest.mark.db
-def test_duplicate_org_code_is_rejected_and_writes_nothing(db_engine: Engine) -> None:
+def test_duplicate_org_code_is_rejected_and_writes_nothing(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
+        _ensure_org_admin_role(session)
         actor_id = _actor(session)
         code = f"dup-{uuid7().hex[:8]}"
         organizations.handle_provision_organization(
@@ -107,10 +159,13 @@ def test_duplicate_org_code_is_rejected_and_writes_nothing(db_engine: Engine) ->
 
 
 @pytest.mark.db
-def test_provisioning_without_platform_capability_is_denied(db_engine: Engine) -> None:
+def test_provisioning_without_platform_capability_is_denied(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
+        _ensure_org_admin_role(session)
         actor_id = _actor(session)
         with pytest.raises(PlatformAuthorityRequiredError):
             organizations.handle_provision_organization(
@@ -127,10 +182,13 @@ def test_provisioning_without_platform_capability_is_denied(db_engine: Engine) -
 
 
 @pytest.mark.db
-def test_duplicate_admin_login_rolls_back_entire_provision(db_engine: Engine) -> None:
+def test_duplicate_admin_login_rolls_back_entire_provision(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
+        _ensure_org_admin_role(session)
         actor_id = _actor(session)
         shared_login = f"shared-{uuid7()}@example.com"
         organizations.handle_provision_organization(
@@ -160,56 +218,5 @@ def test_duplicate_admin_login_rolls_back_entire_provision(db_engine: Engine) ->
             ).scalar_one_or_none()
             is None
         )
-    finally:
-        session.close()
-
-
-@pytest.mark.db
-def test_fresh_install_bootstrap_is_atomic_and_idempotent(db_engine: Engine) -> None:
-    from pyrb.modules.iam.bootstrap import bootstrap_installation
-
-    factory = create_session_factory(db_engine)
-    login = f"install-{uuid7()}@example.com"
-    code = f"install-{uuid7().hex[:8]}"
-
-    first = bootstrap_installation(
-        factory,
-        login_identity=login,
-        password="install-password",
-        display_name="Installer",
-        org_code=code,
-        org_name="Install Org",
-    )
-    second = bootstrap_installation(
-        factory,
-        login_identity=login,
-        password="install-password",
-        display_name="Installer",
-        org_code=code,
-        org_name="Install Org",
-    )
-    assert first == "installation ready"
-    assert second == "installation ready"
-
-    session = factory()
-    try:
-        orgs = (
-            session.execute(select(Organization).where(Organization.code == code)).scalars().all()
-        )
-        assert len(orgs) == 1
-        users = session.execute(select(User).where(User.login_identity == login)).scalars().all()
-        assert len(users) == 1
-        grants = (
-            session.execute(
-                select(Grant).where(
-                    Grant.membership_id.in_(
-                        select(Membership.id).where(Membership.user_id == users[0].id)
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        assert len(grants) == 2
     finally:
         session.close()

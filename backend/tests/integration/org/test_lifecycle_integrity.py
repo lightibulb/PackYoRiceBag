@@ -1,4 +1,5 @@
 # Batch C lifecycle integrity. Real PostgreSQL. Marker db.
+# Actors are real iam.user rows because org commands write audit events.
 from __future__ import annotations
 
 import uuid
@@ -31,8 +32,24 @@ ALL = frozenset(
 )
 
 
-def _ctx(org_id: uuid.UUID) -> AuthorizationContext:
-    return AuthorizationContext(user_id=uuid7(), org_id=org_id, permissions=ALL)
+def _actor(session) -> uuid.UUID:
+    from pyrb.modules.iam.application.auth_service import hash_password
+    from pyrb.modules.iam.infrastructure.models import User
+
+    user = User(
+        id=uuid7(),
+        login_identity=f"actor-{uuid7()}@example.com",
+        password_hash=hash_password("actor-password"),
+        display_name="Actor",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    return user.id
+
+
+def _ctx(session, org_id: uuid.UUID) -> AuthorizationContext:
+    return AuthorizationContext(user_id=_actor(session), org_id=org_id, permissions=ALL)
 
 
 def _org(session, code: str) -> Organization:
@@ -43,12 +60,14 @@ def _org(session, code: str) -> Organization:
 
 
 @pytest.mark.db
-def test_branch_deactivation_is_blocked_by_active_warehouse(db_engine: Engine) -> None:
+def test_branch_deactivation_is_blocked_by_active_warehouse(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org = _org(session, f"life-{uuid7()}")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         branch = branches.handle_create_branch(session, ctx, code="B1", name="B1")
         wh = warehouses.handle_create_warehouse(
             session, ctx, branch_id=branch.id, code="W1", name="W1"
@@ -72,12 +91,14 @@ def test_branch_deactivation_is_blocked_by_active_warehouse(db_engine: Engine) -
 
 
 @pytest.mark.db
-def test_inactive_branch_rejects_new_and_activated_warehouses(db_engine: Engine) -> None:
+def test_inactive_branch_rejects_new_and_activated_warehouses(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org = _org(session, f"inact-{uuid7()}")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         branch = branches.handle_create_branch(session, ctx, code="B2", name="B2")
         wh = warehouses.handle_create_warehouse(
             session, ctx, branch_id=branch.id, code="W2", name="W2"
@@ -102,12 +123,14 @@ def test_inactive_branch_rejects_new_and_activated_warehouses(db_engine: Engine)
 
 
 @pytest.mark.db
-def test_inactive_organization_rejects_ordinary_lifecycle_operations(db_engine: Engine) -> None:
+def test_inactive_organization_rejects_ordinary_lifecycle_operations(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org = _org(session, f"orgin-{uuid7()}")
-        ctx = _ctx(org.id)
+        ctx = _ctx(session, org.id)
         branch = branches.handle_create_branch(session, ctx, code="B4", name="B4")
         wh = warehouses.handle_create_warehouse(
             session, ctx, branch_id=branch.id, code="W4", name="W4"
@@ -137,7 +160,9 @@ def test_inactive_organization_rejects_ordinary_lifecycle_operations(db_engine: 
 
 
 @pytest.mark.db
-def test_invalid_status_values_are_rejected_by_database(db_engine: Engine) -> None:
+def test_invalid_status_values_are_rejected_by_database(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
@@ -158,14 +183,16 @@ def test_invalid_status_values_are_rejected_by_database(db_engine: Engine) -> No
 
 
 @pytest.mark.db
-def test_cross_tenant_lifecycle_operations_are_rejected(db_engine: Engine) -> None:
+def test_cross_tenant_lifecycle_operations_are_rejected(
+    db_engine: Engine,
+) -> None:
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org_a = _org(session, f"A-{uuid7()}")
         org_b = _org(session, f"B-{uuid7()}")
-        ctx_a = _ctx(org_a.id)
-        ctx_b = _ctx(org_b.id)
+        ctx_a = _ctx(session, org_a.id)
+        ctx_b = _ctx(session, org_b.id)
         branch_a = branches.handle_create_branch(session, ctx_a, code="BA", name="BA")
         wh_a = warehouses.handle_create_warehouse(
             session, ctx_a, branch_id=branch_a.id, code="WA", name="WA"
@@ -173,7 +200,11 @@ def test_cross_tenant_lifecycle_operations_are_rejected(db_engine: Engine) -> No
 
         with pytest.raises(LookupError):
             warehouses.handle_create_warehouse(
-                session, ctx_b, branch_id=branch_a.id, code="XB", name="XB"
+                session,
+                ctx_b,
+                branch_id=branch_a.id,
+                code="XB",
+                name="XB",
             )
         session.rollback()
 
