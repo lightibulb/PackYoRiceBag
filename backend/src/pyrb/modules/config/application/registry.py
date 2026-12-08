@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 from pyrb.modules.config.application.validators import (
+    ConfigInvalidValueError,
     validate_locale,
     validate_timezone,
 )
@@ -36,13 +37,6 @@ class ConfigScopeNotAllowedError(AppError):
     safe_detail = "This key does not support an override at the requested scope."
 
 
-class ConfigInvalidValueError(AppError):
-    status_code = 422
-    code = "config.invalid_value"
-    title = "Invalid Configuration Value"
-    safe_detail = "The supplied value does not satisfy the key's type or validation rules."
-
-
 class ConfigKeyUnsetError(AppError):
     status_code = 404
     code = "config.key_unset"
@@ -54,7 +48,6 @@ SCOPE_SYSTEM: Final = "system"
 SCOPE_ORGANIZATION: Final = "organization"
 SCOPE_BRANCH: Final = "branch"
 ALL_SCOPES: Final = frozenset({SCOPE_SYSTEM, SCOPE_ORGANIZATION, SCOPE_BRANCH})
-
 
 ValueType = str | int | Decimal | bool | date | None
 Validator = Callable[[Any], ValueType]

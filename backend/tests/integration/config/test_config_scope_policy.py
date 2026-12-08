@@ -28,7 +28,10 @@ from pyrb.modules.config.application.resolver import resolve
 from pyrb.modules.config.infrastructure.models import SettingValue
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.domain.authorization import PlatformContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam.domain.errors import (
+    AuthorizationDeniedError,
+    PlatformAuthorityRequiredError,
+)
 from pyrb.modules.org.infrastructure.models import Branch, Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -275,7 +278,7 @@ def test_system_scope_command_writes_and_versions(db_engine: Engine) -> None:
         assert updated.version == 2
 
         weak = PlatformContext(user_id=actor, permissions=frozenset())
-        with pytest.raises(AuthorizationDeniedError):
+        with pytest.raises(PlatformAuthorityRequiredError):
             config_commands.handle_set_system_value(
                 session,
                 weak,
