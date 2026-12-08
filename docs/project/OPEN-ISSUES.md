@@ -448,3 +448,10 @@ with a clear error rather than silently inventing roles.
   regressions: test_branch_fk_violation_has_its_own_error,
   test_system_scope_command_writes_and_versions,
   test_effective_listing_omits_unset_and_is_authorized.
+
+- P1R-H4a FIXED (authored, NOT EXECUTED by the agent). The first 0020 assumed config
+  CHECK constraints were named ck_config_setting_value_* and attempted unconditional
+  RENAME CONSTRAINT operations. CI proved those constraints do not exist under that
+  name. Because PostgreSQL transactional DDL rolled back the failed 0020, the new
+  migration was corrected before application. 0020 now adds role FK/scope safely and
+  renames legacy config CHECK prefixes only when present.
