@@ -19,12 +19,15 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.config.api import schemas
 from pyrb.modules.config.application import permissions as perms
 from pyrb.modules.config.application import queries
+from pyrb.modules.config.application.authorization import (
+    ORG_READ_CAPABILITIES,
+    ORG_WRITE_CAPABILITIES,
+)
 from pyrb.modules.config.application.commands import settings as config_commands
 from pyrb.modules.config.application.dto import SettingValueView
 from pyrb.modules.config.application.registry import SCOPE_BRANCH, SCOPE_SYSTEM, definitions
-from pyrb.modules.config.application.resolver import resolve
 from pyrb.modules.iam.api.dependencies import (
-    require_permission,
+    require_any_permission,
     require_platform_permission,
 )
 from pyrb.modules.iam.application.authorization import AuthorizationContext
@@ -67,41 +70,44 @@ def list_keys() -> list[str]:
 @router.get("/resolve", response_model=schemas.ResolvedResponse)
 def resolve_value(
     session: SessionDep,
-    org_ctx: Annotated[AuthorizationContext, Depends(require_permission(perms.ORG_CONFIG_READ))],
+    org_ctx: Annotated[
+        AuthorizationContext, Depends(require_any_permission(*ORG_READ_CAPABILITIES))
+    ],
     key: Annotated[str, Query(min_length=1, max_length=120)],
     branch_id: uuid.UUID | None = None,
 ) -> schemas.ResolvedResponse:
-    resolved = resolve(session, key=key, org_id=org_ctx.org_id, branch_id=branch_id)
-    return schemas.ResolvedResponse(**queries.resolved_view(resolved, redact_sensitive=True))
+    row = queries.resolve_effective(session, org_ctx, key=key, branch_id=branch_id)
+    return schemas.ResolvedResponse(**row)
 
 
 @router.get("/effective", response_model=list[schemas.ResolvedResponse])
 def list_effective_values(
     session: SessionDep,
-    org_ctx: Annotated[AuthorizationContext, Depends(require_permission(perms.ORG_CONFIG_READ))],
+    org_ctx: Annotated[
+        AuthorizationContext, Depends(require_any_permission(*ORG_READ_CAPABILITIES))
+    ],
     branch_id: uuid.UUID | None = None,
 ) -> list[schemas.ResolvedResponse]:
-    rows = queries.list_effective(
-        session, org_id=org_ctx.org_id, branch_id=branch_id, redact_sensitive=True
-    )
+    rows = queries.list_effective_authorized(session, org_ctx, branch_id=branch_id)
     return [schemas.ResolvedResponse(**row) for row in rows]
 
 
 @router.get("/values", response_model=list[schemas.SettingValueResponse])
 def list_values(
     session: SessionDep,
-    org_ctx: Annotated[AuthorizationContext, Depends(require_permission(perms.ORG_CONFIG_READ))],
+    org_ctx: Annotated[
+        AuthorizationContext, Depends(require_any_permission(*ORG_READ_CAPABILITIES))
+    ],
     scope: Annotated[schemas.Scope, Query()] = "organization",
     branch_id: uuid.UUID | None = None,
 ) -> list[schemas.SettingValueResponse]:
     if scope == SCOPE_SYSTEM:
         raise ValidationFailure("use /api/v1/config/system/values for system scope")
-    views = queries.list_stored_values(
+    views = queries.list_stored_authorized(
         session,
+        org_ctx,
         scope=scope,
-        org_id=org_ctx.org_id,
         branch_id=_require_branch_id(scope, branch_id),
-        redact_sensitive=True,
     )
     return [_value_response(v) for v in views]
 
@@ -110,7 +116,9 @@ def list_values(
 def set_value(
     body: schemas.SetValueRequest,
     session: SessionDep,
-    org_ctx: Annotated[AuthorizationContext, Depends(require_permission(perms.ORG_CONFIG_UPDATE))],
+    org_ctx: Annotated[
+        AuthorizationContext, Depends(require_any_permission(*ORG_WRITE_CAPABILITIES))
+    ],
 ) -> schemas.SettingValueResponse:
     if body.scope == SCOPE_SYSTEM:
         raise ValidationFailure("use /api/v1/config/system/values for system scope")
@@ -132,7 +140,9 @@ def set_value(
 def reset_value(
     body: schemas.ResetValueRequest,
     session: SessionDep,
-    org_ctx: Annotated[AuthorizationContext, Depends(require_permission(perms.ORG_CONFIG_UPDATE))],
+    org_ctx: Annotated[
+        AuthorizationContext, Depends(require_any_permission(*ORG_WRITE_CAPABILITIES))
+    ],
 ) -> None:
     if body.scope == SCOPE_SYSTEM:
         raise ValidationFailure("use /api/v1/config/system/values for system scope")

@@ -15,6 +15,10 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
+from pyrb.modules.config.application.validators import (
+    validate_locale,
+    validate_timezone,
+)
 from pyrb.platform.errors import AppError
 
 
@@ -169,7 +173,7 @@ register(
         key="org.default_timezone",
         description="IANA timezone for date/time interpretation within an organization.",
         value_type="string",
-        validate=_validate_string,
+        validate=validate_timezone,
         allowed_scopes=frozenset({SCOPE_SYSTEM, SCOPE_ORGANIZATION, SCOPE_BRANCH}),
         default="UTC",
     )
@@ -213,8 +217,8 @@ register(
         key="org.locale",
         description="BCP 47 locale tag for formatting numbers, dates, and messages.",
         value_type="string",
-        validate=_validate_string,
+        validate=validate_locale,
         allowed_scopes=frozenset({SCOPE_SYSTEM, SCOPE_ORGANIZATION}),
-        default="en-PK",
+        default="en",
     )
 )

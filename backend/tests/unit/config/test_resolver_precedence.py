@@ -15,6 +15,20 @@ from pyrb.modules.config.application.registry import (
 from pyrb.modules.config.application.resolver import resolve
 
 
+@pytest.fixture(autouse=True)
+def _no_branch_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests prove PRECEDENCE with a stubbed repository and no database.
+
+    Batch F added a branch-ownership collaborator that needs a real session.
+    It is stubbed here; real branch validation is proven by the integration
+    suite. No precedence assertion is weakened.
+    """
+    monkeypatch.setattr(
+        "pyrb.modules.config.application.resolver.assert_branch_usable",
+        lambda *a, **k: None,
+    )
+
+
 class _FakeRow:
     def __init__(self, key: str, scope: str, value, version: int) -> None:
         self.key = key

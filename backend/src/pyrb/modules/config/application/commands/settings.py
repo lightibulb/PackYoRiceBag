@@ -22,8 +22,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.config.application import permissions as perms
+from pyrb.modules.config.application.authorization import assert_write
+from pyrb.modules.config.application.branch_scope import assert_branch_usable
 from pyrb.modules.config.application.registry import (
-    SCOPE_ORGANIZATION,
+    SCOPE_BRANCH,
     SCOPE_SYSTEM,
     ConfigKeyUnknownError,
     ConfigScopeNotAllowedError,
@@ -69,17 +71,8 @@ def _translate_integrity_error(exc: IntegrityError) -> AppError:
     return ConfigVersionConflictError()
 
 
-def _required_permission(scope: str) -> str:
-    if scope == SCOPE_SYSTEM:
-        return perms.PLATFORM_SYSTEM_CONFIG_UPDATE
-    if scope == SCOPE_ORGANIZATION:
-        return perms.ORG_CONFIG_UPDATE
-    return perms.BRANCH_CONFIG_UPDATE
-
-
 def _assert_org_permission(context: AuthorizationContext, scope: str) -> None:
-    if _required_permission(scope) not in context.permissions:
-        raise AuthorizationDeniedError()
+    assert_write(context, scope)
 
 
 def _serialize(value: Any, defn: SettingDefinition) -> Any:
@@ -145,6 +138,8 @@ def handle_set_value(
     # that differs from the verified context is a cross-tenant write attempt.
     if org_id != context.org_id:
         raise AuthorizationDeniedError()
+    if scope == SCOPE_BRANCH and branch_id is not None:
+        assert_branch_usable(session, context.org_id, branch_id, require_active=True)
 
     serialized = _serialize(defn.validate(value), defn)
     repo = ConfigValueRepository(session)
@@ -222,6 +217,8 @@ def handle_reset_value(
     # that differs from the verified context is a cross-tenant write attempt.
     if org_id != context.org_id:
         raise AuthorizationDeniedError()
+    if scope == SCOPE_BRANCH and branch_id is not None:
+        assert_branch_usable(session, context.org_id, branch_id, require_active=True)
 
     repo = ConfigValueRepository(session)
     existing = repo.get_for_update(key, scope, org_id, branch_id)

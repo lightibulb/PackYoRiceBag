@@ -417,3 +417,34 @@ tests/integration/org/test_provisioning.py.
 - P1R-E2 RESIDUAL. Provisioning requires the org_admin system role to exist; it is created
 by the bootstrap CLI during fresh install. API provisioning before bootstrap is rejected
 with a clear error rather than silently inventing roles.
+
+## Batch F configuration correctness
+
+- P1R-F1 FIXED (authored, NOT EXECUTED). Branch writes required BOTH
+  ORG_CONFIG_UPDATE (route) and BRANCH_CONFIG_UPDATE (command). One policy module
+  is now shared: the edge uses require_any_permission, the application layer
+  enforces the scope-specific capability. Regression:
+  test_branch_write_needs_only_branch_capability.
+- P1R-F2 FIXED (authored, NOT EXECUTED). BRANCH_CONFIG_READ was decorative.
+  Authorized read services now enforce it. NO INHERITANCE: organization
+  capabilities do not confer branch capabilities (ADR-025). Regressions:
+  test_branch_read_capability_is_enforced,
+  test_org_capability_does_not_confer_branch_capability.
+- P1R-F3 FIXED (authored, NOT EXECUTED). Timezone and locale were generic strings.
+  Timezone is validated against IANA via zoneinfo; tzdata is now a declared
+  dependency for cross-platform determinism. Locale is validated for RFC 5646
+  WELL-FORMEDNESS with canonical case normalization.
+- P1R-F3a LIMITATION. Locale validation does NOT verify IANA registry membership;
+  "zz-ZZ" is accepted. Recorded, not hidden. test_registry_membership_is_not_claimed
+  pins this honestly.
+- P15-04 RESOLVED. org.locale default changed from "en-PK" to neutral "en".
+- P1R-F4 FIXED (authored, NOT EXECUTED). An invalid or foreign branch_id silently
+  widened into org/system/default. Resolution and writes now reject it via the org
+  query facade, preserving ADR-023's no-cross-module-table-read rule. Inactive
+  branches reject writes but remain readable. Regressions:
+  test_foreign_and_unknown_branch_do_not_widen_scope,
+  test_inactive_branch_rejects_writes_but_stays_readable.
+- P15-06 CLOSED (authored, NOT EXECUTED). The three untested paths now have
+  regressions: test_branch_fk_violation_has_its_own_error,
+  test_system_scope_command_writes_and_versions,
+  test_effective_listing_omits_unset_and_is_authorized.

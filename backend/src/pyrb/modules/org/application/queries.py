@@ -45,3 +45,14 @@ def list_warehouses(
     session: SASession, org_id: uuid.UUID, branch_id: uuid.UUID | None = None
 ) -> list[WarehouseView]:
     return [warehouse_view(w) for w in WarehouseRepository(session).list_in_org(org_id, branch_id)]
+
+
+def get_branch(session: SASession, branch_id: uuid.UUID, org_id: uuid.UUID) -> BranchView | None:
+    """Public read facade for foreign modules (Batch F).
+
+    Returns a DTO, never an ORM object, so a caller cannot reach org tables.
+    Scoped by organization: a foreign branch is indistinguishable from a
+    missing one, which avoids leaking cross-tenant existence.
+    """
+    branch = BranchRepository(session).get_in_org(branch_id, org_id)
+    return None if branch is None else branch_view(branch)
