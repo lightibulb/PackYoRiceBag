@@ -40,7 +40,7 @@ from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
 from pyrb.platform.audit.catalogue import CATEGORY_SYSTEM_CONFIG
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
-from pyrb.platform.errors import AppError
+from pyrb.platform.errors import AppError, integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 ACTION_UPDATED = "config.value.updated"
@@ -64,11 +64,14 @@ class ConfigBranchNotInOrganizationError(AppError):
 
 
 def _translate_integrity_error(exc: IntegrityError) -> AppError:
-    diag = getattr(exc.orig, "diag", None)
-    constraint = getattr(diag, "constraint_name", "") or ""
-    if constraint == _BRANCH_FK:
+    """Only the branch composite FK maps to a domain error (G4).
+
+    Any other integrity failure is re-raised so it remains observable rather than
+    being disguised as a version conflict.
+    """
+    if integrity_constraint_name(exc) == _BRANCH_FK:
         return ConfigBranchNotInOrganizationError()
-    return ConfigVersionConflictError()
+    raise exc
 
 
 def _assert_org_permission(context: AuthorizationContext, scope: str) -> None:

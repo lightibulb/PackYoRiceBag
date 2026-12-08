@@ -36,3 +36,10 @@ class OrganizationAlreadyExistsError(AppError):
     code = "org.organization_already_exists"
     title = "Organization Already Exists"
     safe_detail = "An organization with that code already exists."
+
+
+class OrgCodeConflictError(AppError):
+    status_code = 409
+    code = "org.code_conflict"
+    title = "Code Already Exists"
+    safe_detail = "That code already exists in this organization."

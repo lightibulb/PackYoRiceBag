@@ -61,6 +61,7 @@ ORG_WAREHOUSE_DEACTIVATED: Final = "org.warehouse.deactivated"
 
 # --- Fiscal calendar and period activity (P1.5) ---
 FISCAL_YEAR_CREATED: Final = "fiscal.year.created"
+FISCAL_YEAR_CLOSED: Final = "fiscal.year.closed"
 FISCAL_PERIOD_CREATED: Final = "fiscal.period.created"
 FISCAL_PERIODS_GENERATED: Final = "fiscal.periods.generated"
 FISCAL_PERIOD_CLOSED: Final = "fiscal.period.closed"

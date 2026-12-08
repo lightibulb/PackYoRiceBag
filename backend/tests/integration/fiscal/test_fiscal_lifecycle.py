@@ -19,10 +19,11 @@ from pyrb.modules.fiscal.domain.fiscal import (
     FiscalPeriodNotFoundError,
     FiscalPeriodsExistError,
     FiscalReopenReasonRequiredError,
+    FiscalYearLabelConflictError,
     FiscalYearOverlapError,
 )
 from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, GrantConflictError
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.audit.catalogue import (
     FISCAL_PERIOD_CLOSED,
@@ -139,7 +140,7 @@ def test_duplicate_year_label_is_rejected(db_engine: Engine) -> None:
         years.handle_create_fiscal_year(
             session, ctx, label="SAME", start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)
         )
-        with pytest.raises(GrantConflictError):
+        with pytest.raises(FiscalYearLabelConflictError):
             years.handle_create_fiscal_year(
                 session,
                 ctx,

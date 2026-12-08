@@ -98,3 +98,14 @@ def problem_document(
     if errors:
         document["errors"] = errors
     return document
+
+
+def integrity_constraint_name(exc: Exception) -> str:
+    """Best-effort violated-constraint name from a driver integrity error.
+
+    Pure duck-typing: this module must not import SQLAlchemy. Returns an empty
+    string when the driver exposes no constraint name, so callers can re-raise
+    rather than disguise an unknown failure as a domain conflict (finding G4).
+    """
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    return getattr(diag, "constraint_name", "") or ""

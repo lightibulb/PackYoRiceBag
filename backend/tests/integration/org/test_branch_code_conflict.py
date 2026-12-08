@@ -9,9 +9,9 @@ import pytest
 from sqlalchemy import Engine
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import GrantConflictError
 from pyrb.modules.org.application import permissions as org_perms
 from pyrb.modules.org.application.commands import branches
+from pyrb.modules.org.application.errors import OrgCodeConflictError
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -59,7 +59,7 @@ def test_duplicate_branch_code_is_translated_to_domain_error(db_engine: Engine) 
         ctx = AuthorizationContext(user_id=_actor(session), org_id=org.id, permissions=_ORG_CAPS)
         branches.handle_create_branch(session, ctx, code="SAME", name="First")
 
-        with pytest.raises(GrantConflictError):
+        with pytest.raises(OrgCodeConflictError):
             branches.handle_create_branch(session, ctx, code="SAME", name="Second")
     finally:
         session.close()

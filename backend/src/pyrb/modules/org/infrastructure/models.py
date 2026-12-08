@@ -29,7 +29,7 @@ class Organization(Base):
     __tablename__ = "organization"
     __table_args__ = (
         UniqueConstraint("code", name="uq_organization_code"),
-        CheckConstraint("length(code) > 0", name="ck_organization_code_not_empty"),
+        CheckConstraint("length(code) > 0", name="code_not_empty"),
         CheckConstraint("status IN ('active','inactive')", name="status_allowed"),
         {"schema": "org"},
     )

@@ -19,8 +19,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, GrantConflictError
-from pyrb.modules.org.application.errors import BranchInactiveError, OrganizationInactiveError
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.org.application.errors import (
+    BranchInactiveError,
+    OrganizationInactiveError,
+    OrgCodeConflictError,
+)
 from pyrb.modules.org.application.permissions import (
     WAREHOUSES_CREATE,
     WAREHOUSES_DEACTIVATE,
@@ -40,6 +44,7 @@ from pyrb.platform.audit.catalogue import (
 )
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 
@@ -116,7 +121,9 @@ def handle_create_warehouse(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("Warehouse code already exists in this organization.") from exc
+        if integrity_constraint_name(exc) == "uq_warehouse_org_code":
+            raise OrgCodeConflictError() from exc
+        raise exc
 
     return warehouse
 

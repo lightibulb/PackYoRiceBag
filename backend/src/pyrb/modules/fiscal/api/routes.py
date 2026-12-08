@@ -60,6 +60,16 @@ def create_fiscal_year(
     return _year_response(queries.year_view(year))
 
 
+@router.post("/years/{fiscal_year_id}/close", response_model=schemas.FiscalYearResponse)
+def close_fiscal_year(
+    fiscal_year_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.FISCAL_YEARS_CLOSE))],
+) -> schemas.FiscalYearResponse:
+    year = years.handle_close_fiscal_year(session, context, fiscal_year_id=fiscal_year_id)
+    return _year_response(queries.year_view(year))
+
+
 @router.get("/years/{fiscal_year_id}/periods", response_model=list[schemas.FiscalPeriodResponse])
 def list_periods(
     fiscal_year_id: uuid.UUID,

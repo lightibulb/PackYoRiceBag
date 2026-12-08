@@ -35,6 +35,7 @@ EXPECTED_ORG_CODES = frozenset(
         "audit:events.read",
         "fiscal:years.read",
         "fiscal:years.create",
+        "fiscal:years.close",
         "fiscal:periods.read",
         "fiscal:periods.create",
         "fiscal:periods.generate",

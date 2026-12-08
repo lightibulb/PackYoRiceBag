@@ -1,0 +1,80 @@
+"""Batch H4: ORM metadata vs the LIVE migrated schema.
+
+Deliberately NOT alembic autogenerate: triggers, functions and partial indexes are
+invisible to it and would produce false positives. This compares constraint and
+index NAMES only, which is the drift class that actually occurred.
+
+PostgreSQL 17 records NOT NULL as pg_constraint rows (contype 'n'); those are
+filtered out because ORM models express nullability on the column, not as a named
+constraint.
+"""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import Engine, text
+
+from pyrb.modules.config.infrastructure import models as config_models
+from pyrb.modules.fiscal.infrastructure import models as fiscal_models
+from pyrb.modules.iam.infrastructure import models as iam_models
+from pyrb.modules.org.infrastructure import models as org_models
+from pyrb.platform.audit import models as audit_models
+
+_TABLES = (
+    iam_models.User.__table__,
+    iam_models.Session.__table__,
+    iam_models.Permission.__table__,
+    iam_models.Role.__table__,
+    iam_models.RolePermission.__table__,
+    iam_models.Membership.__table__,
+    iam_models.Grant.__table__,
+    org_models.Organization.__table__,
+    org_models.Branch.__table__,
+    org_models.Warehouse.__table__,
+    audit_models.AuditEvent.__table__,
+    fiscal_models.FiscalYear.__table__,
+    fiscal_models.FiscalPeriod.__table__,
+    config_models.SettingValue.__table__,
+)
+
+_CONSTRAINT_SQL = text(
+    "SELECT c.conname FROM pg_constraint c "
+    "JOIN pg_class t ON t.oid = c.conrelid "
+    "JOIN pg_namespace n ON n.oid = t.relnamespace "
+    "WHERE n.nspname = :schema AND t.relname = :table "
+    "AND c.contype IN ('p','u','f','c')"
+)
+
+_INDEX_SQL = text(
+    "SELECT indexname FROM pg_indexes WHERE schemaname = :schema AND tablename = :table"
+)
+
+
+@pytest.mark.db
+def test_constraint_and_index_names_match_orm(db_engine: Engine) -> None:
+    problems: list[str] = []
+    with db_engine.connect() as conn:
+        for table in _TABLES:
+            schema = table.schema
+            name = table.name
+            params = {"schema": schema, "table": name}
+            db_constraints = {r[0] for r in conn.execute(_CONSTRAINT_SQL, params).all()}
+            orm_constraints = {c.name for c in table.constraints if c.name}
+            missing = orm_constraints - db_constraints
+            extra = db_constraints - orm_constraints
+            if missing:
+                problems.append(f"{schema}.{name} ORM-only constraints: {sorted(missing)}")
+            if extra:
+                problems.append(f"{schema}.{name} DB-only constraints: {sorted(extra)}")
+
+            db_indexes = {r[0] for r in conn.execute(_INDEX_SQL, params).all()}
+            # Unique constraints own a backing index of the same name.
+            db_indexes -= db_constraints
+            orm_indexes = {i.name for i in table.indexes if i.name}
+            if orm_indexes != db_indexes:
+                problems.append(
+                    f"{schema}.{name} index mismatch: "
+                    f"ORM-only {sorted(orm_indexes - db_indexes)}, "
+                    f"DB-only {sorted(db_indexes - orm_indexes)}"
+                )
+    assert not problems, "ORM/schema drift:\n" + "\n".join(problems)

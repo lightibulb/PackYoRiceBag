@@ -146,6 +146,34 @@ class FiscalPreCloseBlockedError(AppError):
     safe_detail = "A pre-close validation rejected closing this period."
 
 
+class FiscalYearClosedError(AppError):
+    status_code = 409
+    code = "fiscal.year_closed"
+    title = "Fiscal Year Closed"
+    safe_detail = "The fiscal year is closed and rejects new or reopened periods."
+
+
+class FiscalOpenPeriodsExistError(AppError):
+    status_code = 409
+    code = "fiscal.open_periods_exist"
+    title = "Open Periods Exist"
+    safe_detail = "Close every period before closing the fiscal year."
+
+
+class FiscalYearLabelConflictError(AppError):
+    status_code = 409
+    code = "fiscal.year_label_conflict"
+    title = "Fiscal Year Label Conflict"
+    safe_detail = "A fiscal year with that label already exists in this organization."
+
+
+class FiscalPeriodConflictError(AppError):
+    status_code = 409
+    code = "fiscal.period_conflict"
+    title = "Fiscal Period Conflict"
+    safe_detail = "A period with that label or sequence already exists in this year."
+
+
 def require_label(label: str) -> str:
     cleaned = label.strip()
     if not cleaned:

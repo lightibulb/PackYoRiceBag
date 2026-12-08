@@ -20,6 +20,7 @@ from datetime import date
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session as SASession
 
+from pyrb.modules.fiscal.domain.fiscal import STATUS_OPEN
 from pyrb.modules.fiscal.infrastructure.models import FiscalPeriod, FiscalYear
 
 
@@ -119,6 +120,18 @@ class FiscalPeriodRepository:
         if lock:
             stmt = stmt.with_for_update(read=True).execution_options(populate_existing=True)
         return list(self._session.execute(stmt).scalars().all())
+
+    def open_count_in_year(self, year_id: uuid.UUID) -> int:
+        """Number of OPEN periods. Year close requires this to be zero."""
+        stmt = (
+            select(func.count())
+            .select_from(FiscalPeriod)
+            .where(
+                FiscalPeriod.fiscal_year_id == year_id,
+                FiscalPeriod.status == STATUS_OPEN,
+            )
+        )
+        return int(self._session.execute(stmt).scalar_one())
 
     def add(self, period: FiscalPeriod) -> None:
         self._session.add(period)

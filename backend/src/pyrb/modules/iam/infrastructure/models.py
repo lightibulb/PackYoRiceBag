@@ -144,8 +144,14 @@ class Role(Base):
     __table_args__ = (
         CheckConstraint("length(name) > 0", name="name_not_empty"),
         CheckConstraint(
-            "NOT is_system OR org_id IS NULL",
+            "(is_system AND org_id IS NULL) OR (NOT is_system AND org_id IS NOT NULL)",
             name="system_scope",
+        ),
+        ForeignKeyConstraint(
+            ["org_id"],
+            ["org.organization.id"],
+            name="fk_role_organization",
+            ondelete="RESTRICT",
         ),
         CheckConstraint(
             "NOT is_platform OR org_id IS NULL",

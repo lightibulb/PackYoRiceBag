@@ -25,11 +25,16 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.fiscal.application import permissions as perms
 from pyrb.modules.fiscal.application.preclose import run_pre_close
 from pyrb.modules.fiscal.domain.fiscal import (
+    PERIOD_TYPES,
     STATUS_CLOSED,
     STATUS_OPEN,
+    YEAR_STATUS_CLOSED,
+    FiscalPeriodConflictError,
     FiscalPeriodNotFoundError,
     FiscalPeriodsExistError,
+    FiscalPeriodTypeError,
     FiscalReopenReasonRequiredError,
+    FiscalYearClosedError,
     FiscalYearNotFoundError,
     assert_no_overlap,
     generate_boundaries,
@@ -43,7 +48,7 @@ from pyrb.modules.fiscal.infrastructure.repositories import (
     FiscalYearRepository,
 )
 from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, GrantConflictError
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
 from pyrb.platform.audit.catalogue import (
     CATEGORY_FISCAL,
     FISCAL_PERIOD_CLOSED,
@@ -55,7 +60,23 @@ from pyrb.platform.audit.catalogue import (
 )
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
+
+_PERIOD_UQ = frozenset({"uq_fiscal_period_year_sequence", "uq_fiscal_period_year_label"})
+
+
+def _raise_for_integrity(exc: IntegrityError) -> None:
+    """Only known uniqueness conflicts become domain errors (G4)."""
+    if integrity_constraint_name(exc) in _PERIOD_UQ:
+        raise FiscalPeriodConflictError() from exc
+    raise exc
+
+
+def _require_open_year(year: FiscalYear) -> None:
+    """A closed fiscal year rejects new or reopened periods (G2)."""
+    if year.status == YEAR_STATUS_CLOSED:
+        raise FiscalYearClosedError()
 
 
 def _locked_year(
@@ -65,6 +86,10 @@ def _locked_year(
     if year is None:
         raise FiscalYearNotFoundError()
     return year
+
+
+def _missing_year() -> FiscalYear:
+    raise FiscalYearNotFoundError()
 
 
 def _period_resource(period_id: uuid.UUID) -> AuditResource:
@@ -84,8 +109,11 @@ def handle_create_period(
     if perms.FISCAL_PERIODS_CREATE not in context.permissions:
         raise AuthorizationDeniedError()
 
+    if period_type not in PERIOD_TYPES:
+        raise FiscalPeriodTypeError()
     cleaned = require_label(label)
     year = _locked_year(session, context, fiscal_year_id)
+    _require_open_year(year)
     validate_within_year(
         period_start=start_date,
         period_end=end_date,
@@ -132,7 +160,7 @@ def handle_create_period(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("Period label or sequence already exists.") from exc
+        _raise_for_integrity(exc)
     return period
 
 
@@ -147,6 +175,7 @@ def handle_generate_periods(
         raise AuthorizationDeniedError()
 
     year = _locked_year(session, context, fiscal_year_id)
+    _require_open_year(year)
     periods = FiscalPeriodRepository(session)
     if periods.list_in_year(year.id):
         raise FiscalPeriodsExistError()
@@ -187,7 +216,7 @@ def handle_generate_periods(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("Period generation conflicted with existing rows.") from exc
+        _raise_for_integrity(exc)
     return created
 
 
@@ -247,6 +276,10 @@ def handle_reopen_period(
         raise FiscalPeriodNotFoundError()
     if period.status == STATUS_OPEN:
         return period
+    _require_open_year(
+        FiscalYearRepository(session).get_in_org(period.fiscal_year_id, context.org_id)
+        or _missing_year()
+    )
 
     previous_closed_at = period.closed_at
     period.status = STATUS_OPEN

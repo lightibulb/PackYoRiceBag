@@ -110,6 +110,14 @@ jobs:
           python -m alembic downgrade base
           python -m alembic upgrade head
 
+      - name: Upgrade from a deployed mid-revision
+        working-directory: backend
+        run: |
+          python -c "import sqlalchemy as sa; e = sa.create_engine('postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/postgres', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS pyrb_upgrade_check')); c.execute(sa.text('CREATE DATABASE pyrb_upgrade_check')); c.close(); e.dispose()"
+          export PYRB_DATABASE__URL="postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_upgrade_check"
+          python -m alembic upgrade 0010
+          python -m alembic upgrade head
+          python -m alembic current
       - name: Concurrency proof suite (real PostgreSQL)
         working-directory: backend
         run: python -m pytest -m "concurrency" -q

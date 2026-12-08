@@ -10,6 +10,7 @@ from typing import Final
 
 FISCAL_YEARS_READ: Final = "fiscal:years.read"
 FISCAL_YEARS_CREATE: Final = "fiscal:years.create"
+FISCAL_YEARS_CLOSE: Final = "fiscal:years.close"
 FISCAL_PERIODS_READ: Final = "fiscal:periods.read"
 FISCAL_PERIODS_CREATE: Final = "fiscal:periods.create"
 FISCAL_PERIODS_GENERATE: Final = "fiscal:periods.generate"
@@ -20,6 +21,7 @@ FISCAL_PERIODS_REOPEN: Final = "fiscal:periods.reopen"
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (FISCAL_YEARS_READ, "Read fiscal years."),
     (FISCAL_YEARS_CREATE, "Create a fiscal year."),
+    (FISCAL_YEARS_CLOSE, "Close a fiscal year."),
     (FISCAL_PERIODS_READ, "Read fiscal periods."),
     (FISCAL_PERIODS_CREATE, "Create a period."),
     (FISCAL_PERIODS_GENERATE, "Generate periods."),

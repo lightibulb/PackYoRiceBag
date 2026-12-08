@@ -7,6 +7,7 @@ Create Date: 2026-12-07
 Batch E. Organization creation is a platform-level provisioning act. Frozen literal
 seed: no runtime catalogue import, no runtime id generator (R6 discipline).
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence

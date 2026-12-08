@@ -3,7 +3,7 @@
 # P1.3 note: membership.org_id now has a real FK to org.organization, so the two
 # membership tests create their parent organization first. The immutability
 # assertions are unchanged. The role test needs no parent org (role.org_id has
-# no FK), so it is left exactly as before.
+# no FK) — SUPERSEDED by Batch H1, which added the FK.
 
 from __future__ import annotations
 
@@ -29,8 +29,11 @@ def _new_org(db_session) -> Organization:
 
 @pytest.mark.db
 def test_role_org_id_is_immutable(db_session) -> None:
+    # Batch H1 added a real FK on iam.role.org_id, so the parent org must exist.
+    # The immutability assertion itself is unchanged.
+    org = _new_org(db_session)
     role_id = uuid7()
-    org_id = uuid7()
+    org_id = org.id
     db_session.execute(
         text(
             "INSERT INTO iam.role (id, org_id, name, description, is_system, is_active) "
