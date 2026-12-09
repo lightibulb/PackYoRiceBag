@@ -143,26 +143,45 @@ def upgrade() -> None:
     _rename_legacy_config_checks(bind)
 
 
-def downgrade() -> None:
-    bind = op.get_bind()
+def _downgrade_config_renames(bind) -> None:
+    """Restore 0013's config CHECK names only if 0020 renamed them on the way up."""
+    pairs = (
+        ("ck_setting_value_scope", "ck_config_setting_value_scope"),
+        ("ck_setting_value_scope_shape", "ck_config_setting_value_scope_shape"),
+        ("ck_setting_value_version", "ck_config_setting_value_version"),
+        ("ck_setting_value_key", "ck_config_setting_value_key"),
+    )
+    for new_name, old_name in pairs:
+        if _constraint_exists(bind, "config", "setting_value", new_name):
+            bind.execute(
+                sa.text(
+                    "ALTER TABLE config.setting_value "
+                    f'RENAME CONSTRAINT "{new_name}" TO "{old_name}"'
+                )
+            )
 
-    # Restore the original one-direction role scope check.
+
+def downgrade() -> None:
+    """Reverse 0020.
+
+    Raw ALTER statements only: op.create_check_constraint re-applies the metadata
+    naming convention, which is exactly what double-prefixed these names in 0017.
+    The original one-direction scope check is restored WITHOUT the parentheses that
+    broke the first version of this downgrade - PostgreSQL accepts
+    CHECK (NOT is_system OR org_id IS NULL) as written in migration 0003.
+    """
+    bind = op.get_bind()
     bind.execute(sa.text("ALTER TABLE iam.role DROP CONSTRAINT IF EXISTS ck_role_system_scope"))
     bind.execute(
         sa.text(
-            f"""
-            ALTER TABLE iam.role
-            ADD CONSTRAINT ck_role_system_scope
-            CHECK {_ROLE_SCOPE_OLD}
-            NOT VALID
-            """
+            "ALTER TABLE iam.role ADD CONSTRAINT ck_role_system_scope "
+            "CHECK (NOT is_system OR org_id IS NULL) NOT VALID"
         )
     )
     bind.execute(sa.text("ALTER TABLE iam.role VALIDATE CONSTRAINT ck_role_system_scope"))
-
-    # Drop the role FK.
     if _constraint_exists(bind, "iam", "role", "fk_role_organization"):
         bind.execute(sa.text("ALTER TABLE iam.role DROP CONSTRAINT fk_role_organization"))
+    _downgrade_config_renames(bind)
 
     # Config constraint names are intentionally not reverted.
     #
