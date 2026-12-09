@@ -1,6 +1,6 @@
 # ADR-023: Typed, Scoped System Configuration
 
-Status: Proposed — owner ratification pending
+Status: Accepted (owner remediation directive, 2026-12-09; see ADR-026)
 Date: 2026-12-06
 Phase: P1.5
 Relates to: P0.2 D7 (platform allowlist), P0.2 D6 (dependency direction),

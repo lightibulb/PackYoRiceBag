@@ -14,7 +14,9 @@ from pyrb.modules.org.application.commands import branches, warehouses
 from pyrb.modules.org.application.errors import (
     BranchHasActiveWarehousesError,
     BranchInactiveError,
+    BranchNotFoundError,
     OrganizationInactiveError,
+    WarehouseNotFoundError,
 )
 from pyrb.modules.org.infrastructure.models import Branch, Organization
 from pyrb.platform.db import create_session_factory
@@ -198,7 +200,7 @@ def test_cross_tenant_lifecycle_operations_are_rejected(
             session, ctx_a, branch_id=branch_a.id, code="WA", name="WA"
         )
 
-        with pytest.raises(LookupError):
+        with pytest.raises(BranchNotFoundError):
             warehouses.handle_create_warehouse(
                 session,
                 ctx_b,
@@ -208,11 +210,11 @@ def test_cross_tenant_lifecycle_operations_are_rejected(
             )
         session.rollback()
 
-        with pytest.raises(LookupError):
+        with pytest.raises(BranchNotFoundError):
             branches.handle_deactivate_branch(session, ctx_b, branch_id=branch_a.id)
         session.rollback()
 
-        with pytest.raises(LookupError):
+        with pytest.raises(WarehouseNotFoundError):
             warehouses.handle_deactivate_warehouse(session, ctx_b, warehouse_id=wh_a.id)
         session.rollback()
 

@@ -19,8 +19,11 @@ from pyrb.modules.config.application.registry import (
     SCOPE_ORGANIZATION,
     SCOPE_SYSTEM,
 )
-from pyrb.modules.iam.domain.authorization import PlatformContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam import (
+    AuthorizationContext,
+    AuthorizationDeniedError,
+    PlatformContext,
+)
 
 READ_BY_SCOPE = {
     SCOPE_ORGANIZATION: perms.ORG_CONFIG_READ,
@@ -39,15 +42,15 @@ def scope_for_branch(branch_id: uuid.UUID | None) -> str:
     return SCOPE_BRANCH if branch_id is not None else SCOPE_ORGANIZATION
 
 
-def assert_read(context: object, scope: str) -> None:
+def assert_read(context: AuthorizationContext, scope: str) -> None:
     required = READ_BY_SCOPE.get(scope)
-    if required is None or required not in getattr(context, "permissions", frozenset()):
+    if required is None or required not in context.permissions:
         raise AuthorizationDeniedError()
 
 
-def assert_write(context: object, scope: str) -> None:
+def assert_write(context: AuthorizationContext, scope: str) -> None:
     required = WRITE_BY_SCOPE.get(scope)
-    if required is None or required not in getattr(context, "permissions", frozenset()):
+    if required is None or required not in context.permissions:
         raise AuthorizationDeniedError()
 
 

@@ -41,8 +41,7 @@ from pyrb.modules.fiscal.infrastructure.repositories import (
     FiscalPeriodRepository,
     FiscalYearRepository,
 )
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
 from pyrb.platform.audit.catalogue import (
     CATEGORY_FISCAL,
     FISCAL_YEAR_CLOSED,

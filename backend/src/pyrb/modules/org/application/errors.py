@@ -43,3 +43,24 @@ class OrgCodeConflictError(AppError):
     code = "org.code_conflict"
     title = "Code Already Exists"
     safe_detail = "That code already exists in this organization."
+
+
+class OrganizationNotFoundError(AppError):
+    status_code = 404
+    code = "org.organization_not_found"
+    title = "Organization Not Found"
+    safe_detail = "The organization does not exist."
+
+
+class BranchNotFoundError(AppError):
+    status_code = 404
+    code = "org.branch_not_found"
+    title = "Branch Not Found"
+    safe_detail = "The branch does not exist in this organization."
+
+
+class WarehouseNotFoundError(AppError):
+    status_code = 404
+    code = "org.warehouse_not_found"
+    title = "Warehouse Not Found"
+    safe_detail = "The warehouse does not exist in this organization."

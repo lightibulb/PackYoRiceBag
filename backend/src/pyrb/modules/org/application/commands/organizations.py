@@ -1,25 +1,30 @@
-"""Organization provisioning (Batch E).
+"""Organization provisioning (Batch E; owner-only writes corrected in Batch I).
 
-Creating an organization is a PLATFORM-level act, transactionally coupled to creating
-its initial administrator so an organization can never be committed without an
-authorized admin. Duplicate org code or admin login is rejected BEFORE any write.
+Creating an organization is a PLATFORM-level act, transactionally coupled to
+creating its initial administrator so an organization can never be committed
+without an authorized admin.
+
+Boundary (ADR-005 / ADR-026): this command writes ONLY org.organization. The
+iam.user / iam.membership / iam.grant rows are written by iam's own provisioning
+service, inside this same transaction. The previous version inserted iam rows
+directly from org, which violated owner-only schema writes.
 """
 
 from __future__ import annotations
 
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.application.auth_service import hash_password
-from pyrb.modules.iam.domain.authorization import (
+from pyrb.modules.iam import (
+    GrantConflictError,
     PlatformContext,
+    assert_login_identity_available,
     assert_platform_capability,
+    provision_initial_admin,
 )
-from pyrb.modules.iam.domain.errors import GrantConflictError
-from pyrb.modules.iam.infrastructure.models import Grant, Membership, Role, User
 from pyrb.modules.org.application.errors import OrganizationAlreadyExistsError
 from pyrb.modules.org.application.permissions import PLATFORM_ORGANIZATIONS_CREATE
+from pyrb.modules.org.application.provisioning import create_organization
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.modules.org.infrastructure.repositories import OrganizationRepository
 from pyrb.platform.audit.catalogue import (
@@ -28,20 +33,6 @@ from pyrb.platform.audit.catalogue import (
 )
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
-from pyrb.platform.ids import uuid7
-
-ORG_ADMIN_ROLE = "org_admin"
-
-
-def _org_admin_role(session: SASession) -> Role:
-    role = session.execute(
-        select(Role).where(Role.name == ORG_ADMIN_ROLE, Role.org_id.is_(None))
-    ).scalar_one_or_none()
-    if role is None:
-        raise GrantConflictError(
-            "org_admin system role missing; run the bootstrap CLI before provisioning."
-        )
-    return role
 
 
 def handle_provision_organization(
@@ -59,55 +50,34 @@ def handle_provision_organization(
     orgs = OrganizationRepository(session)
     if orgs.find_by_code(code) is not None:
         raise OrganizationAlreadyExistsError()
-
-    existing_admin = session.execute(
-        select(User).where(User.login_identity == admin_login_identity)
-    ).scalar_one_or_none()
-    if existing_admin is not None:
-        raise GrantConflictError("Administrator login identity already exists.")
-
-    role = _org_admin_role(session)
+    assert_login_identity_available(session, admin_login_identity)
 
     try:
-        org = Organization(id=uuid7(), code=code, name=name, status="active")
-        orgs.add(org)
-        session.flush()
-
-        admin = User(
-            id=uuid7(),
+        org_id = create_organization(session, code=code, name=name)
+        admin_id = provision_initial_admin(
+            session,
+            org_id=org_id,
             login_identity=admin_login_identity,
-            password_hash=hash_password(admin_password),
+            password=admin_password,
             display_name=admin_display_name,
-            is_active=True,
-        )
-        session.add(admin)
-        session.flush()
-
-        membership = Membership(id=uuid7(), user_id=admin.id, org_id=org.id, is_active=True)
-        session.add(membership)
-        session.flush()
-
-        grant = Grant(
-            id=uuid7(),
-            org_id=org.id,
-            membership_id=membership.id,
-            role_id=role.id,
             granted_by_id=context.user_id,
         )
-        session.add(grant)
-
         AuditRecorder(session).record(
             user_action_spec(
                 action=ORG_ORGANIZATION_PROVISIONED,
                 category=CATEGORY_ORGANIZATIONAL,
                 user_id=context.user_id,
-                org_id=org.id,
-                resource=AuditResource(type="organization", id=str(org.id)),
-                metadata={"code": code, "admin_user_id": str(admin.id)},
+                org_id=org_id,
+                resource=AuditResource(type="organization", id=str(org_id)),
+                metadata={"code": code, "admin_user_id": str(admin_id)},
             )
         )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
         raise GrantConflictError("Provisioning conflicted with existing records.") from exc
+
+    org = orgs.get(org_id)
+    if org is None:  # pragma: no cover - defensive, commit succeeded
+        raise GrantConflictError("Provisioned organization could not be re-read.")
     return org

@@ -291,18 +291,14 @@ def bootstrap_installation(
     re-running returns early without duplicating rows. The organization and its initial
     administrator commit together, so no orphaned organization is possible.
     """
-    from pyrb.modules.org.infrastructure.models import Organization
-    from pyrb.modules.org.infrastructure.repositories import OrganizationRepository
+    from pyrb.modules.org import create_organization, find_organization_id_by_code
     from pyrb.permission_registry import ORG_ADMIN_PERMISSIONS, PLATFORM_ADMIN_PERMISSIONS
 
     session: SASession = factory()
     try:
-        orgs = OrganizationRepository(session)
-        org = orgs.find_by_code(org_code)
-        if org is None:
-            org = Organization(id=uuid7(), code=org_code, name=org_name, status="active")
-            orgs.add(org)
-            session.flush()
+        org_id = find_organization_id_by_code(session, org_code)
+        if org_id is None:
+            org_id = create_organization(session, code=org_code, name=org_name)
 
         users = UserRepository(session)
         user = users.get_by_login_identity(login_identity)
@@ -351,9 +347,9 @@ def bootstrap_installation(
             return role
 
         memberships = MembershipRepository(session)
-        membership = memberships.get(user.id, org.id)
+        membership = memberships.get(user.id, org_id)
         if membership is None:
-            membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
+            membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
             memberships.add(membership)
             session.flush()
         else:
@@ -368,7 +364,7 @@ def bootstrap_installation(
             grant_repo.add(
                 Grant(
                     id=uuid7(),
-                    org_id=org.id,
+                    org_id=org_id,
                     membership_id=membership.id,
                     role_id=org_admin.id,
                     granted_by_id=None,
@@ -382,7 +378,7 @@ def bootstrap_installation(
             grant_repo.add(
                 Grant(
                     id=uuid7(),
-                    org_id=org.id,
+                    org_id=org_id,
                     membership_id=membership.id,
                     role_id=platform_admin.id,
                     granted_by_id=None,

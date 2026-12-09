@@ -1,8 +1,13 @@
-"""Org API routes. Thin edge: parse, delegate, return views.
+"""Org HTTP edge. Thin: parse, delegate, return typed schemas.
 
-Routes import application only, never infrastructure (P0.2 D6). Tenant isolation is
-enforced by AuthorizationContext.org_id threaded through every repository call.
-No route commits; command handlers own transactions (P0.1 rule 22).
+Batch K corrected the error contract. Starlette DOES dispatch HTTPException to the
+central handler, so the old org README claim that it "bypassed" RFC 9457 was wrong.
+The real defect was CODE LOSS: a domain 409 became platform.conflict, so a client
+could not distinguish org.code_conflict from any other conflict. Domain errors now
+propagate untouched and keep their stable codes.
+
+No route commits. No route imports infrastructure. Cross-module imports use the IAM
+facades only (ADR-026).
 """
 
 from __future__ import annotations
@@ -10,17 +15,11 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.api.dependencies import (
-    require_permission,
-    require_platform_permission,
-)
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.authorization import PlatformContext
-from pyrb.modules.iam.domain.errors import GrantConflictError
+from pyrb.modules.iam import AuthorizationContext, PlatformContext
+from pyrb.modules.iam.api import require_permission, require_platform_permission
 from pyrb.modules.org.api import schemas
 from pyrb.modules.org.application import permissions as perms
 from pyrb.modules.org.application import queries
@@ -37,8 +36,9 @@ def list_branches(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.BRANCHES_READ))],
 ) -> list[schemas.BranchResponse]:
-    views = queries.list_branches(session, context.org_id)
-    return [schemas.BranchResponse(**v.__dict__) for v in views]
+    return [
+        schemas.BranchResponse(**v.__dict__) for v in queries.list_branches(session, context.org_id)
+    ]
 
 
 @router.post("/branches", response_model=schemas.BranchResponse, status_code=201)
@@ -47,10 +47,7 @@ def create_branch(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.BRANCHES_CREATE))],
 ) -> schemas.BranchResponse:
-    try:
-        branch = branches.handle_create_branch(session, context, code=body.code, name=body.name)
-    except GrantConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    branch = branches.handle_create_branch(session, context, code=body.code, name=body.name)
     return schemas.BranchResponse(**queries.branch_view(branch).__dict__)
 
 
@@ -62,10 +59,7 @@ def deactivate_branch(
         AuthorizationContext, Depends(require_permission(perms.BRANCHES_DEACTIVATE))
     ],
 ) -> schemas.BranchResponse:
-    try:
-        branch = branches.handle_deactivate_branch(session, context, branch_id=branch_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    branch = branches.handle_deactivate_branch(session, context, branch_id=branch_id)
     return schemas.BranchResponse(**queries.branch_view(branch).__dict__)
 
 
@@ -75,10 +69,7 @@ def activate_branch(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.BRANCHES_UPDATE))],
 ) -> schemas.BranchResponse:
-    try:
-        branch = branches.handle_activate_branch(session, context, branch_id=branch_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    branch = branches.handle_activate_branch(session, context, branch_id=branch_id)
     return schemas.BranchResponse(**queries.branch_view(branch).__dict__)
 
 
@@ -86,9 +77,7 @@ def activate_branch(
 def list_warehouses(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.WAREHOUSES_READ))],
-    branch_id: Annotated[
-        uuid.UUID | None, Query(description="Filter warehouses by branch.")
-    ] = None,
+    branch_id: Annotated[uuid.UUID | None, Query(description="Filter by branch.")] = None,
 ) -> list[schemas.WarehouseResponse]:
     views = queries.list_warehouses(session, context.org_id, branch_id)
     return [schemas.WarehouseResponse(**v.__dict__) for v in views]
@@ -100,14 +89,9 @@ def create_warehouse(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.WAREHOUSES_CREATE))],
 ) -> schemas.WarehouseResponse:
-    try:
-        wh = warehouses.handle_create_warehouse(
-            session, context, branch_id=body.branch_id, code=body.code, name=body.name
-        )
-    except GrantConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    wh = warehouses.handle_create_warehouse(
+        session, context, branch_id=body.branch_id, code=body.code, name=body.name
+    )
     return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)
 
 
@@ -117,10 +101,7 @@ def activate_warehouse(
     session: SessionDep,
     context: Annotated[AuthorizationContext, Depends(require_permission(perms.WAREHOUSES_UPDATE))],
 ) -> schemas.WarehouseResponse:
-    try:
-        wh = warehouses.handle_activate_warehouse(session, context, warehouse_id=warehouse_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    wh = warehouses.handle_activate_warehouse(session, context, warehouse_id=warehouse_id)
     return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)
 
 
@@ -132,19 +113,8 @@ def deactivate_warehouse(
         AuthorizationContext, Depends(require_permission(perms.WAREHOUSES_DEACTIVATE))
     ],
 ) -> schemas.WarehouseResponse:
-    try:
-        wh = warehouses.handle_deactivate_warehouse(session, context, warehouse_id=warehouse_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    wh = warehouses.handle_deactivate_warehouse(session, context, warehouse_id=warehouse_id)
     return schemas.WarehouseResponse(**queries.warehouse_view(wh).__dict__)
-
-
-class OrganizationProvisionRequest(BaseModel):
-    code: str = Field(min_length=1, max_length=50)
-    name: str = Field(min_length=1, max_length=255)
-    admin_login_identity: str = Field(min_length=3, max_length=255)
-    admin_password: str = Field(min_length=8, max_length=256)
-    admin_display_name: str = Field(min_length=1, max_length=255)
 
 
 @router.post(
@@ -153,7 +123,7 @@ class OrganizationProvisionRequest(BaseModel):
     status_code=201,
 )
 def provision_organization(
-    body: OrganizationProvisionRequest,
+    body: schemas.OrganizationProvisionRequest,
     session: SessionDep,
     context: Annotated[
         PlatformContext,
@@ -170,8 +140,5 @@ def provision_organization(
         admin_display_name=body.admin_display_name,
     )
     return schemas.OrganizationProvisionResponse(
-        id=org.id,
-        code=org.code,
-        name=org.name,
-        status=org.status,
+        id=org.id, code=org.code, name=org.name, status=org.status
     )

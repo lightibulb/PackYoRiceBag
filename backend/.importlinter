@@ -9,3 +9,29 @@ source_modules =
     pyrb.platform
 forbidden_modules =
     pyrb.modules
+
+[importlinter:contract:iam-domain-purity]
+name = iam domain must stay pure (no ORM, no HTTP, no outer layers)
+type = forbidden
+source_modules =
+    pyrb.modules.iam.domain
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.platform.db
+    pyrb.modules.iam.infrastructure
+    pyrb.modules.iam.application
+    pyrb.modules.iam.api
+
+[importlinter:contract:fiscal-domain-purity]
+name = fiscal domain must stay pure (no ORM, no HTTP, no outer layers)
+type = forbidden
+source_modules =
+    pyrb.modules.fiscal.domain
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.platform.db
+    pyrb.modules.fiscal.infrastructure
+    pyrb.modules.fiscal.application
+    pyrb.modules.fiscal.api

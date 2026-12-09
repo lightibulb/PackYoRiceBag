@@ -26,12 +26,11 @@ from pyrb.modules.config.application.authorization import (
 from pyrb.modules.config.application.commands import settings as config_commands
 from pyrb.modules.config.application.dto import SettingValueView
 from pyrb.modules.config.application.registry import SCOPE_BRANCH, SCOPE_SYSTEM, definitions
-from pyrb.modules.iam.api.dependencies import (
+from pyrb.modules.iam import AuthorizationContext, PlatformContext
+from pyrb.modules.iam.api import (
     require_any_permission,
     require_platform_permission,
 )
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.authorization import PlatformContext
 from pyrb.platform.db import session_dependency
 from pyrb.platform.errors import ValidationFailure
 

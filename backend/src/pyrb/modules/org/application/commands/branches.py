@@ -7,8 +7,8 @@ Canonical lock order: organization -> branch.
 Every committed transition records an audit event in the SAME transaction. An
 idempotent no-op records nothing, because no logical change occurred.
 
-Missing resources still raise LookupError for compatibility with the existing org API
-tests. Batch K will align the full RFC 9457 error contract.
+Missing resources raise stable org.* domain errors (Batch K). A foreign resource
+is indistinguishable from a missing one, so denial leaks no cross-tenant existence.
 """
 
 from __future__ import annotations
@@ -18,11 +18,12 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
 from pyrb.modules.org.application.errors import (
     BranchHasActiveWarehousesError,
+    BranchNotFoundError,
     OrganizationInactiveError,
+    OrganizationNotFoundError,
     OrgCodeConflictError,
 )
 from pyrb.modules.org.application.permissions import (
@@ -47,7 +48,7 @@ from pyrb.platform.ids import uuid7
 def _lock_org(session: SASession, org_id: uuid.UUID, *, require_active: bool) -> None:
     org = OrganizationRepository(session).get_for_share(org_id)
     if org is None:
-        raise LookupError("Organization not found.")
+        raise OrganizationNotFoundError()
     if require_active and org.status != "active":
         raise OrganizationInactiveError()
 
@@ -108,13 +109,13 @@ def handle_deactivate_branch(
 
     repo = BranchRepository(session)
     if repo.get_in_org(branch_id, context.org_id) is None:
-        raise LookupError("Branch not found in this organization.")
+        raise BranchNotFoundError()
 
     _lock_org(session, context.org_id, require_active=False)
 
     branch = repo.get_for_update(branch_id, context.org_id)
     if branch is None:
-        raise LookupError("Branch not found in this organization.")
+        raise BranchNotFoundError()
 
     if branch.status == "inactive":
         return branch
@@ -136,13 +137,13 @@ def handle_activate_branch(
 
     repo = BranchRepository(session)
     if repo.get_in_org(branch_id, context.org_id) is None:
-        raise LookupError("Branch not found in this organization.")
+        raise BranchNotFoundError()
 
     _lock_org(session, context.org_id, require_active=True)
 
     branch = repo.get_for_update(branch_id, context.org_id)
     if branch is None:
-        raise LookupError("Branch not found in this organization.")
+        raise BranchNotFoundError()
 
     if branch.status == "active":
         return branch

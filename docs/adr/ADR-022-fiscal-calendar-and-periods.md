@@ -1,6 +1,6 @@
 # ADR-022: Fiscal Calendar and Period Model
 
-Status: Proposed — owner ratification pending
+Status: Accepted (owner remediation directive, 2026-12-09; see ADR-026)
 Date: 2026-12-06
 Phase: P1.5
 Relates to: P0.1 D8 (production/costing), P0.3 D8 (financial persistence),

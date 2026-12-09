@@ -21,8 +21,8 @@ from pyrb.modules.fiscal.application import permissions as perms
 from pyrb.modules.fiscal.application import policy, queries
 from pyrb.modules.fiscal.application.commands import periods, years
 from pyrb.modules.fiscal.application.dto import FiscalPeriodView, FiscalYearView
-from pyrb.modules.iam.api.dependencies import require_permission
-from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.iam import AuthorizationContext
+from pyrb.modules.iam.api import require_permission
 from pyrb.platform.db import session_dependency
 
 router = APIRouter(prefix="/api/v1/fiscal", tags=["fiscal"])

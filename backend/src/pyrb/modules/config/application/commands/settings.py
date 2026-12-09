@@ -34,9 +34,12 @@ from pyrb.modules.config.application.registry import (
 )
 from pyrb.modules.config.infrastructure.models import SettingValue
 from pyrb.modules.config.infrastructure.repositories import ConfigValueRepository
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.authorization import PlatformContext, assert_platform_capability
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam import (
+    AuthorizationContext,
+    AuthorizationDeniedError,
+    PlatformContext,
+    assert_platform_capability,
+)
 from pyrb.platform.audit.catalogue import CATEGORY_SYSTEM_CONFIG
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec

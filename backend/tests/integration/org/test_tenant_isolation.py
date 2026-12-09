@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.org.application import permissions as perms
 from pyrb.modules.org.application.commands import branches, warehouses
+from pyrb.modules.org.application.errors import BranchNotFoundError
 from pyrb.modules.org.infrastructure.models import (
     Branch,
     Organization,
@@ -67,7 +68,7 @@ def test_cross_tenant_branch_creation_is_rejected(db_session) -> None:
     ctx_a = _make_context(db_session, org_a.id)
     ctx_b = _make_context(db_session, org_b.id)
     branch_a = branches.handle_create_branch(db_session, ctx_a, code="BR-A", name="Branch A")
-    with pytest.raises(LookupError):
+    with pytest.raises(BranchNotFoundError):
         branches.handle_deactivate_branch(db_session, ctx_b, branch_id=branch_a.id)
 
 
@@ -78,7 +79,7 @@ def test_warehouse_cannot_reference_foreign_branch(db_session) -> None:
     ctx_a = _make_context(db_session, org_a.id)
     ctx_b = _make_context(db_session, org_b.id)
     branch_a = branches.handle_create_branch(db_session, ctx_a, code="BR-WA", name="Branch WA")
-    with pytest.raises(LookupError):
+    with pytest.raises(BranchNotFoundError):
         warehouses.handle_create_warehouse(
             db_session,
             ctx_b,

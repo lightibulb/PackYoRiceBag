@@ -7,8 +7,8 @@ Canonical lock order: organization -> branch -> warehouse.
 Every committed transition records an audit event in the SAME transaction. An
 idempotent no-op records nothing.
 
-Missing resources still raise LookupError for compatibility with existing org API
-tests. Batch K will align the full RFC 9457 error contract.
+Missing resources raise stable org.* domain errors (Batch K). A foreign resource
+is indistinguishable from a missing one, so denial leaks no cross-tenant existence.
 """
 
 from __future__ import annotations
@@ -18,12 +18,14 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
 from pyrb.modules.org.application.errors import (
     BranchInactiveError,
+    BranchNotFoundError,
     OrganizationInactiveError,
+    OrganizationNotFoundError,
     OrgCodeConflictError,
+    WarehouseNotFoundError,
 )
 from pyrb.modules.org.application.permissions import (
     WAREHOUSES_CREATE,
@@ -57,13 +59,13 @@ def _lock_parents(
 ) -> None:
     org = OrganizationRepository(session).get_for_share(org_id)
     if org is None:
-        raise LookupError("Organization not found.")
+        raise OrganizationNotFoundError()
     if require_active and org.status != "active":
         raise OrganizationInactiveError()
 
     branch = BranchRepository(session).get_for_share(branch_id, org_id)
     if branch is None:
-        raise LookupError("Branch not found in this organization.")
+        raise BranchNotFoundError()
     if require_active and branch.status != "active":
         raise BranchInactiveError()
 
@@ -140,13 +142,13 @@ def handle_deactivate_warehouse(
     repo = WarehouseRepository(session)
     existing = repo.get_in_org(warehouse_id, context.org_id)
     if existing is None:
-        raise LookupError("Warehouse not found in this organization.")
+        raise WarehouseNotFoundError()
 
     _lock_parents(session, context.org_id, existing.branch_id, require_active=False)
 
     warehouse = repo.get_for_update(warehouse_id, context.org_id)
     if warehouse is None:
-        raise LookupError("Warehouse not found in this organization.")
+        raise WarehouseNotFoundError()
 
     if warehouse.status == "inactive":
         return warehouse
@@ -169,13 +171,13 @@ def handle_activate_warehouse(
     repo = WarehouseRepository(session)
     existing = repo.get_in_org(warehouse_id, context.org_id)
     if existing is None:
-        raise LookupError("Warehouse not found in this organization.")
+        raise WarehouseNotFoundError()
 
     _lock_parents(session, context.org_id, existing.branch_id, require_active=True)
 
     warehouse = repo.get_for_update(warehouse_id, context.org_id)
     if warehouse is None:
-        raise LookupError("Warehouse not found in this organization.")
+        raise WarehouseNotFoundError()
 
     if warehouse.status == "active":
         return warehouse

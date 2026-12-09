@@ -25,6 +25,7 @@ from pyrb.modules.config.application.registry import (
 from pyrb.modules.config.application.resolver import resolve
 from pyrb.modules.config.infrastructure.models import SettingValue
 from pyrb.modules.config.infrastructure.repositories import ConfigValueRepository
+from pyrb.modules.iam import AuthorizationContext
 
 _REDACTED = "[REDACTED]"
 
@@ -99,7 +100,7 @@ def list_effective(
 
 def resolve_effective(
     session: SASession,
-    context: Any,
+    context: AuthorizationContext,
     *,
     key: str,
     branch_id: uuid.UUID | None,
@@ -117,7 +118,7 @@ def resolve_effective(
 
 def list_effective_authorized(
     session: SASession,
-    context: Any,
+    context: AuthorizationContext,
     *,
     branch_id: uuid.UUID | None,
 ) -> list[dict[str, Any]]:
@@ -133,7 +134,7 @@ def list_effective_authorized(
 
 def list_stored_authorized(
     session: SASession,
-    context: Any,
+    context: AuthorizationContext,
     *,
     scope: str,
     branch_id: uuid.UUID | None,

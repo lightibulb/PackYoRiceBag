@@ -16,7 +16,7 @@ import uuid
 
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.org.application.queries import get_branch
+from pyrb.modules.org import get_branch
 from pyrb.platform.errors import AppError
 
 
