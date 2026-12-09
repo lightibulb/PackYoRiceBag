@@ -262,6 +262,12 @@ class Membership(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "org_id", name="uq_membership_user_org"),
         UniqueConstraint("org_id", "id", name="uq_membership_org_id"),
+        ForeignKeyConstraint(
+            ["org_id"],
+            ["org.organization.id"],
+            name="fk_membership_organization",
+            ondelete="RESTRICT",
+        ),
         Index("ix_membership_user_id", "user_id"),
         Index("ix_membership_org_id", "org_id"),
         {"schema": "iam"},
