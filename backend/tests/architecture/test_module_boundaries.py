@@ -45,9 +45,12 @@ def _targets(tree: ast.AST) -> list[tuple[str, int]]:
 
 def _string_constant(path: Path, name: str) -> str:
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == name for t in node.targets
-        ) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
             return node.value.value
     raise AssertionError(f"{path.name}: {name} is not a module-level string constant")
 
