@@ -67,3 +67,25 @@ assumption pending owner decision.
   `pyrb/config.py`.
 - Three paths lack tests: branch-FK error translation, `handle_set_system_value`,
   and `GET /api/v1/config/effective`.
+
+## Reconciliation (Batch L, 2026-12-09)
+
+- `org.locale` default is **"en"** (neutral). The earlier `"en-PK"` was a
+  Pakistani assumption the brief forbids; resolved by Batch F.
+- `org.default_timezone` is validated against the **IANA** database via `zoneinfo`;
+  `tzdata` is a declared dependency. `org.locale` is validated for **RFC 5646
+  well-formedness** with canonical case. LIMITATION: registry membership is NOT
+  verified, so `"zz-ZZ"` is accepted. Recorded, not hidden.
+- The three previously untested paths now have regressions: branch-FK error
+  translation, `handle_set_system_value`, and the effective-catalogue path.
+- ADR-023 is **Accepted** (owner directive 2026-12-09).
+
+Additional error codes: `config.branch_not_found` (404), `config.branch_inactive`
+(409). An invalid or foreign `branch_id` is rejected; it never widens into
+organization/system/default resolution.
+
+Authorization: one policy module is shared by the edge and the application layer.
+**No inheritance** — organization capabilities do not confer branch capabilities.
+
+Audit actions `config.value.updated` and `config.value.reset` are declared in the
+central catalogue (Batch M); the module-level `ACTION_*` names are aliases.

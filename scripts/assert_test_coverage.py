@@ -4,6 +4,7 @@ P0.4 D15. A green pipeline that silently deselected a mandatory category is a
 failure state. This compares COLLECTED node ids per marker against the node ids
 recorded in the junit reports produced by the executing stages.
 """
+
 from __future__ import annotations
 
 import argparse

@@ -1,7 +1,7 @@
 # iam module charter
 
 Profile: full (P0.2 D4). Schema: iam. Owns: User, Session, Role, Permission,
-RolePermission, Membership, Grant. Depends on: org (P1.3, not yet built).
+RolePermission, Membership, Grant. Depends on: org (built).
 Must never modify: any business ledger.
 
 ## Public interface
@@ -85,3 +85,24 @@ PLATFORM_CATALOGUE is seeded by migration 0004 (2 codes).
 - Branch-scoped grants are deferred to P1.3.
 - handle_create_user still creates a global user record under an organization-scoped
   capability. Whether creation should also be platform-only is an open decision (P12R-04a).
+
+## Reconciliation (Batch L, 2026-12-09)
+
+Superseded claims removed:
+
+- org **is** built. `iam.membership.org_id` has a real FK since migration **0007**.
+- `iam.role.org_id` has a real FK and a **bidirectional** scope CHECK since **0020**:
+  system roles have `org_id IS NULL`; custom roles have `org_id IS NOT NULL`.
+- Branch-scoped grants are deferred indefinitely by **ADR-025**, not "to P1.3".
+
+Catalogues: `CATALOGUE` (17, migration 0003), `PLATFORM_CATALOGUE` (2, 0004),
+`PLATFORM_GRANT_CATALOGUE` (1, 0015). Platform grant lifecycle is governed by
+ADR-024 and is independent of organization membership state.
+
+Additional error codes: `iam.platform_grant_protected` (403),
+`iam.platform_revoke_reason_required` (400).
+
+Public interface (ADR-026): foreign modules import `pyrb.modules.iam` for
+application/domain contracts and `pyrb.modules.iam.api` for HTTP wiring only.
+Cross-module writes to iam tables go through
+`iam.application.provisioning.provision_initial_admin`, which never commits.

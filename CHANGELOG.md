@@ -52,3 +52,42 @@
 - Procurement, inventory movements, stock valuation, production, sales.
 - Tax calculation, FBR withholding, currency conversion, exchange rates.
 - Unit-of-measure conversion engine. org.default_unit is display preference only.
+
+## P1 comprehensive remediation (batches A-M)
+
+### Security and correctness
+- Platform authority decoupled from organization membership lifecycle (ADR-024).
+- Session validity decided on the row observed under the lock; canonical
+  iam.user-before-iam.session lock order removes a deadlock cycle.
+- Membership revocation and role-grant paths serialize on the membership row;
+  role permission replacement recomputes its diff under a role lock.
+- Organization lifecycle integrity with database backstop triggers.
+- Configuration branch capabilities enforced; no inheritance from organization
+  capabilities; invalid branch identifiers rejected instead of widening scope.
+- Fiscal period type validated at the command boundary; fiscal year close added.
+- Integrity errors are no longer disguised as unrelated domain conflicts.
+
+### Added
+- Organization provisioning and a reproducible fresh-install bootstrap.
+- Platform-wide audit retrieval, separate from the organization trail.
+- Two-tier module facades and owner-only cross-module writes (ADR-026).
+- Least-privilege CI database roles and a marker-union anti-green-washing gate.
+- ORM/schema parity, error-taxonomy uniqueness, and audit-action catalogue gates.
+
+### Changed
+- org routes no longer convert domain errors to generic HTTP errors; stable
+  org.* codes reach clients unchanged.
+- org.locale default changed from en-PK to neutral en.
+- Timezone and locale configuration values are really validated.
+- Migrations 0015-0023, including constraint-name normalization.
+
+### Breaking
+- Tests asserting the legacy org LookupError contract now assert org.* domain
+  errors. Assertions were corrected, not weakened.
+
+### Known limitations (recorded, not hidden)
+- Locale validation does not verify IANA registry membership.
+- identity_digest is unsalted SHA-256 and is dictionary-attackable.
+- Branch-level authorization is NOT implemented (ADR-025).
+- Fiscal year reopen is not implemented.
+- requirements.lock is still absent; CI actions are tag-pinned, not SHA-pinned.

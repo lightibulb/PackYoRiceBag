@@ -40,14 +40,18 @@ from pyrb.modules.iam import (
     PlatformContext,
     assert_platform_capability,
 )
-from pyrb.platform.audit.catalogue import CATEGORY_SYSTEM_CONFIG
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_SYSTEM_CONFIG,
+    CONFIG_VALUE_RESET,
+    CONFIG_VALUE_UPDATED,
+)
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
 from pyrb.platform.errors import AppError, integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
-ACTION_UPDATED = "config.value.updated"
-ACTION_RESET = "config.value.reset"
+ACTION_UPDATED = CONFIG_VALUE_UPDATED
+ACTION_RESET = CONFIG_VALUE_RESET
 
 _BRANCH_FK = "fk_config_setting_value_branch_org"
 

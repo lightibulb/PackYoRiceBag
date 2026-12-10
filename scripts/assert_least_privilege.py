@@ -3,6 +3,7 @@
 Uses PYRB_DATABASE__URL exactly as the application does, so this proves the real
 runtime path rather than a synthetic probe role.
 """
+
 from __future__ import annotations
 
 import os
@@ -35,7 +36,9 @@ def main() -> int:
                     "FROM pg_class WHERE oid = 'audit.event'::regclass"
                 )
             ).scalar_one()
-            sys.stdout.write(f"runtime role={who} superuser={is_super} owns_audit={owns_audit}\n")
+            sys.stdout.write(
+                f"runtime role={who} superuser={is_super} owns_audit={owns_audit}\n"
+            )
             if is_super:
                 failures.append("runtime role is SUPERUSER")
             if owns_audit:

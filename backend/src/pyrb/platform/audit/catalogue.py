@@ -77,3 +77,7 @@ ORG_WAREHOUSE_ACTIVATED: Final = "org.warehouse.activated"
 IAM_BOOTSTRAP_ORGANIZATION_ADMIN: Final = "iam.bootstrap.organization_admin"
 IAM_BOOTSTRAP_PLATFORM_ADMIN: Final = "iam.bootstrap.platform_admin"
 ORG_ORGANIZATION_PROVISIONED: Final = "org.organization.provisioned"
+
+# --- Configuration activity (Batch M: previously declared only in the module) ---
+CONFIG_VALUE_UPDATED: Final = "config.value.updated"
+CONFIG_VALUE_RESET: Final = "config.value.reset"

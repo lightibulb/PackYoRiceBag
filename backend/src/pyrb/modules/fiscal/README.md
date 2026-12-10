@@ -67,3 +67,24 @@ duplicate audit event.
   `pre_close_validators: []` — no reconciliation is claimed.
 - Command handlers return ORM objects; routes convert via `application.queries`.
   Full DTO-only command returns is a later refinement.
+
+## Reconciliation (Batch L, 2026-12-09)
+
+ADR-022 is **Accepted** (owner directive 2026-12-09).
+
+Batch G additions:
+
+- `fiscal:years.close` capability (migration 0019) and
+  `handle_close_fiscal_year`. A year closes only when every period is closed;
+  a zero-period year may close. Closing is idempotent and emits no duplicate audit.
+- A **closed year rejects new or reopened periods**.
+- `period_type` is validated at the command boundary, so an invalid value never
+  falls through to a database CHECK disguised as an IAM conflict.
+- Only known uniqueness constraints map to domain conflicts; any other integrity
+  failure is re-raised so it stays observable.
+
+Additional error codes: `fiscal.year_closed`, `fiscal.open_periods_exist`,
+`fiscal.year_label_conflict`, `fiscal.period_conflict` (all 409).
+
+Year **reopen is deliberately not implemented**: it needs a policy decision about
+whether closed periods reopen with it.

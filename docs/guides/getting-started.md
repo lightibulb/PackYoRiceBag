@@ -78,3 +78,42 @@ CI is authoritative, see .github/workflows/ci.yml.
 - pydantic-core build failure: install Rust with pkg install rust binutils
 - PEP 668 externally-managed-environment: always use the venv from step 1
 - /readyz returns 503: PostgreSQL is not running or not reachable, that is correct behavior
+
+## Fresh installation (Batch E)
+
+A fresh database has no organization and no administrator. Create both in ONE
+transaction with the operator-run bootstrap:
+
+```bash
+cd backend
+export PYRB_DATABASE__URL='postgresql+psycopg://pyrb:CHANGE_ME@127.0.0.1:5432/pyrb'
+python -m alembic upgrade head
+python -m pyrb.modules.iam.bootstrap \
+  --login owner@example.com --name Owner \
+  --org-code MILL01 --org-name 'My Mill'
+```
+
+This creates the organization, the org_admin role, the platform_admin role, the
+user, the membership and both grants atomically. Re-running is idempotent and
+never overwrites an existing password. It is never auto-executed.
+
+Additional organizations are provisioned by a platform administrator through
+POST /api/v1/org/platform/organizations, which also creates the initial admin
+in the same transaction.
+
+## Runtime database privileges (Batch J)
+
+The application must NOT run as a superuser and must NOT own audit.event.
+After migrating, provision the runtime roles as the owner:
+
+```bash
+python scripts/provision_ci_roles.py      # CI
+psql -v runtime_role=pyrb_app -f scripts/provision-audit-privileges.sql
+```
+
+Triggers are defense in depth; privileges are the primary guarantee.
+
+## Timezone data
+
+`tzdata` is a declared dependency. Without it, IANA timezone validation cannot
+run on platforms that ship no system zone database (including Termux).

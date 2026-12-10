@@ -1,3 +1,9 @@
+> **SUPERSEDED (2026-12-09, Batch L).** This assessment describes the state at
+> P1.5 with migration head 0014 and 43 permission codes. The comprehensive
+> remediation (batches A-M) moved the head to 0023 and the registry to 47 codes,
+> and cleared the blockers listed in section 22.4. Kept as history. Current state
+> lives in STATUS.md only.
+
 # P1 Foundation Completion Assessment
 
 Date: 2026-12-06. Assessor: implementing agent, with NO shell, database, or Git access.

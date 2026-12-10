@@ -489,3 +489,30 @@ with a clear error rather than silently inventing roles.
   commit SHAs. Resolving real SHAs needs network access; inventing them would
   break the workflow. Pin actions/checkout, actions/setup-python and
   actions/upload-artifact to verified SHAs before release.
+
+## Batch L documentation reconciliation
+
+- P1R-L1 CLOSED. P15-01, P15-02 (ADR-022/023 ratification and module placement)
+  resolved by ADR-026 under the standing owner remediation directive.
+- P1R-L2 CLOSED. P15-04 (org.locale en-PK) resolved by Batch F; default is en.
+- P1R-L3 CLOSED. P15-06 (three untested config paths) covered by Batch F.
+- P1R-L4 CLOSED. P15-10 corrected: the claim that HTTPException bypasses the
+  central handler was FALSE. Starlette dispatches it. The real defect was domain
+  code loss, fixed by Batch K.
+- P1R-L5 CLOSED. P15-11 (audit ORM missing CHECKs) fixed by Batch D / migration 0017.
+- P1R-L6 CLOSED. P15-13 (auth.account.locked never emitted) fixed by Batch D.
+- P1R-L7 CLOSED. P12-06 membership FK added by 0007; iam.role.org_id FK by 0020.
+  grant.org_id is transitively bound by its composite FK to membership.
+- P1R-L8 DOCUMENTED. STATUS, HANDOFF, CHANGELOG, ADR register and the four module
+  READMEs reconciled. P1-FOUNDATION-ASSESSMENT marked superseded, kept as history.
+  An architecture test now fails if STATUS omits the current migration head or
+  the ADR register omits an ADR file, so this drift cannot silently return.
+- P1R-L9 OPEN — OWNER DECISION. GET /api/v1/config/keys has no authentication
+  dependency. It exposes registered key NAMES only, never values. Confirm this
+  is intended, or require config:organization.read.
+- P1R-L10 OPEN. Duplicate historical entries remain in this file (P11C-07/08 and
+  P12R-01 appear as both OPEN and FIXED). Kept as an append-only record; the
+  FIXED entry is authoritative. Not silently rewritten.
+- P1R-B5a STILL OPEN. handle_revoke_membership is not idempotent: revoking an
+  already-inactive membership emits a second audit event. Deferred from Batch D;
+  changing it alters ADR-021 command semantics and needs an owner decision.

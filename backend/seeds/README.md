@@ -12,3 +12,16 @@ audited bootstrap command, not via seeds:
 
 The command prompts for a password (or reads PYRB_BOOTSTRAP_PASSWORD) and is idempotent.
 Roles and permission grants are P1.2 and will be seeded separately.
+
+## Fresh install (supersedes the P1.1c example above)
+
+The organization is created by the bootstrap itself, not supplied by the
+operator as a pre-existing UUID:
+
+```bash
+python -m pyrb.modules.iam.bootstrap \
+  --login owner@example.com --name Owner \
+  --org-code MILL01 --org-name 'My Mill'
+```
+
+Idempotent; never overwrites a password; never auto-run.

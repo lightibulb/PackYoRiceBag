@@ -4,6 +4,7 @@ Batch J2. The application under test must not be a superuser and must not own
 audit.event, otherwise the append-only guarantee is untested for the real runtime
 path. This script is idempotent and operates on current_database().
 """
+
 from __future__ import annotations
 
 import os

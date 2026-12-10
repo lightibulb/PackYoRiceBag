@@ -46,3 +46,24 @@ Statuses: active | inactive.
 
 Branch-level authorization is formally deferred by ADR-025. Org permissions are
 organization-wide in Phase 1; branch_id filters are not security boundaries.
+
+## Reconciliation (Batch L, 2026-12-09)
+
+The earlier "Known drift" claim was **factually wrong**. Starlette DOES dispatch
+`HTTPException` to the registered central handler, so org routes never bypassed
+RFC 9457. The actual defect was **code loss**: a domain 409 became
+`platform.conflict`. Batch K removed the conversions; `AppError` now propagates
+with its stable code.
+
+Error codes: `org.organization_not_found`, `org.branch_not_found`,
+`org.warehouse_not_found` (404); `org.organization_inactive`,
+`org.branch_inactive`, `org.branch_has_active_warehouses`,
+`org.organization_already_exists`, `org.code_conflict` (409).
+
+A foreign resource is indistinguishable from a missing one, so denial leaks no
+cross-tenant existence.
+
+Boundary (ADR-026): this module writes ONLY `org.organization`, `org.branch`,
+`org.warehouse`. Initial-administrator rows are written by iam's own provisioning
+service inside the same transaction. `iam/bootstrap.py` creates organizations
+through `org.application.provisioning`, not by inserting org rows itself.
