@@ -1,7 +1,7 @@
 # Getting Started, Termux
 
-This guide matches the actual repository at P1.1.
-No business logic exists yet.
+This guide matches the current repository: platform kernel plus the iam, org,
+fiscal and config modules. See docs/project/STATUS.md for the living state.
 
 ## Prerequisites
 

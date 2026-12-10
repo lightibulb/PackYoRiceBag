@@ -6,11 +6,11 @@ ADR-020: platform authority is a SEPARATE resolution path.
 Organization chain: active user -> active membership -> unrevoked grant ->
 active NON-PLATFORM role -> active non-platform permission, all bounded by org_id.
 
-Platform chain: active user -> ANY active membership -> unrevoked grant ->
-active PLATFORM role -> active platform permission. No organization filter,
-because a platform role is global. A platform capability therefore still requires
-the actor to hold at least one active membership; no platform grant table is
-invented (ADR-020 consequences).
+Platform chain: active user -> unrevoked grant -> active PLATFORM role ->
+active platform permission. No organization filter and NO membership-active
+gate (ADR-024): revoking an organization membership must never disable a
+platform administrator. Kill switches are user.is_active, role.is_active and
+an explicit platform-authorized grant revocation.
 
 No caching: revocation takes effect on the next request.
 """

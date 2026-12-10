@@ -516,3 +516,35 @@ with a clear error rather than silently inventing roles.
 - P1R-B5a STILL OPEN. handle_revoke_membership is not idempotent: revoking an
   already-inactive membership emits a second audit event. Deferred from Batch D;
   changing it alters ADR-021 command semantics and needs an owner decision.
+
+## Batch M whole-system adversarial audit
+
+- P1R-M1 FIXED. Audit action identifiers had TWO sources of truth: config declared
+  config.value.updated / config.value.reset as module-local literals, so the central
+  catalogue was not authoritative. Both now live in the catalogue; the module names
+  are aliases. Gate: tests/architecture/test_audit_actions.py, including a
+  non-vacuity self-check that pins the argparse false positive.
+- P1R-M2 FIXED. No gate enforced error-code uniqueness. Batch F shipped a SECOND
+  ConfigInvalidValueError in a different module; pytest.raises compares classes, so
+  the duplicate silently broke every test asserting the original.
+  Gate: tests/architecture/test_error_taxonomy.py.
+- P1R-M3 FIXED. No gate distinguished an accidentally-public endpoint from a
+  deliberately-public one. Gate: tests/architecture/test_route_authorization.py
+  with an explicit allowlist stating WHY each entry is public.
+- P1R-M4 FIXED. Tenant isolation was only ever tested one module at a time.
+  tests/integration/test_cross_module_adversarial.py attacks org, fiscal and config
+  with ONE foreign fully-privileged context and asserts no effect on the victim.
+- P1R-M5 FIXED. Per-module tests asserted audit COUNTS, never attribution across a
+  cross-module sequence. tests/integration/test_audit_attribution_sweep.py proves
+  each event carries the correct actor and organization.
+- P1R-M6 FIXED. CSRF wiring was never proven for a downstream mutating route.
+  tests/integration/test_csrf_sweep.py proves a mutation without a token is rejected
+  with iam.csrf_invalid.
+- P1R-M7 FIXED. scripts/assert_test_coverage.py could report success on a FAILED
+  collection: collected(None) ignored returncode and returned an empty set, making
+  the orphan check vacuous. Collection failure now aborts, and an empty collection
+  aborts for every marker including the unfiltered one.
+- P1R-M8 DOCUMENTED. Six module docstrings and the getting-started guide stated the
+  OPPOSITE of implemented behaviour (resolver fallback, session lock order, platform
+  membership gate, org LookupError, zero revisions, no business logic). Corrected.
+  P1.5-DECISIONS marked superseded.

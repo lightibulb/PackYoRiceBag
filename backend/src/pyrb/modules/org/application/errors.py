@@ -1,8 +1,8 @@
 """Organization lifecycle errors (Batch C).
 
-Stable machine codes for lifecycle integrity. Missing-resource paths in the existing
-org API still use LookupError for compatibility with earlier tests; Batch K will
-align the full error contract.
+Stable machine codes for lifecycle integrity and missing resources. Batch K
+removed the legacy LookupError paths: a foreign resource is indistinguishable
+from a missing one, so denial leaks no cross-tenant existence.
 """
 
 from __future__ import annotations

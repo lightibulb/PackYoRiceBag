@@ -64,3 +64,20 @@ def test_status_declares_verification_honestly() -> None:
     assert re.search(r"owner-reported|executed nothing|no shell", status), (
         "STATUS.md must distinguish owner-reported CI from agent-executed evidence."
     )
+
+
+def test_live_guide_describes_the_current_system() -> None:
+    """The getting-started guide is LIVE, not history.
+
+    It claimed 'No business logic exists yet' long after four modules shipped.
+    A fresh agent reading it would draw the wrong conclusion about the repo.
+    """
+    guide = (ROOT / "docs" / "guides" / "getting-started.md").read_text(encoding="utf-8")
+    assert "No business logic exists yet" not in guide
+
+
+def test_superseded_decision_records_are_marked() -> None:
+    """A superseded decision record must say so at the top."""
+    for name in ("P1.5-DECISIONS.md", "P1-FOUNDATION-ASSESSMENT.md"):
+        text = (ROOT / "docs" / "project" / name).read_text(encoding="utf-8")
+        assert text.startswith(">"), f"{name} is superseded but unmarked"

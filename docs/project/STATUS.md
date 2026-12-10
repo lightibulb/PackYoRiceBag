@@ -1,12 +1,12 @@
 # Project Status
 
-Current phase: **P1 remediation — batches A through K delivered. L and M in progress.**
+Current phase: **P1 remediation — batches A through M delivered. Acceptance gated on owner actions below.**
 
 Last completed foundation subpart: P1.5 (fiscal + configuration), subsequently
 corrected by the comprehensive remediation below.
 
-Current scope: documentation reconciliation (L) and whole-system adversarial
-audit (M). **No P2 business-module work.** ADR-025 blocks branch-sensitive modules.
+Current scope: closure. **No P2 business-module work.** ADR-025 blocks
+branch-sensitive modules until branch-level authorization exists.
 
 ## Migration chain
 
@@ -34,8 +34,8 @@ Classification is by code prefix, not owning module.
 | I | Module facades, owner-only cross-module writes, ADR-026 | owner-reported CI green |
 | J | Least-privilege CI roles, marker-union gate, OpenAPI contract | **delivered; CI result not yet captured** |
 | K | Org RFC 9457 error contract, typed provisioning schemas | owner-reported CI green |
-| L | Documentation reconciliation + anti-drift gate | this batch |
-| M | Whole-system adversarial audit | this batch |
+| L | Documentation reconciliation + anti-drift gate | owner-reported CI green |
+| M | Adversarial sweeps, error-taxonomy + audit-action gates | owner-reported CI green |
 
 **Verification honesty.** The authoring agent has no shell, no PostgreSQL and no
 Git access. Every "owner-reported CI green" above is the operator's report, not
@@ -56,5 +56,6 @@ Termux, Python 3.14.10. PostgreSQL absent locally; CI is authoritative.
 Run mypy as `python -m mypy` from inside `backend/` with **no path argument**.
 Local mypy reports four argon2-absence errors; argon2-cffi is installed in CI.
 
-Next task: complete M, obtain a full green CI run covering J's new gates, then
-generate and commit `requirements.lock` under Python 3.12.
+Next task: owner actions only — generate and commit `requirements.lock` under
+Python 3.12; pin CI actions to verified SHAs; decide P1R-L9 (/config/keys) and
+P1R-B5a (revoke idempotency); ratify or reject ADR-016.

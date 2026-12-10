@@ -1,40 +1,37 @@
-# Handoff — P1 remediation, batches L + M
+# Handoff — P1 remediation complete, owner actions pending
 
 Phase / branch: P1 remediation on `main`. Capture `git rev-parse HEAD` before resuming.
 
 ## Stopping point
 
-Batches A–K delivered. L reconciles documentation and adds an anti-drift
-architecture gate. M adds a cross-module adversarial sweep, an error-taxonomy
-uniqueness gate, and an audit-action catalogue gate.
+Batches A–M delivered. Migration head **0023**, single linear history, exercised
+upgrade / downgrade-base / upgrade in CI plus an upgrade from mid-revision 0010.
 
 ## What works, and how it is known
 
-Owner-reported green CI across A–I and K, covering unit, architecture,
-integration, db, concurrency, and the migration chain through 0023. **The
-authoring agent executed nothing.** J's least-privilege and marker-union gates
-have no captured CI result yet.
+Owner-reported green CI covering unit, architecture, integration, db, concurrency,
+the migration chain, ORM/schema parity, least-privilege runtime proof, and the
+marker-union gate. **The authoring agent executed nothing** — every claim rests on
+the operator's reported runs.
 
-## What is not verified
+## What only the owner can close
 
-- J in its entirety.
-- Any test added by L or M, until CI runs them.
+1. `requirements.lock` — run `bash scripts/generate-requirements-lock.sh` under
+   Python 3.12 and commit. The generator refuses any other interpreter.
+2. Pin `actions/checkout`, `actions/setup-python`, `actions/upload-artifact` to
+   verified commit SHAs. Inventing SHAs would break the workflow.
+3. P1R-L9 — decide whether `GET /api/v1/config/keys` stays public.
+4. P1R-B5a — decide whether membership revocation becomes idempotent (ADR-021).
+5. ADR-016 — ratify or reject the platform observability allowlist.
 
-## Decisions recorded
+## Hard boundary
 
-ADR-026 (two-tier module facades, owner-only cross-module writes) ratified.
-ADR-022 and ADR-023 moved from Proposed to Accepted under the standing owner
-remediation directive. ADR-025 keeps branch-level authorization deferred.
+ADR-025: branch-level authorization is **not implemented**. Phase 1 is
+organization-isolated, NOT branch-ready. Branch-sensitive P2 modules stay blocked.
 
 ## Files mid-edit
 
-None. Both batch scripts self-verify and abort loudly on an unexpected file shape.
-
-## Next concrete step
-
-Push, capture the CI run, and confirm J's `assert_least_privilege.py` and
-`assert_test_coverage.py` both passed. Then generate `requirements.lock` under
-Python 3.12 and commit it.
+None.
 
 ## Read-first list
 

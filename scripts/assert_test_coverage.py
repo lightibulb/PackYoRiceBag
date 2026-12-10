@@ -21,13 +21,16 @@ def collected(marker: str | None) -> set[tuple[str, str]]:
     if marker:
         cmd += ["-m", marker]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout + proc.stderr)
+        raise SystemExit(f"ABORT: collection failed for marker {marker!r}")
     out: set[tuple[str, str]] = set()
     for line in proc.stdout.splitlines():
         if "::" not in line:
             continue
         path, _, rest = line.partition("::")
         out.add((path.strip(), rest.strip()))
-    if not out and marker:
+    if not out:
         sys.stderr.write(proc.stdout + proc.stderr)
         raise SystemExit(f"ABORT: marker {marker!r} collected nothing")
     return out

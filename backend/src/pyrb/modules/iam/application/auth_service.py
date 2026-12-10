@@ -19,7 +19,8 @@ so hammering a locked account cannot extend its lockout. An expired lock grants 
 fresh window. A successful login clears the counter.
 
 Canonical lock order is iam.user BEFORE iam.session, matching handle_set_user_active.
-validate_session only reads iam.user without a lock, so no lock cycle is possible.
+validate_session takes FOR KEY SHARE on iam.user (Batch B2) before locking the
+session, so it cannot form a cycle with platform deactivation.
 
 The service never commits; the calling command handler owns the transaction
 (P0.1 rule 22). The row lock is released when that handler commits or rolls back.

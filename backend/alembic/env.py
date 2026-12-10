@@ -1,9 +1,8 @@
 """Alembic environment. Composition exception per P0.2 D3.
 
-P1.1 ships ZERO revisions: no business tables, no schemas, no triggers.
-alembic upgrade head is therefore a deliberate no-op on an empty database.
-The alembic_version table location is left at the PostgreSQL default (public);
-fixing that convention is an open item for the first real revision.
+Single linear history. Every module's models are imported below so autogenerate
+can see them; triggers, functions and grants are NOT visible to autogenerate and
+are hand-reviewed (P0.3 D12). alembic_version lives in public by default.
 """
 
 from __future__ import annotations

@@ -3,9 +3,9 @@
 Precedence: branch -> organization -> system -> code default, restricted by the key's
 allowed_scopes. Returns provenance so callers can distinguish an override from a default.
 
-A branch_id belonging to another organization simply matches no branch-scope row, so
-resolution falls through to the organization/system/default. That is correct isolation,
-not a silent fallback: no foreign value is ever read.
+A branch_id that is foreign or unknown is REJECTED (Batch F4), never silently
+widened into organization/system/default resolution. Ownership is verified
+through the org query facade, so config reads no foreign table.
 """
 
 from __future__ import annotations
