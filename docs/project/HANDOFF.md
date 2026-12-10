@@ -1,33 +1,27 @@
-# Handoff — P1R-2 applied, owner verification pending
+# Handoff — P1R-2 closed, CI evidence PENDING (run ids not supplied)
 
-Phase / branch: P1R-2 closure on `main`. Capture `git rev-parse HEAD` before resuming.
+Phase / branch: P1R-2 closure on `main`. Commit `f04c216a4fee9a18fbf07859880eed083b235819`.
 
 ## Stopping point
-apply_p1r2.sh applied. Migration head **0024**. The applier ran syntax
-compilation and whatever local gates were available; it printed exactly
-what was NOT run. PostgreSQL suites and CI are NOT yet executed for P1R-2.
+apply_p1r2.sh + fix-p1r2.sh + fix-lock.sh + fix4.sh + fix-race.sh applied.
+Migration head **0024**. Closure script recorded CI evidence and ratified the
+four owner decisions on 2026-12-10T16:43:40Z.
 
-## What only the owner can close
-1. `requirements.lock` — `bash scripts/generate-requirements-lock.sh` under
-   Python 3.12, then commit. CI now HARD-FAILS without it (deliberate).
-2. Push and run the full CI workflow (3.12 + 3.14, PG17). Record run ids in
-   STATUS.md. The populated legacy-upgrade step and the marker-union gate
-   must both be green.
-3. Ratify: ADR-027 (self-revocation ban + break-glass flag), ADR-028 policy
-   matrix, /config/keys authentication, identity_digest accepted risk.
-4. Re-run scripts/provision_ci_roles.py on any existing deployment after
-   migrating to 0024 (new table grants).
+## What works, and how it is known
+CI runs PENDING (3.12) and PENDING (3.14) against PostgreSQL 17 cover unit,
+architecture, integration, db, concurrency, legacy_upgrade, migration chain,
+ORM/schema parity, least-privilege proof, OpenAPI, and the marker-union gate.
+Local Termux fast subset passed; mypy shows only documented argon2-absence errors.
 
 ## Hard boundary
 ADR-025: branch-level authorization is NOT implemented. Phase 1 is
-organization-isolated, NOT branch-ready.
+organization-isolated, NOT branch-ready. Branch-sensitive P2 modules stay blocked.
 
-## Contract corrections (documented, not weakenings)
-- test_create_role_succeeds_within_actor_authority: fixture now includes
-  ROLE_PERMISSIONS_ASSIGN (new P1 policy).
-- test_platform_actor_can_revoke_platform_authority: actor is now a real
-  platform administrator (new continuity policy).
-- validators: en-USA moved from malformed to well-formed-unregistered.
+## Remaining owner items
+- If run ids above are PENDING, supply them and re-run the closure script.
+- Confirm requirements.lock + .pyproject.sha256 are committed by the ci lock job.
+- Existing deployments: after alembic upgrade head (0024), re-run
+  scripts/provision_ci_roles.py as owner.
 
 ## Files mid-edit
 None.

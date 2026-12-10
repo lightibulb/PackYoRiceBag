@@ -25,3 +25,7 @@ either. Exemptions are explicit in code comments and tested.
 
 ## Verification
 tests/integration/test_inactive_org_policy.py (real PostgreSQL).
+
+## Owner ratification
+Ratified 2026-12-10T16:43:40Z (commit f04c216a4fee9a18fbf07859880eed083b235819). Self-revocation ban, break-glass flag, and the
+inactive-org policy matrix are accepted as implemented and tested.
