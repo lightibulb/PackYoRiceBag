@@ -455,3 +455,37 @@ with a clear error rather than silently inventing roles.
   name. Because PostgreSQL transactional DDL rolled back the failed 0020, the new
   migration was corrected before application. 0020 now adds role FK/scope safely and
   renames legacy config CHECK prefixes only when present.
+
+## Batch J CI/CD, reproducibility, privilege verification
+
+- P1R-J2 FIXED (authored, NOT EXECUTED by the agent). CI previously ran the app,
+  integration, and concurrency suites as the PostgreSQL SUPERUSER, so the
+  append-only audit guarantee was never proven for the real runtime path.
+  scripts/provision_ci_roles.py now creates non-superuser pyrb_app / pyrb_report;
+  integration and concurrency run as pyrb_app; scripts/assert_least_privilege.py
+  proves the running role is non-superuser, does not own audit.event, and is
+  denied UPDATE/DELETE/TRUNCATE with SQLSTATE 42501.
+  test_audit_privileges.py uses a new privileged_engine fixture because CREATE
+  ROLE requires the owner; it is NOT skipped and NOT weakened.
+- P1R-J3a FIXED (authored). Duplicate "migrate the test database" step removed.
+- P1R-J3b FIXED (authored). scripts/assert_test_coverage.py is a final blocking
+  gate: it collects node ids per mandatory marker (unit, architecture,
+  integration, db, concurrency), compares them against the junit reports, and
+  fails on any unexecuted test, skip, xfail, failure or error. A pipeline that
+  silently deselects a mandatory category can no longer report green.
+- P1R-J3c FIXED (authored). Workflow declares permissions: contents: read.
+- P1R-J3e PARTIALLY FIXED (authored). tests/integration/test_openapi_contract.py
+  enforces typed success responses, declared path parameters, unique operationIds,
+  and publication of the Batch D/K schemas. The full OpenAPI document is exported
+  as a CI artifact. RESIDUAL: byte-level client-drift diffing is deferred until a
+  generated client exists; there is no baseline to diff today.
+- P1R-J1 OPEN — REQUIRES OWNER ACTION. requirements.lock is still absent. The
+  remediation agent cannot resolve packages from PyPI, and a lock compiled on
+  Python 3.14 may pin releases incompatible with the 3.12 CI leg. Run
+  `bash scripts/generate-requirements-lock.sh` UNDER PYTHON 3.12 and commit the
+  result. The generator now refuses to run on any other interpreter. Until then
+  CI emits an explicit ENV-04 warning instead of silently pretending reproducibility.
+- P1R-J3d OPEN — REQUIRES OWNER ACTION. Actions are pinned to major tags, not
+  commit SHAs. Resolving real SHAs needs network access; inventing them would
+  break the workflow. Pin actions/checkout, actions/setup-python and
+  actions/upload-artifact to verified SHAs before release.

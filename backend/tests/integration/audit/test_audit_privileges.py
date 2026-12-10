@@ -1,6 +1,8 @@
 """Batch D3: append-only proven against a NON-SUPERUSER runtime role.
 
 Uses a NullPool engine so SET ROLE cannot leak across pooled connections.
+Runs on privileged_engine (owner) because CREATE ROLE needs it; every other
+test runs under the least-privilege application role (Batch J2).
 """
 
 from __future__ import annotations
@@ -70,8 +72,8 @@ _INSERT_SQL = (
 
 
 @pytest.mark.db
-def test_runtime_role_can_append_but_cannot_mutate(db_engine: Engine) -> None:
-    engine = sa.create_engine(db_engine.url, poolclass=pool.NullPool)
+def test_runtime_role_can_append_but_cannot_mutate(privileged_engine: Engine) -> None:
+    engine = sa.create_engine(privileged_engine.url, poolclass=pool.NullPool)
     try:
         with engine.connect() as conn:
             is_super = conn.execute(

@@ -75,6 +75,36 @@ def db_engine(db_settings: Settings) -> Iterator[Engine]:
     engine.dispose()
 
 
+PRIVILEGED_DB_ENV = "PYRB_PRIVILEGED_DATABASE__URL"
+
+
+@pytest.fixture
+def privileged_pg_url() -> str:
+    """Owner/superuser connection, used ONLY by tests that must CREATE ROLE.
+
+    Batch J2 runs the suite under a least-privilege role. The privilege probe
+    cannot create roles under that role, so it is given a separate owner
+    connection instead of being skipped or silently weakened.
+    """
+    url = os.environ.get(PRIVILEGED_DB_ENV)
+    if not url:
+        pytest.fail(
+            "Privilege-proof tests require an owner connection. "
+            f"Set {PRIVILEGED_DB_ENV} to the migration/owner URL.",
+            pytrace=False,
+        )
+    return url
+
+
+@pytest.fixture
+def privileged_engine(privileged_pg_url: str) -> Iterator[Engine]:
+    from pyrb.platform.db import create_database_engine
+
+    engine = create_database_engine(DatabaseSettings(url=privileged_pg_url))
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
 def db_session(db_engine: Engine) -> Iterator[Session]:
     from pyrb.platform.db import create_session_factory

@@ -6,13 +6,18 @@ on:
   push:
     branches: [main]
 
+# Least privilege for GITHUB_TOKEN (Batch J3).
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.12", "3.14"]
-
     services:
       postgres:
         image: postgres:17
@@ -27,15 +32,15 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
     env:
+      PYRB_APP__ENVIRONMENT: test
+      PYRB_OWNER_URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
+      PYRB_APP_URL: postgresql+psycopg://pyrb_app:pyrb_app@127.0.0.1:5432/pyrb_test
       PYRB_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
       PYRB_TEST_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
-      PYRB_APP__ENVIRONMENT: test
-
+      PYRB_PRIVILEGED_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -51,13 +56,17 @@ jobs:
             python -m pip install -r requirements.lock
             python -m pip install -e . --no-deps
           else
-            echo "requirements.lock missing; installing from pyproject, generate lock ASAP"
+            echo "::warning title=ENV-04::requirements.lock absent; non-reproducible install from pyproject"
             python -m pip install -e .[dev]
           fi
-      - name: Migrate the test database before integration tests
+
+      - name: Migrate the test database (owner role)
         working-directory: backend
-      
         run: python -m alembic upgrade head
+
+      - name: Provision least-privilege CI roles
+        run: python scripts/provision_ci_roles.py
+
       - name: Format check
         working-directory: backend
         run: python -m ruff format --check src tests
@@ -82,24 +91,37 @@ jobs:
         working-directory: backend
         run: python -m pip_audit --progress-spinner off --desc
 
-      - name: Unit and architecture tests with coverage
+      - name: Unit and architecture tests
         working-directory: backend
-        run: python -m pytest tests/unit tests/architecture -q --cov=pyrb --cov-report=xml --cov-report=term-missing
+        run: |
+          mkdir -p reports
+          python -m pytest tests/unit tests/architecture -q \
+            --junitxml=reports/junit-unit.xml \
+            --cov=pyrb --cov-report=xml --cov-report=term-missing
 
-      - name: Upload coverage artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-${{ matrix.python-version }}
-          path: backend/coverage.xml
-
-      - name: Migrate the test database BEFORE integration tests
+      - name: Integration and db tests (least-privilege runtime role)
         working-directory: backend
-        run: python -m alembic upgrade head
+        env:
+          PYRB_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+          PYRB_TEST_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+        run: |
+          mkdir -p reports
+          python -m pytest -m "integration" -q --junitxml=reports/junit-integration.xml
 
-      - name: Integration and db tests
+      - name: Concurrency proof suite (least-privilege runtime role)
         working-directory: backend
-        run: python -m pytest -m "integration" -q
+        env:
+          PYRB_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+          PYRB_TEST_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+        run: |
+          mkdir -p reports
+          python -m pytest -m "concurrency" -q --junitxml=reports/junit-concurrency.xml
+
+      - name: Prove the runtime role is least-privilege
+        working-directory: backend
+        env:
+          PYRB_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+        run: python ../scripts/assert_least_privilege.py
 
       - name: Migration chain on a genuinely fresh database
         working-directory: backend
@@ -118,6 +140,25 @@ jobs:
           python -m alembic upgrade 0010
           python -m alembic upgrade head
           python -m alembic current
-      - name: Concurrency proof suite (real PostgreSQL)
+
+      - name: Export the published OpenAPI contract
         working-directory: backend
-        run: python -m pytest -m "concurrency" -q
+        run: |
+          mkdir -p reports
+          python -c "import json,pathlib; from pyrb.main import create_app; spec=create_app().openapi(); pathlib.Path('reports/openapi.json').write_text(json.dumps(spec,indent=2,sort_keys=True),encoding='utf-8')"
+
+      - name: Final gate — every mandatory test ran, none skipped
+        working-directory: backend
+        env:
+          PYRB_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+          PYRB_TEST_DATABASE__URL: ${{ env.PYRB_APP_URL }}
+        run: python ../scripts/assert_test_coverage.py --reports reports
+
+      - name: Upload verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ matrix.python-version }}
+          path: |
+            backend/reports/
+            backend/coverage.xml
