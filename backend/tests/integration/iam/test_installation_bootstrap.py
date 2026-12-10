@@ -170,8 +170,8 @@ def test_role_with_wrong_flags_refused(privileged_pg_url) -> None:
                     org_id=None,
                     name="org_admin",
                     description="",
-                    is_system=False,
-                    is_platform=False,
+                    is_system=True,
+                    is_platform=True,
                     is_active=True,
                 )
             )

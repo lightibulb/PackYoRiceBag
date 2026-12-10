@@ -110,19 +110,22 @@ def handle_create_role(
         is_system=False,
         is_active=True,
     )
-    RoleRepository(session).add(role)
-    RoleRepository(session).replace_permissions(role.id, permission_ids)
-    AuditRecorder(session).record(
-        user_action_spec(
-            action=IAM_ROLE_CREATED,
-            category=CATEGORY_ACCESS_CONTROL,
-            user_id=context.user_id,
-            org_id=context.org_id,
-            resource=AuditResource(type="role", id=str(role.id)),
-            metadata={"name": name},
-        )
-    )
+    # replace_permissions() flushes internally, so the role INSERT can be
+    # emitted BEFORE the final commit. The integrity-translation boundary
+    # must cover EVERY emission point, not just commit (P15-18 defect class).
     try:
+        RoleRepository(session).add(role)
+        RoleRepository(session).replace_permissions(role.id, permission_ids)
+        AuditRecorder(session).record(
+            user_action_spec(
+                action=IAM_ROLE_CREATED,
+                category=CATEGORY_ACCESS_CONTROL,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=AuditResource(type="role", id=str(role.id)),
+                metadata={"name": name},
+            )
+        )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
