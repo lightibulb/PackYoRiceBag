@@ -564,3 +564,11 @@ with a clear error rather than silently inventing roles.
   prerequisite; no historical migration (v0 semantics preserved).
 - ADR-016 Accepted (owner P1R-2 directive) with minimum operational requirements;
   external alerting remains a deployment prerequisite.
+
+## P1R-2 race-test isolation (2026-12-11)
+- The fix4 note claiming test_platform_continuity_races.py needed no change was
+  WRONG: the continuity invariant is GLOBAL, and shared-DB platform grants from
+  test_platform_authority_protection let BOTH concurrent revocations succeed
+  (observed CI: 2 x revoked). The race test now builds its OWN fresh database,
+  matching the integration continuity tests. Production code was correct;
+  assertions were STRENGTHENED (exactly one winner, typed denial, denial audit).
