@@ -178,17 +178,24 @@ def test_membership_revocation_preserves_platform_authority(db_engine: Engine) -
 
 @pytest.mark.db
 def test_platform_actor_can_revoke_platform_authority(db_engine: Engine) -> None:
+    # P1R-2 P2 / ADR-027 contract correction: the actor is a REAL platform
+    # administrator, so revoking the target still leaves one active admin.
+    # Assertions are unchanged in strength (n == 1, grant revoked, perms empty).
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org = _org(session)
         actor, target = _user(session), _user(session)
+        m_actor = _membership(session, actor, org.id)
         m = _membership(session, target, org.id)
         prole = _role(
-            session, org_id=None, codes=[catalogue.PLATFORM_USERS_DEACTIVATE], platform=True
+            session,
+            org_id=None,
+            codes=[catalogue.PLATFORM_USERS_DEACTIVATE, catalogue.PLATFORM_ROLES_REVOKE],
+            platform=True,
         )
+        _grant(session, m_actor, prole, org.id)
         g = _grant(session, m, prole, org.id)
-
         pctx = PlatformContext(
             user_id=actor.id, permissions=frozenset({catalogue.PLATFORM_ROLES_REVOKE})
         )
@@ -196,7 +203,6 @@ def test_platform_actor_can_revoke_platform_authority(db_engine: Engine) -> None
             platform_grants.handle_revoke_platform_role(
                 session, pctx, user_id=target.id, role_id=prole.id, reason="   "
             )
-
         n = platform_grants.handle_revoke_platform_role(
             session, pctx, user_id=target.id, role_id=prole.id, reason="offboarding"
         )

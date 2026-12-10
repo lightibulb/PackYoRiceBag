@@ -39,6 +39,7 @@ from pyrb.modules.iam import (
     AuthorizationDeniedError,
     PlatformContext,
     assert_platform_capability,
+    require_active_organization,
 )
 from pyrb.platform.audit.catalogue import (
     CATEGORY_SYSTEM_CONFIG,
@@ -148,6 +149,7 @@ def handle_set_value(
     # that differs from the verified context is a cross-tenant write attempt.
     if org_id != context.org_id:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
     if scope == SCOPE_BRANCH and branch_id is not None:
         assert_branch_usable(session, context.org_id, branch_id, require_active=True)
 
@@ -227,6 +229,7 @@ def handle_reset_value(
     # that differs from the verified context is a cross-tenant write attempt.
     if org_id != context.org_id:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
     if scope == SCOPE_BRANCH and branch_id is not None:
         assert_branch_usable(session, context.org_id, branch_id, require_active=True)
 

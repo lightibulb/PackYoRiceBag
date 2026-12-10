@@ -20,6 +20,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -341,4 +342,34 @@ class Grant(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+
+class InstallationState(Base):
+    """Singleton installation record (P1R-2 P3). id is always 1; the PK is
+    the database-enforced one-time bootstrap guard. Never updated."""
+
+    __tablename__ = "installation_state"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="singleton"),
+        ForeignKeyConstraint(
+            ["organization_id"],
+            ["org.organization.id"],
+            name="fk_installation_state_organization",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["admin_user_id"],
+            ["iam.user.id"],
+            name="fk_installation_state_admin_user",
+            ondelete="RESTRICT",
+        ),
+        {"schema": "iam"},
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    admin_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    installed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

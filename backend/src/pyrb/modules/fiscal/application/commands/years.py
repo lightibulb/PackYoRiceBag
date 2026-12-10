@@ -41,7 +41,11 @@ from pyrb.modules.fiscal.infrastructure.repositories import (
     FiscalPeriodRepository,
     FiscalYearRepository,
 )
-from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
+from pyrb.modules.iam import (
+    AuthorizationContext,
+    AuthorizationDeniedError,
+    require_active_organization,
+)
 from pyrb.platform.audit.catalogue import (
     CATEGORY_FISCAL,
     FISCAL_YEAR_CLOSED,
@@ -72,6 +76,7 @@ def handle_create_fiscal_year(
 ) -> FiscalYear:
     if FISCAL_YEARS_CREATE not in context.permissions:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
 
     cleaned = require_label(label)
     validate_interval(start_date, end_date)
@@ -122,7 +127,10 @@ def handle_close_fiscal_year(
     *,
     fiscal_year_id: uuid.UUID,
 ) -> FiscalYear:
-    """Close a fiscal year. Idempotent: an already-closed year is a silent no-op."""
+    """Close a fiscal year. Idempotent: an already-closed year is a silent no-op.
+
+    ADR-028 exemption: closeout remains available on inactive organizations.
+    """
     if FISCAL_YEARS_CLOSE not in context.permissions:
         raise AuthorizationDeniedError()
 

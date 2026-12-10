@@ -28,6 +28,7 @@ _TABLES = (
     iam_models.RolePermission.__table__,
     iam_models.Membership.__table__,
     iam_models.Grant.__table__,
+    iam_models.InstallationState.__table__,
     org_models.Organization.__table__,
     org_models.Branch.__table__,
     org_models.Warehouse.__table__,

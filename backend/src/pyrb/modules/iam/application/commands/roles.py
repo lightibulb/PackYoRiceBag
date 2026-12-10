@@ -1,29 +1,38 @@
 """Role lifecycle and role-permission command handlers.
 
-System roles are read-only. A grantor may only attach permissions they already hold.
+System roles are read-only. P1R-2 P1 / R4: creating a role with ANY initial
+permission requires ROLE_PERMISSIONS_ASSIGN separately from ROLES_CREATE;
+an empty role requires only ROLES_CREATE. Every command enforces its own
+capability (AC-02); the route guard is defense in depth. Ordinary writes
+require an active organization (ADR-028); role DEACTIVATION is exempt
+because it reduces authority. Only the known role-name uniqueness indexes
+map to a conflict; any other integrity failure stays observable (P7).
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import NoReturn
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
-import pyrb.platform.audit.catalogue as _audit_catalogue
-import pyrb.platform.audit.context as _audit_context
-import pyrb.platform.audit.service as _audit_service
 from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
     assert_no_escalation,
+    require_active_organization,
 )
 from pyrb.modules.iam.application.permissions import (
     ROLE_PERMISSIONS_ASSIGN,
     ROLE_PERMISSIONS_REVOKE,
+    ROLES_CREATE,
+    ROLES_DEACTIVATE,
+    ROLES_UPDATE,
     is_platform_code,
 )
 from pyrb.modules.iam.domain.errors import (
+    AuthorizationDeniedError,
     EscalationDeniedError,
     GrantConflictError,
     PermissionNotFoundError,
@@ -38,11 +47,24 @@ from pyrb.modules.iam.infrastructure.models import Role
 from pyrb.platform.audit.catalogue import (
     CATEGORY_ACCESS_CONTROL,
     IAM_ROLE_CREATED,
+    IAM_ROLE_DEACTIVATED,
     IAM_ROLE_PERMISSIONS_UPDATED,
+    IAM_ROLE_UPDATED,
+    SEVERITY_WARNING,
 )
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
+
+_ROLE_NAME_UQ = frozenset({"uq_role_org_name", "uq_role_system_name"})
+
+
+def _raise_for_role_integrity(exc: IntegrityError) -> NoReturn:
+    """P7: only the known role-name uniqueness indexes map to a conflict."""
+    if integrity_constraint_name(exc) in _ROLE_NAME_UQ:
+        raise GrantConflictError("A role with that name already exists.") from exc
+    raise exc
 
 
 def _editable_role(session: SASession, context: AuthorizationContext, role_id: uuid.UUID) -> Role:
@@ -74,6 +96,11 @@ def handle_create_role(
     description: str,
     permission_codes: frozenset[str],
 ) -> Role:
+    if not context.has(ROLES_CREATE):
+        raise AuthorizationDeniedError()
+    if permission_codes:
+        assert_no_escalation(context, frozenset({ROLE_PERMISSIONS_ASSIGN}))
+    require_active_organization(session, context.org_id)
     permission_ids = _resolve_permission_ids(session, context, permission_codes)
     role = Role(
         id=uuid7(),
@@ -99,7 +126,7 @@ def handle_create_role(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("A role with that name already exists.") from exc
+        _raise_for_role_integrity(exc)
     return role
 
 
@@ -111,43 +138,47 @@ def handle_update_role(
     name: str,
     description: str,
 ) -> Role:
+    if not context.has(ROLES_UPDATE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
     role = _editable_role(session, context, role_id)
     role.name = name
     role.description = description
-    try:
-        # Batch D audit coverage
-        _audit_service.AuditRecorder(session).record(
-            _audit_service.user_action_spec(
-                action=_audit_catalogue.IAM_ROLE_UPDATED,
-                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
-                user_id=context.user_id,
-                org_id=context.org_id,
-                resource=_audit_context.AuditResource(type="role", id=str(role.id)),
-                metadata={"name": name},
-            )
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_UPDATED,
+            category=CATEGORY_ACCESS_CONTROL,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="role", id=str(role.id)),
+            metadata={"name": name},
         )
+    )
+    try:
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("A role with that name already exists.") from exc
+        _raise_for_role_integrity(exc)
     return role
 
 
 def handle_deactivate_role(
     session: SASession, context: AuthorizationContext, *, role_id: uuid.UUID
 ) -> Role:
+    if not context.has(ROLES_DEACTIVATE):
+        raise AuthorizationDeniedError()
+    # ADR-028 exemption: deactivation reduces authority; allowed on inactive orgs.
     role = _editable_role(session, context, role_id)
     role.is_active = False
     role.deactivated_at = datetime.now(UTC)
-    # Batch D audit coverage
-    _audit_service.AuditRecorder(session).record(
-        _audit_service.user_action_spec(
-            action=_audit_catalogue.IAM_ROLE_DEACTIVATED,
-            category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=IAM_ROLE_DEACTIVATED,
+            category=CATEGORY_ACCESS_CONTROL,
             user_id=context.user_id,
             org_id=context.org_id,
-            resource=_audit_context.AuditResource(type="role", id=str(role.id)),
-            severity=_audit_catalogue.SEVERITY_WARNING,
+            resource=AuditResource(type="role", id=str(role.id)),
+            severity=SEVERITY_WARNING,
         )
     )
     session.commit()
@@ -163,18 +194,15 @@ def handle_replace_role_permissions(
 ) -> frozenset[str]:
     """Replace a role permission set with split assign/revoke authority (D-R4).
 
-    Added permissions require iam:roles.permissions.assign; removed permissions
-    require iam:roles.permissions.revoke. A mixed change requires both. The check
-    is enforced here in the application layer, not only at the route, and runs
-    BEFORE any write so an unauthorized mixed change applies nothing.
+    The diff is computed UNDER the role lock (B4). A no-op change requires
+    no capability (existing contract, preserved).
     """
+    require_active_organization(session, context.org_id)
     role = _editable_role(session, context, role_id)
-
     current = set(PermissionRepository(session).codes_for_role(role.id))
     requested = set(permission_codes)
     added = requested - current
     removed = current - requested
-
     required: set[str] = set()
     if added:
         required.add(ROLE_PERMISSIONS_ASSIGN)
@@ -182,7 +210,6 @@ def handle_replace_role_permissions(
         required.add(ROLE_PERMISSIONS_REVOKE)
     if required:
         assert_no_escalation(context, frozenset(required))
-
     permission_ids = _resolve_permission_ids(session, context, permission_codes)
     RoleRepository(session).replace_permissions(role.id, permission_ids)
     AuditRecorder(session).record(

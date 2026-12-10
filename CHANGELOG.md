@@ -91,3 +91,25 @@
 - Branch-level authorization is NOT implemented (ADR-025).
 - Fiscal year reopen is not implemented.
 - requirements.lock is still absent; CI actions are tag-pinned, not SHA-pinned.
+
+## P1R-2 — Security, Authorization & Migration Closure (applied; CI verification pending)
+### Security
+- Role creation: initial permissions require ROLE_PERMISSIONS_ASSIGN (R4 complete).
+- All IAM mutation commands enforce their own capabilities (direct-invocation safe).
+- Platform administrator continuity: self-revocation refused, last-admin protected
+  under a transaction-scoped advisory lock; denials audited (ADR-027).
+- One-time installation bootstrap: PK-guarded singleton + advisory lock, atomic,
+  complete-catalogue validation, audited; break-glass extension flag (migration 0024).
+- Inactive-organization write policy centralized with explicit exemptions (ADR-028).
+- Precise IntegrityError translation; unexpected failures stay observable.
+### Changed
+- Complete RFC 5646 locale grammar (extlang, grandfathered, duplicate rejection).
+  Contract correction: en-USA is well-formed-unregistered, no longer "malformed".
+- /api/v1/config/keys requires authentication (breaking for anonymous consumers).
+- Membership revocation idempotent; no duplicate audit events (ADR-021 refinement).
+- CI: lockfile hard-fail; actions SHA-pinned; populated legacy-upgrade mandatory gate.
+- ADR-016 Accepted with minimum operational requirements.
+### Known limitations
+- requirements.lock still absent (owner action; CI blocks until generated).
+- identity_digest unsalted (accepted risk, owner ratification requested).
+- Branch-level authorization NOT implemented (ADR-025).

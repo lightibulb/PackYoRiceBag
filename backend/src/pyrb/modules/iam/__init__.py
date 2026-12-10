@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         active_membership,
         authorize,
         authorize_platform,
+        require_active_organization,
         resolve_permissions,
         resolve_platform_permissions,
     )
@@ -117,6 +118,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.iam.application.authorization",
         "resolve_platform_permissions",
     ),
+    "require_active_organization": (
+        "pyrb.modules.iam.application.authorization",
+        "require_active_organization",
+    ),
 }
 
 __all__ = [
@@ -151,6 +156,7 @@ __all__ = [
     "hash_password",
     "permissions",
     "provision_initial_admin",
+    "require_active_organization",
     "resolve_permissions",
     "resolve_platform_permissions",
 ]

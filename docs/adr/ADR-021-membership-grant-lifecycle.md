@@ -34,6 +34,13 @@ administrative action. Restoring privileges must always be an explicit authorize
 - Effective-permission resolution is unchanged: it already requires unrevoked grants.
 - Historical grant rows accumulate; retention is a later concern, not a delete path.
 
+## Refinement (P1R-2 8.5, owner directive 2026-12-10)
+Repeated revocation of an already-inactive membership with no stale
+organization grants is an IDEMPOTENT 204 no-op and emits NO duplicate audit
+event. A stale unrevoked organization grant on an inactive membership is
+still repaired (revoked) and audited once. Regression:
+tests/integration/iam/test_membership_revoke_idempotency.py.
+
 ## Verification required
 
 Tests proving revocation removes access and stamps every grant, that reactivation

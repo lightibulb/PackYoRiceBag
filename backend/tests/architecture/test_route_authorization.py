@@ -20,7 +20,6 @@ PUBLIC = {
     "logout": "must succeed with an expired session",
     "liveness": "process health, no dependency",
     "readiness": "dependency health, exposes no data",
-    "list_keys": "registered key NAMES only, never values (P1R-L9, owner decision)",
 }
 GUARDS = {
     "require_authenticated",

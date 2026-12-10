@@ -95,3 +95,12 @@ def identity_digest(login_identity: str) -> str:
     """
     normalized = login_identity.strip().lower().encode("utf-8")
     return hashlib.sha256(normalized).hexdigest()[:16]
+
+
+# P1R-2 8.7 DECISION (2026-12-10, owner ratification requested):
+# identity_digest remains unsalted SHA-256 (truncated) for Phase 1.
+# Purpose: correlation, NOT anonymity. Audit read access already requires
+# iam:platform.audit.read. Residual risk: dictionary enumeration by anyone
+# holding the audit table — ACCEPTED RISK, recorded not hidden.
+# Phase-2 prerequisite: HMAC-SHA256 with a versioned key + rotation plan.
+# Historical rows keep v0 digest semantics; no migration is performed.

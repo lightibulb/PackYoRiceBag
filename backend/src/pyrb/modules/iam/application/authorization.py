@@ -46,6 +46,7 @@ __all__ = [
     "assert_no_escalation",
     "authorize",
     "authorize_platform",
+    "require_active_organization",
     "resolve_permissions",
     "resolve_platform_permissions",
 ]
@@ -145,3 +146,25 @@ def authorize_platform(
     )
     assert_platform_capability(context, permission)
     return context
+
+
+def require_active_organization(session: SASession, org_id: uuid.UUID) -> None:
+    """ADR-028: ordinary operational WRITES require an active organization.
+
+    Deliberately exempt: reads, audit access, fiscal closeout, membership /
+    role / grant REVOCATION, role deactivation, and all platform operations.
+    Takes FOR SHARE on the organization row so a concurrent deactivation
+    serializes with the protected write. Lock order: org.organization FIRST,
+    before iam.user / iam.membership / iam.role / fiscal rows.
+    """
+    from pyrb.modules.org import (
+        OrganizationInactiveError,
+        OrganizationNotFoundError,
+        lock_organization_for_share,
+    )
+
+    view = lock_organization_for_share(session, org_id)
+    if view is None:
+        raise OrganizationNotFoundError()
+    if view.status != "active":
+        raise OrganizationInactiveError()

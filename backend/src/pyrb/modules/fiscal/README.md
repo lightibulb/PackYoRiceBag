@@ -88,3 +88,7 @@ Additional error codes: `fiscal.year_closed`, `fiscal.open_periods_exist`,
 
 Year **reopen is deliberately not implemented**: it needs a policy decision about
 whether closed periods reopen with it.
+
+## P1R-2 (2026-12-10)
+Year/period create/generate/reopen require an active organization; CLOSE
+operations remain available on inactive organizations (ADR-028 exemption).

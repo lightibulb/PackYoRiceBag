@@ -70,6 +70,7 @@ markers = [
     "integration: real PostgreSQL, single process",
     "db: constraint/trigger/migration focused subset of integration",
     "concurrency: real PostgreSQL, multi-connection competing operations",
+    "legacy_upgrade: populated historical-schema upgrade proof (real PostgreSQL)",
     "architecture: import/commit/privilege enforcement",
     "security: authz, injection, leakage checks",
     "slow: more than 2 seconds",

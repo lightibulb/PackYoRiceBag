@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         get_branch,
         list_branches,
         list_warehouses,
+        lock_organization_for_share,
         warehouse_view,
     )
 
@@ -113,6 +114,10 @@ _LAZY: dict[str, tuple[str, str]] = {
     ),
     "list_branches": ("pyrb.modules.org.application.queries", "list_branches"),
     "list_warehouses": ("pyrb.modules.org.application.queries", "list_warehouses"),
+    "lock_organization_for_share": (
+        "pyrb.modules.org.application.queries",
+        "lock_organization_for_share",
+    ),
     "warehouse_view": ("pyrb.modules.org.application.queries", "warehouse_view"),
 }
 
@@ -141,6 +146,7 @@ __all__ = [
     "handle_provision_organization",
     "list_branches",
     "list_warehouses",
+    "lock_organization_for_share",
     "warehouse_view",
 ]
 

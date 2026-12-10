@@ -13,7 +13,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-MANDATORY = ("unit", "architecture", "integration", "db", "concurrency")
+MANDATORY = ("unit", "architecture", "integration", "db", "concurrency", "legacy_upgrade")
 
 
 def collected(marker: str | None) -> set[tuple[str, str]]:

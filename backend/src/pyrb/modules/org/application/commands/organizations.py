@@ -33,6 +33,7 @@ from pyrb.platform.audit.catalogue import (
 )
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import integrity_constraint_name
 
 
 def handle_provision_organization(
@@ -75,7 +76,12 @@ def handle_provision_organization(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("Provisioning conflicted with existing records.") from exc
+        constraint = integrity_constraint_name(exc)
+        if constraint == "uq_organization_code":
+            raise OrganizationAlreadyExistsError() from exc
+        if constraint == "uq_user_login_identity":
+            raise GrantConflictError("Administrator login identity already exists.") from exc
+        raise
 
     org = orgs.get(org_id)
     if org is None:  # pragma: no cover - defensive, commit succeeded

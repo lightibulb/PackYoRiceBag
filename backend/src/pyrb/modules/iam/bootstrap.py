@@ -1,8 +1,16 @@
 """Explicit, audited IAM bootstrap. Never auto-run (P0.3 D12, ADR-019).
 
-There is no superuser bypass in the application. The first organization administrator
-is created here, by an operator, in one transaction. Re-running is idempotent and never
-overwrites an existing password.
+P1R-2 P3 / ADR-027:
+- Installation is ONE-TIME, enforced by the iam.installation_state singleton
+  row (PK guard) plus a transaction-scoped advisory lock. Repeating with the
+  recorded identity is a strict no-op; any other identity is refused. It can
+  never create additional privileged identities.
+- Every public bootstrap function owns exactly ONE session and ONE commit.
+  Internal helpers never commit.
+- Every bootstrap role validates the COMPLETE expected permission set and
+  the scope/system/platform/active invariants of any reused role.
+- Post-installation platform-admin extension is a trusted operator act that
+  requires --confirm-platform-admin-extension and is audited as such.
 """
 
 from __future__ import annotations
@@ -13,30 +21,161 @@ import os
 import sys
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 from sqlalchemy.orm import sessionmaker
 
-import pyrb.platform.audit.catalogue as _audit_catalogue
-import pyrb.platform.audit.context as _audit_context
-import pyrb.platform.audit.service as _audit_service
 from pyrb.config import get_settings
 from pyrb.modules.iam.application.auth_service import hash_password
+from pyrb.modules.iam.application.platform_continuity import lock_platform_authority
+from pyrb.modules.iam.domain.errors import (
+    BootstrapStateInvalidError,
+    InstallationAlreadyCompleteError,
+)
 from pyrb.modules.iam.infrastructure.authorization_repositories import (
     GrantRepository,
     MembershipRepository,
     PermissionRepository,
 )
-from pyrb.modules.iam.infrastructure.models import Grant, Membership, Role, RolePermission, User
-from pyrb.modules.iam.infrastructure.repositories import UserRepository
-from pyrb.permission_registry import (
-    ORG_ADMIN_PERMISSIONS,
-    PLATFORM_ADMIN_PERMISSIONS,
+from pyrb.modules.iam.infrastructure.models import (
+    Grant,
+    InstallationState,
+    Membership,
+    Role,
+    RolePermission,
+    User,
 )
+from pyrb.modules.iam.infrastructure.repositories import UserRepository
+from pyrb.permission_registry import ORG_ADMIN_PERMISSIONS, PLATFORM_ADMIN_PERMISSIONS
+from pyrb.platform.audit.catalogue import (
+    ACTOR_SYSTEM,
+    CATEGORY_ACCESS_CONTROL,
+    IAM_BOOTSTRAP_INSTALLATION,
+    IAM_BOOTSTRAP_ORGANIZATION_ADMIN,
+    IAM_BOOTSTRAP_PLATFORM_ADMIN,
+    OUTCOME_SUCCESS,
+    SEVERITY_CRITICAL,
+)
+from pyrb.platform.audit.context import AuditActor, AuditEventSpec, AuditOrgContext, AuditResource
+from pyrb.platform.audit.service import AuditRecorder
 from pyrb.platform.db import create_database_engine, create_session_factory
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 SYSTEM_ADMIN_ROLE = "org_admin"
+PLATFORM_ADMIN_ROLE = "platform_admin"
+_INSTALL_LOCK_KEY = "iam.installation_bootstrap"
+
+
+def _lock_installation(session: SASession) -> None:
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:lock_key)::bigint)"),
+        {"lock_key": _INSTALL_LOCK_KEY},
+    )
+
+
+def _ensure_bootstrap_role(
+    session: SASession,
+    name: str,
+    description: str,
+    codes: frozenset[str],
+    is_platform: bool,
+) -> Role:
+    """Complete-catalogue validation + role-invariant validation. Never commits."""
+    permissions = PermissionRepository(session).by_codes(codes)
+    found = {p.code for p in permissions}
+    missing = set(codes) - found
+    if missing:
+        raise BootstrapStateInvalidError(
+            f"permission catalogue incomplete: {sorted(missing)}; run alembic upgrade head first"
+        )
+    role = session.execute(
+        select(Role).where(Role.name == name, Role.org_id.is_(None))
+    ).scalar_one_or_none()
+    if role is None:
+        role = Role(
+            id=uuid7(),
+            org_id=None,
+            name=name,
+            description=description,
+            is_system=True,
+            is_platform=is_platform,
+            is_active=True,
+        )
+        session.add(role)
+        session.flush()
+    elif (
+        role.org_id is not None
+        or not role.is_system
+        or role.is_platform != is_platform
+        or not role.is_active
+    ):
+        raise BootstrapStateInvalidError(
+            f"existing role {name!r} violates bootstrap scope/flag invariants"
+        )
+    attached = {
+        row.permission_id
+        for row in session.execute(
+            select(RolePermission).where(RolePermission.role_id == role.id)
+        ).scalars()
+    }
+    for permission in permissions:
+        if permission.id not in attached:
+            session.add(RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id))
+    return role
+
+
+def _org_admin_in_session(
+    session: SASession,
+    *,
+    login_identity: str,
+    password: str,
+    display_name: str,
+    org_id: uuid.UUID,
+) -> User:
+    """User + org_admin role + membership + grant. NEVER commits."""
+    users = UserRepository(session)
+    user = users.get_by_login_identity(login_identity)
+    if user is None:
+        user = User(
+            id=uuid7(),
+            login_identity=login_identity,
+            password_hash=hash_password(password),
+            display_name=display_name,
+            is_active=True,
+        )
+        users.add(user)
+        session.flush()
+    elif not user.is_active:
+        raise BootstrapStateInvalidError("existing bootstrap identity is inactive; refusing reuse")
+    role = _ensure_bootstrap_role(
+        session,
+        SYSTEM_ADMIN_ROLE,
+        "Organization administrator. Seeded by the bootstrap command.",
+        ORG_ADMIN_PERMISSIONS,
+        False,
+    )
+    memberships = MembershipRepository(session)
+    membership = memberships.get(user.id, org_id)
+    if membership is None:
+        membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
+        memberships.add(membership)
+        session.flush()
+    else:
+        membership.is_active = True
+    grants = GrantRepository(session)
+    if grants.active(membership.id, role.id) is None:
+        grants.add(
+            Grant(
+                id=uuid7(),
+                org_id=org_id,
+                membership_id=membership.id,
+                role_id=role.id,
+                granted_by_id=None,
+            )
+        )
+    return user
 
 
 def bootstrap_first_user(
@@ -77,91 +216,25 @@ def bootstrap_organization_admin(
     display_name: str,
     org_id: uuid.UUID,
 ) -> str:
-    """Create user, system admin role, membership and grant in ONE transaction.
-
-    The organization record itself arrives in P1.3; org_id is supplied by the operator
-    (ADR-019). Requires migration 0003 to have seeded the permission catalogue.
-    """
+    """One session, one commit. Operator path; audited."""
     session: SASession = factory()
     try:
-        users = UserRepository(session)
-        user = users.get_by_login_identity(login_identity)
-        if user is None:
-            user = User(
-                id=uuid7(),
-                login_identity=login_identity,
-                password_hash=hash_password(password),
-                display_name=display_name,
-                is_active=True,
-            )
-            users.add(user)
-            session.flush()
-
-        codes = ORG_ADMIN_PERMISSIONS
-        permissions = PermissionRepository(session).by_codes(codes)
-        if len(permissions) != len(codes):
-            raise RuntimeError(
-                "permission catalogue incomplete; run alembic upgrade head (through 0014) first"
-            )
-
-        role = session.execute(
-            select(Role).where(Role.name == SYSTEM_ADMIN_ROLE, Role.org_id.is_(None))
-        ).scalar_one_or_none()
-        if role is None:
-            role = Role(
-                id=uuid7(),
-                org_id=None,
-                name=SYSTEM_ADMIN_ROLE,
-                description="Organization administrator. Seeded by the bootstrap command.",
-                is_system=True,
-                is_active=True,
-            )
-            session.add(role)
-            session.flush()
-
-        attached = {
-            row.permission_id
-            for row in session.execute(
-                select(RolePermission).where(RolePermission.role_id == role.id)
-            ).scalars()
-        }
-        for permission in permissions:
-            if permission.id not in attached:
-                session.add(
-                    RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
-                )
-
-        memberships = MembershipRepository(session)
-        membership = memberships.get(user.id, org_id)
-        if membership is None:
-            membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
-            memberships.add(membership)
-            session.flush()
-        else:
-            membership.is_active = True
-
-        grant_repo = GrantRepository(session)
-        if grant_repo.active(membership.id, role.id) is None:
-            grant_repo.add(
-                Grant(
-                    id=uuid7(),
-                    org_id=org_id,
-                    membership_id=membership.id,
-                    role_id=role.id,
-                    granted_by_id=None,
-                )
-            )
-
-        # Batch D audit coverage
-        _audit_service.AuditRecorder(session).record(
-            _audit_context.AuditEventSpec(
-                action=_audit_catalogue.IAM_BOOTSTRAP_ORGANIZATION_ADMIN,
-                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
-                outcome=_audit_catalogue.OUTCOME_SUCCESS,
-                actor=_audit_context.AuditActor(type=_audit_catalogue.ACTOR_SYSTEM),
-                severity=_audit_catalogue.SEVERITY_CRITICAL,
-                resource=_audit_context.AuditResource(type="organization", id=str(org_id)),
-                org_context=_audit_context.AuditOrgContext(org_id=org_id),
+        _org_admin_in_session(
+            session,
+            login_identity=login_identity,
+            password=password,
+            display_name=display_name,
+            org_id=org_id,
+        )
+        AuditRecorder(session).record(
+            AuditEventSpec(
+                action=IAM_BOOTSTRAP_ORGANIZATION_ADMIN,
+                category=CATEGORY_ACCESS_CONTROL,
+                outcome=OUTCOME_SUCCESS,
+                actor=AuditActor(type=ACTOR_SYSTEM),
+                severity=SEVERITY_CRITICAL,
+                resource=AuditResource(type="organization", id=str(org_id)),
+                org_context=AuditOrgContext(org_id=org_id),
                 metadata={"bootstrap": True},
             )
         )
@@ -174,9 +247,6 @@ def bootstrap_organization_admin(
         session.close()
 
 
-PLATFORM_ADMIN_ROLE = "platform_admin"
-
-
 def bootstrap_platform_admin(
     factory: sessionmaker[SASession],
     *,
@@ -184,65 +254,42 @@ def bootstrap_platform_admin(
     password: str,
     display_name: str,
     org_id: uuid.UUID,
+    confirm_extension: bool = False,
 ) -> str:
-    """Create the first PLATFORM administrator in ONE transaction (ADR-020).
+    """ATOMIC platform-admin bootstrap (one session, one commit).
 
-    The platform role is global (org_id NULL), system-owned and is_platform true.
-    Its grant attaches to a membership, because platform authority reuses the
-    ordinary grant chain. Requires migration 0004.
+    Post-installation this is the documented break-glass / expansion path
+    (ADR-027) and requires explicit operator confirmation. It serializes on
+    the platform advisory lock so it cannot race a continuity-protected
+    revocation or deactivation.
     """
     session: SASession = factory()
     try:
-        bootstrap_organization_admin(
-            factory,
+        lock_platform_authority(session)
+        state = session.get(InstallationState, 1)
+        if state is not None and not confirm_extension:
+            raise InstallationAlreadyCompleteError(
+                "installation already complete; creating another platform "
+                "administrator requires --confirm-platform-admin-extension "
+                "(trusted operator act, audited)"
+            )
+        user = _org_admin_in_session(
+            session,
             login_identity=login_identity,
             password=password,
             display_name=display_name,
             org_id=org_id,
         )
-        users = UserRepository(session)
-        user = users.get_by_login_identity(login_identity)
-        if user is None:
-            raise RuntimeError("bootstrap user missing after organization bootstrap")
-
-        codes = PLATFORM_ADMIN_PERMISSIONS
-        permissions = PermissionRepository(session).by_codes(codes)
-        if len(permissions) != len(codes):
-            raise RuntimeError(
-                "platform catalogue incomplete; run alembic upgrade head (through 0014) first"
-            )
-
-        role = session.execute(
-            select(Role).where(Role.name == PLATFORM_ADMIN_ROLE, Role.org_id.is_(None))
-        ).scalar_one_or_none()
-        if role is None:
-            role = Role(
-                id=uuid7(),
-                org_id=None,
-                name=PLATFORM_ADMIN_ROLE,
-                description="Platform administrator. Global account lifecycle only.",
-                is_system=True,
-                is_platform=True,
-                is_active=True,
-            )
-            session.add(role)
-            session.flush()
-
-        attached = {
-            row.permission_id
-            for row in session.execute(
-                select(RolePermission).where(RolePermission.role_id == role.id)
-            ).scalars()
-        }
-        for permission in permissions:
-            if permission.id not in attached:
-                session.add(
-                    RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
-                )
-
+        role = _ensure_bootstrap_role(
+            session,
+            PLATFORM_ADMIN_ROLE,
+            "Platform administrator.",
+            PLATFORM_ADMIN_PERMISSIONS,
+            True,
+        )
         membership = MembershipRepository(session).get(user.id, org_id)
         if membership is None:
-            raise RuntimeError("membership missing after organization bootstrap")
+            raise BootstrapStateInvalidError("membership missing after organization bootstrap")
         grants = GrantRepository(session)
         if grants.active(membership.id, role.id) is None:
             grants.add(
@@ -254,16 +301,15 @@ def bootstrap_platform_admin(
                     granted_by_id=None,
                 )
             )
-        # Batch D audit coverage
-        _audit_service.AuditRecorder(session).record(
-            _audit_context.AuditEventSpec(
-                action=_audit_catalogue.IAM_BOOTSTRAP_PLATFORM_ADMIN,
-                category=_audit_catalogue.CATEGORY_ACCESS_CONTROL,
-                outcome=_audit_catalogue.OUTCOME_SUCCESS,
-                actor=_audit_context.AuditActor(type=_audit_catalogue.ACTOR_SYSTEM),
-                severity=_audit_catalogue.SEVERITY_CRITICAL,
-                resource=_audit_context.AuditResource(type="platform", id="bootstrap"),
-                metadata={"bootstrap": True},
+        AuditRecorder(session).record(
+            AuditEventSpec(
+                action=IAM_BOOTSTRAP_PLATFORM_ADMIN,
+                category=CATEGORY_ACCESS_CONTROL,
+                outcome=OUTCOME_SUCCESS,
+                actor=AuditActor(type=ACTOR_SYSTEM),
+                severity=SEVERITY_CRITICAL,
+                resource=AuditResource(type="platform", id="bootstrap"),
+                metadata={"bootstrap": True, "post_installation_extension": state is not None},
             )
         )
         session.commit()
@@ -284,108 +330,100 @@ def bootstrap_installation(
     org_code: str,
     org_name: str,
 ) -> str:
-    """Fresh-install bootstrap: organization + platform admin + org admin, ONE txn.
+    """ONE-TIME fresh installation: org + roles + user + membership + grants
+    + installation state + audit, in ONE transaction.
 
-    This is the only path that creates the FIRST organization, because no platform
-    authority exists yet. It is operator-run, never auto-executed, and idempotent:
-    re-running returns early without duplicating rows. The organization and its initial
-    administrator commit together, so no orphaned organization is possible.
+    Second-attempt contract (tested):
+    - same recorded login AND org code -> strict no-op, "already installed";
+      nothing is re-granted, no password is touched.
+    - any other login or org code -> InstallationAlreadyCompleteError.
+    - org code or login exists WITHOUT installation state -> refused as
+      inconsistent legacy state; adoption is a documented owner procedure.
     """
     from pyrb.modules.org import create_organization, find_organization_id_by_code
-    from pyrb.permission_registry import ORG_ADMIN_PERMISSIONS, PLATFORM_ADMIN_PERMISSIONS
 
     session: SASession = factory()
     try:
-        org_id = find_organization_id_by_code(session, org_code)
-        if org_id is None:
-            org_id = create_organization(session, code=org_code, name=org_name)
-
-        users = UserRepository(session)
-        user = users.get_by_login_identity(login_identity)
-        if user is None:
-            user = User(
-                id=uuid7(),
-                login_identity=login_identity,
-                password_hash=hash_password(password),
-                display_name=display_name,
-                is_active=True,
+        _lock_installation(session)
+        state = session.get(InstallationState, 1)
+        if state is not None:
+            org_id = find_organization_id_by_code(session, org_code)
+            user = UserRepository(session).get_by_login_identity(login_identity)
+            if (
+                org_id == state.organization_id
+                and user is not None
+                and user.id == state.admin_user_id
+            ):
+                return "already installed"
+            raise InstallationAlreadyCompleteError()
+        if find_organization_id_by_code(session, org_code) is not None:
+            raise BootstrapStateInvalidError(
+                "organization code exists without installation state; see bootstrap runbook"
             )
-            users.add(user)
-            session.flush()
-
-        perms = PermissionRepository(session)
-
-        def ensure_role(
-            name: str, description: str, codes: frozenset[str], is_platform: bool
-        ) -> Role:
-            role = session.execute(
-                select(Role).where(Role.name == name, Role.org_id.is_(None))
-            ).scalar_one_or_none()
-            if role is None:
-                role = Role(
-                    id=uuid7(),
-                    org_id=None,
-                    name=name,
-                    description=description,
-                    is_system=True,
-                    is_platform=is_platform,
-                    is_active=True,
-                )
-                session.add(role)
-                session.flush()
-            attached = {
-                row.permission_id
-                for row in session.execute(
-                    select(RolePermission).where(RolePermission.role_id == role.id)
-                ).scalars()
-            }
-            for permission in perms.by_codes(codes):
-                if permission.id not in attached:
-                    session.add(
-                        RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id)
-                    )
-            return role
-
-        memberships = MembershipRepository(session)
-        membership = memberships.get(user.id, org_id)
-        if membership is None:
-            membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
-            memberships.add(membership)
-            session.flush()
-        else:
-            membership.is_active = True
-
-        grant_repo = GrantRepository(session)
-
-        org_admin = ensure_role(
-            "org_admin", "Organization administrator.", ORG_ADMIN_PERMISSIONS, False
+        if UserRepository(session).get_by_login_identity(login_identity) is not None:
+            raise BootstrapStateInvalidError(
+                "login identity exists without installation state; see bootstrap runbook"
+            )
+        org_id = create_organization(session, code=org_code, name=org_name)
+        user = User(
+            id=uuid7(),
+            login_identity=login_identity,
+            password_hash=hash_password(password),
+            display_name=display_name,
+            is_active=True,
         )
-        if grant_repo.active(membership.id, org_admin.id) is None:
-            grant_repo.add(
+        session.add(user)
+        session.flush()
+        org_admin = _ensure_bootstrap_role(
+            session,
+            SYSTEM_ADMIN_ROLE,
+            "Organization administrator.",
+            ORG_ADMIN_PERMISSIONS,
+            False,
+        )
+        platform_admin = _ensure_bootstrap_role(
+            session,
+            PLATFORM_ADMIN_ROLE,
+            "Platform administrator.",
+            PLATFORM_ADMIN_PERMISSIONS,
+            True,
+        )
+        membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
+        session.add(membership)
+        session.flush()
+        grants = GrantRepository(session)
+        for role in (org_admin, platform_admin):
+            grants.add(
                 Grant(
                     id=uuid7(),
                     org_id=org_id,
                     membership_id=membership.id,
-                    role_id=org_admin.id,
+                    role_id=role.id,
                     granted_by_id=None,
                 )
             )
-
-        platform_admin = ensure_role(
-            "platform_admin", "Platform administrator.", PLATFORM_ADMIN_PERMISSIONS, True
+        session.add(InstallationState(id=1, organization_id=org_id, admin_user_id=user.id))
+        AuditRecorder(session).record(
+            AuditEventSpec(
+                action=IAM_BOOTSTRAP_INSTALLATION,
+                category=CATEGORY_ACCESS_CONTROL,
+                outcome=OUTCOME_SUCCESS,
+                actor=AuditActor(type=ACTOR_SYSTEM),
+                severity=SEVERITY_CRITICAL,
+                org_context=AuditOrgContext(org_id=org_id),
+                resource=AuditResource(type="organization", id=str(org_id)),
+                metadata={"org_code": org_code, "admin_user_id": str(user.id)},
+            )
         )
-        if grant_repo.active(membership.id, platform_admin.id) is None:
-            grant_repo.add(
-                Grant(
-                    id=uuid7(),
-                    org_id=org_id,
-                    membership_id=membership.id,
-                    role_id=platform_admin.id,
-                    granted_by_id=None,
-                )
-            )
-
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            if integrity_constraint_name(exc) == "pk_installation_state":
+                raise InstallationAlreadyCompleteError(
+                    "a concurrent installation completed first"
+                ) from exc
+            raise
         return "installation ready"
     except Exception:
         session.rollback()
@@ -406,24 +444,24 @@ def _read_password() -> str | None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="IAM bootstrap. Idempotent; never overwrites.")
-    parser.add_argument("--login", required=True, help="Login identity, e.g. an email.")
-    parser.add_argument("--name", required=True, help="Display name.")
-    parser.add_argument("--org-id", help="Organization UUID. Omit to create the user only.")
-    parser.add_argument("--org-code", help="Create the first organization with this code.")
-    parser.add_argument("--org-name", help="Display name for the first organization.")
+    parser = argparse.ArgumentParser(description="IAM bootstrap. One-time installation; audited.")
+    parser.add_argument("--login", required=True)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--org-id")
+    parser.add_argument("--org-code")
+    parser.add_argument("--org-name")
+    parser.add_argument("--platform-admin", action="store_true")
     parser.add_argument(
-        "--platform-admin",
+        "--confirm-platform-admin-extension",
         action="store_true",
-        help="Also grant the global platform account-lifecycle capability.",
+        help="Trusted operator confirmation required to create an additional "
+        "platform administrator AFTER installation (ADR-027 break-glass).",
     )
     args = parser.parse_args()
-
     password = _read_password()
     if not password:
         sys.stderr.write("Password must not be empty.\n")
         return 1
-
     settings = get_settings()
     engine = create_database_engine(settings.database)
     factory = create_session_factory(engine)
@@ -444,6 +482,7 @@ def main() -> int:
                 password=password,
                 display_name=args.name,
                 org_id=uuid.UUID(args.org_id),
+                confirm_extension=args.confirm_platform_admin_extension,
             )
         elif args.org_id:
             result = bootstrap_organization_admin(
@@ -457,7 +496,6 @@ def main() -> int:
             result = bootstrap_first_user(factory, args.login, password, args.name)
     finally:
         engine.dispose()
-
     sys.stdout.write(result + "\n")
     return 0
 

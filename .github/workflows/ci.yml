@@ -40,8 +40,8 @@ jobs:
       PYRB_TEST_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
       PYRB_PRIVILEGED_DATABASE__URL: postgresql+psycopg://pyrb:pyrb@127.0.0.1:5432/pyrb_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4 major alias (GitHub API verified 2026-12-10)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -56,8 +56,8 @@ jobs:
             python -m pip install -r requirements.lock
             python -m pip install -e . --no-deps
           else
-            echo "::warning title=ENV-04::requirements.lock absent; non-reproducible install from pyproject"
-            python -m pip install -e .[dev]
+            echo "::error title=ENV-04::requirements.lock is REQUIRED. Run scripts/generate-requirements-lock.sh under Python 3.12 and commit it. Unlocked installs are forbidden."
+            exit 1
           fi
 
       - name: Migrate the test database (owner role)
@@ -141,6 +141,11 @@ jobs:
           python -m alembic upgrade head
           python -m alembic current
 
+      - name: Populated legacy upgrade (0010 + data -> head)
+        working-directory: backend
+        run: |
+          mkdir -p reports
+          python -m pytest -m "legacy_upgrade" -q --junitxml=reports/junit-legacy.xml
       - name: Export the published OpenAPI contract
         working-directory: backend
         run: |
@@ -156,7 +161,7 @@ jobs:
 
       - name: Upload verification artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: verification-${{ matrix.python-version }}
           path: |

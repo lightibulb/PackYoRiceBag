@@ -26,9 +26,10 @@ from pyrb.modules.config.application.authorization import (
 from pyrb.modules.config.application.commands import settings as config_commands
 from pyrb.modules.config.application.dto import SettingValueView
 from pyrb.modules.config.application.registry import SCOPE_BRANCH, SCOPE_SYSTEM, definitions
-from pyrb.modules.iam import AuthorizationContext, PlatformContext
+from pyrb.modules.iam import AuthorizationContext, PlatformContext, Principal
 from pyrb.modules.iam.api import (
     require_any_permission,
+    require_authenticated,
     require_platform_permission,
 )
 from pyrb.platform.db import session_dependency
@@ -61,8 +62,13 @@ def _require_branch_id(scope: str, branch_id: uuid.UUID | None) -> uuid.UUID | N
 
 
 @router.get("/keys", response_model=list[str])
-def list_keys() -> list[str]:
-    """Public catalogue of registered keys. Values are redacted at read time."""
+def list_keys(
+    principal: Annotated[Principal, Depends(require_authenticated)],
+) -> list[str]:
+    """Authenticated catalogue of registered key NAMES (never values).
+
+    P1R-2 8.4: anonymous exposure removed; no functional loss for clients.
+    """
     return [d.key for d in definitions()]
 
 

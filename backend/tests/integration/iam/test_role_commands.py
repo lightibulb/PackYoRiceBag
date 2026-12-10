@@ -35,7 +35,7 @@ def test_create_role_succeeds_within_actor_authority(iam_kit, iam_org_id) -> Non
     context = iam_kit.context(
         actor.id,
         iam_org_id,
-        [catalogue.ROLES_CREATE, catalogue.USERS_READ],
+        [catalogue.ROLES_CREATE, catalogue.ROLE_PERMISSIONS_ASSIGN, catalogue.USERS_READ],
     )
 
     role = roles.handle_create_role(

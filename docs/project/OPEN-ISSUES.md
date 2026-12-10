@@ -548,3 +548,19 @@ with a clear error rather than silently inventing roles.
   OPPOSITE of implemented behaviour (resolver fallback, session lock order, platform
   membership gate, org LookupError, zero revisions, no business logic). Corrected.
   P1.5-DECISIONS marked superseded.
+
+## P1R-2 closure (applied 2026-12-10; execution evidence pending owner CI)
+- P12R-04a CLOSED (authored). handle_create_role requires ASSIGN for initial
+  permissions; all IAM mutation commands enforce their own capabilities.
+- P1R-B5a CLOSED (authored). Membership revocation idempotent; ADR-021 refined.
+- P1R-L9 CLOSED (authored). /config/keys requires authentication.
+- P1R-J3d CLOSED. Actions pinned to verified SHAs (GitHub API, 2026-12-10).
+- P1R-J1 STILL OPEN — owner action. CI now hard-fails without requirements.lock.
+- NEW: platform continuity (ADR-027), one-time installation (0024), inactive-org
+  policy (ADR-028), full RFC 5646 grammar, populated legacy-upgrade gate,
+  precise IntegrityError translation. All authored; NOT executed by the agent.
+- ACCEPTED RISK (owner ratification requested): unsalted identity_digest kept
+  for Phase 1 correlation; HMAC + versioned key + rotation plan is a Phase-2
+  prerequisite; no historical migration (v0 semantics preserved).
+- ADR-016 Accepted (owner P1R-2 directive) with minimum operational requirements;
+  external alerting remains a deployment prerequisite.

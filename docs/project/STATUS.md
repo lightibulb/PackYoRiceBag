@@ -1,61 +1,61 @@
 # Project Status
 
-Current phase: **P1 remediation — batches A through M delivered. Acceptance gated on owner actions below.**
-
-Last completed foundation subpart: P1.5 (fiscal + configuration), subsequently
-corrected by the comprehensive remediation below.
+Current phase: **P1R-2 closure applied via apply_p1r2.sh. Acceptance gated on
+executed CI evidence + owner actions below.**
 
 Current scope: closure. **No P2 business-module work.** ADR-025 blocks
 branch-sensitive modules until branch-level authorization exists.
 
 ## Migration chain
+Single linear history, head **0024** (installation_state singleton).
+Fresh-database upgrade, downgrade-base, re-upgrade, mid-revision (0010)
+upgrade, AND a populated-legacy upgrade test (0010 + representative data)
+are wired in CI. The populated path is a mandatory marker (legacy_upgrade).
 
-Single linear history, head **0023**. Fresh-database upgrade, full downgrade to
-base, and re-upgrade are exercised in CI, as is an upgrade from a deployed
-mid-revision (0010).
+## P1R-2 changes (authored by agent; execution evidence = owner CI)
+- P1: role creation requires ROLE_PERMISSIONS_ASSIGN for initial permissions;
+  every IAM mutation command enforces its own capability (AC-02).
+- P2: platform continuity invariant + advisory serialization (ADR-027);
+  self-revocation refused; last-admin protected; denials audited.
+- P3: one-time installation (PK-guarded singleton + advisory lock), atomic
+  bootstrap, complete-catalogue validation, installation audit event,
+  break-glass extension flag.
+- P4: complete RFC 5646 grammar (extlang, grandfathered, duplicate rejection);
+  registry validity explicitly NOT claimed; en-USA contract correction.
+- P5: centralized inactive-org write policy with explicit exemptions (ADR-028).
+- P6: populated legacy-upgrade test + mandatory CI marker.
+- P7: precise IntegrityError translation in roles/grants/users/provisioning.
+- 8.1: CI hard-fails without requirements.lock (owner must generate, Py3.12).
+- 8.2: actions pinned to GitHub-API-verified commit SHAs (2026-12-10).
+- 8.3: ADR-016 Accepted with minimum operational requirements.
+- 8.4: /config/keys now requires authentication.
+- 8.5: membership revocation idempotent (ADR-021 refinement).
+- 8.7: unsalted identity_digest retained as ACCEPTED RISK (correlation
+  purpose; audit reads already platform-gated; HMAC + key rotation is a
+  Phase-2 prerequisite; historical rows keep v0 semantics).
 
-## Permission registry
-
-47 registered capabilities: 40 organization-scoped, 7 platform-scoped.
-Classification is by code prefix, not owning module.
-
-## Remediation batch register
-
-| Batch | Scope | Verification |
-|---|---|---|
-| A | Permission registry, bootstrap policy, platform-authority protection | owner-reported CI green |
-| B | Session revocation race, canonical lock order, membership/role serialization | owner-reported CI green |
-| C | Org lifecycle integrity, ADR-025 branch deferral | owner-reported CI green |
-| D | Audit coverage, platform reads, TRUNCATE block, metadata minimization | owner-reported CI green |
-| E | Organization provisioning, fresh-install bootstrap | owner-reported CI green |
-| F | Config scope policy, IANA/BCP-47 validation, branch-identifier rejection | owner-reported CI green |
-| G | Fiscal period-type guard, year close, honest error translation | owner-reported CI green |
-| H | role.org_id FK, bidirectional scope CHECK, ORM/schema parity (0020-0023) | owner-reported CI green |
-| I | Module facades, owner-only cross-module writes, ADR-026 | owner-reported CI green |
-| J | Least-privilege CI roles, marker-union gate, OpenAPI contract | **delivered; CI result not yet captured** |
-| K | Org RFC 9457 error contract, typed provisioning schemas | owner-reported CI green |
-| L | Documentation reconciliation + anti-drift gate | owner-reported CI green |
-| M | Adversarial sweeps, error-taxonomy + audit-action gates | owner-reported CI green |
-
-**Verification honesty.** The authoring agent has no shell, no PostgreSQL and no
-Git access. Every "owner-reported CI green" above is the operator's report, not
-an execution the agent performed. No batch is claimed verified on the agent's
-own evidence.
+**Verification honesty.** The authoring agent has no shell, no PostgreSQL and
+no Git access; it executed nothing. Prior batches remain owner-reported CI
+green. P1R-2 is APPLIED, NOT VERIFIED, until the owner runs the full pipeline
+on Python 3.12 AND 3.14 against PostgreSQL 17 and records the run ids here.
 
 ## Open blockers before P2
-
-- ADR-025: branch-level authorization is **not implemented**. Branch-sensitive
-  business modules remain blocked.
-- ADR-016 remains Proposed (platform observability allowlist).
-- J verification pending; `requirements.lock` still absent (ENV-04).
-- Actions pinned to major tags, not commit SHAs.
+- ADR-025: branch-level authorization NOT implemented.
+- requirements.lock absent (ENV-04) — CI now hard-fails until generated.
+- P1R-2 executed CI evidence not yet captured.
+- Owner ratification: ADR-027 stricter self-revocation ban + break-glass flag;
+  ADR-028 policy matrix; /config/keys auth change; digest accepted risk.
 
 ## Environment
-
 Termux, Python 3.14.10. PostgreSQL absent locally; CI is authoritative.
-Run mypy as `python -m mypy` from inside `backend/` with **no path argument**.
-Local mypy reports four argon2-absence errors; argon2-cffi is installed in CI.
+Run mypy as `python -m mypy` from inside `backend/` with no path argument.
 
-Next task: owner actions only — generate and commit `requirements.lock` under
-Python 3.12; pin CI actions to verified SHAs; decide P1R-L9 (/config/keys) and
-P1R-B5a (revoke idempotency); ratify or reject ADR-016.
+Next task: owner — generate requirements.lock under Python 3.12, push, run
+full CI, record evidence, ratify the four decisions above.
+
+## Local evidence (owner-executed, Termux Python 3.14.10)
+- P1R-2 applier + lint follow-up: py_compile OK; ruff format/check clean on
+  src+tests; **212 unit+architecture tests PASSED (observed output)**.
+- mypy: only the 4 documented argon2-absence errors; zero new errors.
+- Integration, db, concurrency, legacy_upgrade, and full CI remain PENDING
+  owner execution. No DB-suite claim is made from this device.

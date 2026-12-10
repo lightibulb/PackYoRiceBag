@@ -6,15 +6,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.application.auth_service import hash_password
-from pyrb.modules.iam.application.authorization import AuthorizationContext
-from pyrb.modules.iam.domain.errors import GrantConflictError
-from pyrb.modules.iam.infrastructure.models import User
-from pyrb.platform.audit.catalogue import (
-    CATEGORY_ACCESS_CONTROL,
-    IAM_USER_CREATED,
+from pyrb.modules.iam.application.authorization import (
+    AuthorizationContext,
+    require_active_organization,
 )
+from pyrb.modules.iam.application.permissions import USERS_CREATE
+from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, GrantConflictError
+from pyrb.modules.iam.infrastructure.models import User
+from pyrb.platform.audit.catalogue import CATEGORY_ACCESS_CONTROL, IAM_USER_CREATED
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 
@@ -26,6 +28,9 @@ def handle_create_user(
     password: str,
     display_name: str,
 ) -> User:
+    if not context.has(USERS_CREATE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
     user = User(
         id=uuid7(),
         login_identity=login_identity,
@@ -48,5 +53,7 @@ def handle_create_user(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise GrantConflictError("Login identity already exists.") from exc
+        if integrity_constraint_name(exc) == "uq_user_login_identity":
+            raise GrantConflictError("Login identity already exists.") from exc
+        raise
     return user

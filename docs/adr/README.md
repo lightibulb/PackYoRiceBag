@@ -30,7 +30,7 @@ Location: `docs/architecture/P0.1/adr/` (ADR-001 .. ADR-015)
 
 | ID | Title | Status |
 |---|---|---|
-| ADR-016 | Platform observability and web kernel | Proposed |
+| ADR-016 | Platform observability and web kernel | Accepted (owner P1R-2 directive 2026-12-10) |
 | ADR-017 | Supported Python runtime range | Accepted |
 | ADR-018 | UUIDv7 generation without third-party dependency | Accepted |
 | ADR-019 | IAM authorization scoping and permission identifiers | Accepted |
@@ -41,6 +41,8 @@ Location: `docs/architecture/P0.1/adr/` (ADR-001 .. ADR-015)
 | ADR-024 | Platform authority lifecycle independence | Accepted (owner directive 2026-12-07) |
 | ADR-025 | Branch-level authorization formally deferred | Accepted (owner directive 2026-12-07) |
 | ADR-026 | Two-tier module facades and owner-only writes | Accepted (owner directive 2026-12-09) |
+| ADR-027 | Platform administrator continuity and break-glass | Accepted (owner P1R-2 directive 2026-12-10) |
+| ADR-028 | Inactive-organization operation policy | Accepted (owner P1R-2 directive 2026-12-10) |
 
 ## Promotion plan (not performed)
 

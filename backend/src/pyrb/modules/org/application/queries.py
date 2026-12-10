@@ -11,9 +11,13 @@ import uuid
 
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.org.application.dto import BranchView, WarehouseView
+from pyrb.modules.org.application.dto import BranchView, OrganizationView, WarehouseView
 from pyrb.modules.org.infrastructure.models import Branch, Warehouse
-from pyrb.modules.org.infrastructure.repositories import BranchRepository, WarehouseRepository
+from pyrb.modules.org.infrastructure.repositories import (
+    BranchRepository,
+    OrganizationRepository,
+    WarehouseRepository,
+)
 
 
 def branch_view(branch: Branch) -> BranchView:
@@ -56,3 +60,15 @@ def get_branch(session: SASession, branch_id: uuid.UUID, org_id: uuid.UUID) -> B
     """
     branch = BranchRepository(session).get_in_org(branch_id, org_id)
     return None if branch is None else branch_view(branch)
+
+
+def lock_organization_for_share(session: SASession, org_id: uuid.UUID) -> OrganizationView | None:
+    """Public locking read for foreign modules (ADR-028). DTO only.
+
+    FOR SHARE blocks a concurrent deactivation UPDATE, so a protected
+    write and a deactivation serialize on the organization row.
+    """
+    org = OrganizationRepository(session).get_for_share(org_id)
+    if org is None:
+        return None
+    return OrganizationView(id=org.id, code=org.code, name=org.name, status=org.status)

@@ -81,3 +81,7 @@ ORG_ORGANIZATION_PROVISIONED: Final = "org.organization.provisioned"
 # --- Configuration activity (Batch M: previously declared only in the module) ---
 CONFIG_VALUE_UPDATED: Final = "config.value.updated"
 CONFIG_VALUE_RESET: Final = "config.value.reset"
+
+# --- P1R-2: one-time installation + platform-continuity denials ---
+IAM_BOOTSTRAP_INSTALLATION: Final = "iam.bootstrap.installation"
+IAM_PLATFORM_ROLE_REVOKE_DENIED: Final = "iam.platform.role.revoke_denied"

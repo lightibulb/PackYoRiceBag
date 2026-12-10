@@ -1,6 +1,6 @@
 # ADR-016: Platform Observability and Web Kernel
 
-Status: Proposed (owner acceptance required; NOT self-accepted, per P0.2 D13 rule 3)
+Status: Accepted (owner P1R-2 directive, 2026-12-10)
 Date: 2026-12-03
 Supersedes: nothing. Extends the P0.2 D7 platform allowlist.
 
@@ -43,3 +43,12 @@ platform/settings, and platform/{ids,money,quantity}.py. None are created in P1.
 ## Acceptance condition
 Owner accepts or rejects. Until then, this ADR and the code it justifies are reported as a
 DECLARED DEVIATION in the P1.1 handoff, not as an approved decision.
+
+## Minimum operational requirements (P1R-2 acceptance)
+- Structured JSON logs with correlation ids (implemented, platform/log.py).
+- /healthz liveness and /readyz DB readiness (implemented).
+- Central RFC 9457 handler; no stack traces to clients (implemented).
+- pg_stat_statements per P0.F.1/07 at deploy (operational step).
+- External error alerting / uptime monitoring: DEPLOYMENT prerequisite,
+  not implemented in this repository.
+The P0.2 D7 allowlist is amended by this acceptance.

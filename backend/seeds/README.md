@@ -24,4 +24,5 @@ python -m pyrb.modules.iam.bootstrap \
   --org-code MILL01 --org-name 'My Mill'
 ```
 
-Idempotent; never overwrites a password; never auto-run.
+One-time (P1R-2): same-login repeat is a no-op; a different login is refused.
+Never overwrites a password; never auto-run. See getting-started for break-glass.

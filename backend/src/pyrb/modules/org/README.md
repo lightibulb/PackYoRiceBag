@@ -67,3 +67,9 @@ Boundary (ADR-026): this module writes ONLY `org.organization`, `org.branch`,
 `org.warehouse`. Initial-administrator rows are written by iam's own provisioning
 service inside the same transaction. `iam/bootstrap.py` creates organizations
 through `org.application.provisioning`, not by inserting org rows itself.
+
+## P1R-2 (2026-12-10)
+New public facade export: lock_organization_for_share (locking DTO read
+used by the centralized inactive-org write policy, ADR-028). Provisioning
+integrity errors translated precisely (uq_organization_code,
+uq_user_login_identity); unexpected failures propagate.

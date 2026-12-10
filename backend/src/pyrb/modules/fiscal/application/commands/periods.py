@@ -47,7 +47,11 @@ from pyrb.modules.fiscal.infrastructure.repositories import (
     FiscalPeriodRepository,
     FiscalYearRepository,
 )
-from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
+from pyrb.modules.iam import (
+    AuthorizationContext,
+    AuthorizationDeniedError,
+    require_active_organization,
+)
 from pyrb.platform.audit.catalogue import (
     CATEGORY_FISCAL,
     FISCAL_PERIOD_CLOSED,
@@ -107,6 +111,7 @@ def handle_create_period(
 ) -> FiscalPeriod:
     if perms.FISCAL_PERIODS_CREATE not in context.permissions:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
 
     if period_type not in PERIOD_TYPES:
         raise FiscalPeriodTypeError()
@@ -172,6 +177,7 @@ def handle_generate_periods(
 ) -> list[FiscalPeriod]:
     if perms.FISCAL_PERIODS_GENERATE not in context.permissions:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
 
     year = _locked_year(session, context, fiscal_year_id)
     _require_open_year(year)
@@ -227,6 +233,7 @@ def handle_close_period(
 ) -> FiscalPeriod:
     if perms.FISCAL_PERIODS_CLOSE not in context.permissions:
         raise AuthorizationDeniedError()
+    # ADR-028 exemption: closeout remains available on inactive organizations.
 
     period = FiscalPeriodRepository(session).get_for_update(period_id, context.org_id)
     if period is None:
@@ -265,6 +272,7 @@ def handle_reopen_period(
 ) -> FiscalPeriod:
     if perms.FISCAL_PERIODS_REOPEN not in context.permissions:
         raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
 
     cleaned = reason.strip()
     if not cleaned:

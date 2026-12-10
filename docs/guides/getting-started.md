@@ -94,8 +94,20 @@ python -m pyrb.modules.iam.bootstrap \
 ```
 
 This creates the organization, the org_admin role, the platform_admin role, the
-user, the membership and both grants atomically. Re-running is idempotent and
-never overwrites an existing password. It is never auto-executed.
+user, the membership and both grants atomically. Installation is ONE-TIME (P1R-2, migration 0024). Re-running with the SAME
+login and org code is a strict no-op ("already installed"); any other login
+is refused and can never create another privileged identity. It is never
+auto-executed and never overwrites a password.
+
+Break-glass / adding a platform administrator AFTER installation (trusted
+operator act, audited, ADR-027):
+```bash
+python -m pyrb.modules.iam.bootstrap --org-id <ORG_UUID> --platform-admin \
+  --confirm-platform-admin-extension --login newadmin@example.com --name "New Admin"
+```
+After upgrading an existing deployment to 0024, re-run
+`python scripts/provision_ci_roles.py` as the owner so the runtime role can
+read/insert iam.installation_state.
 
 Additional organizations are provisioned by a platform administrator through
 POST /api/v1/org/platform/organizations, which also creates the initial admin

@@ -89,3 +89,10 @@ Authorization: one policy module is shared by the edge and the application layer
 
 Audit actions `config.value.updated` and `config.value.reset` are declared in the
 central catalogue (Batch M); the module-level `ACTION_*` names are aliases.
+
+## P1R-2 (2026-12-10)
+Locale validator implements the COMPLETE RFC 5646 well-formedness grammar
+(extlang, grandfathered, duplicate singleton/variant rejection). Registry
+validity still NOT claimed. en-USA is well-formed-unregistered (contract
+correction). /config/keys now requires authentication. Org/branch writes
+require an active organization (ADR-028).

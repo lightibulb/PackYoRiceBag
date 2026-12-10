@@ -106,3 +106,13 @@ Public interface (ADR-026): foreign modules import `pyrb.modules.iam` for
 application/domain contracts and `pyrb.modules.iam.api` for HTTP wiring only.
 Cross-module writes to iam tables go through
 `iam.application.provisioning.provision_initial_admin`, which never commits.
+
+## P1R-2 (2026-12-10)
+Role creation with initial permissions requires iam:roles.permissions.assign.
+Every mutation command enforces its own capability. Platform continuity:
+ADR-027 (self-revocation refused, last-admin protected, advisory lock).
+Installation one-time via iam.installation_state (0024). Membership
+revocation idempotent (ADR-021 refinement). Inactive-org writes denied
+except revocations/closeout (ADR-028). New error codes:
+iam.platform_self_revocation, iam.platform_continuity_required,
+iam.bootstrap_already_installed, iam.bootstrap_state_invalid (all 409).

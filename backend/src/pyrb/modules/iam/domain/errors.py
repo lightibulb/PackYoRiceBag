@@ -87,3 +87,43 @@ class PlatformRevokeReasonRequiredError(AppError):
     code = "iam.platform_revoke_reason_required"
     title = "Revoke Reason Required"
     safe_detail = "Revoking platform authority requires a written justification."
+
+
+class PlatformSelfRevocationError(AppError):
+    status_code = 409
+    code = "iam.platform_self_revocation"
+    title = "Platform Self-Revocation Denied"
+    safe_detail = (
+        "Platform authority cannot be revoked by its own holder; "
+        "another platform administrator must perform this operation."
+    )
+
+
+class PlatformContinuityError(AppError):
+    status_code = 409
+    code = "iam.platform_continuity_required"
+    title = "Platform Continuity Required"
+    safe_detail = (
+        "At least one active platform administrator must remain; "
+        "this operation would remove the last one."
+    )
+
+
+class InstallationAlreadyCompleteError(AppError):
+    status_code = 409
+    code = "iam.bootstrap_already_installed"
+    title = "Installation Already Complete"
+    safe_detail = (
+        "The installation bootstrap has already run; it cannot create "
+        "additional privileged identities."
+    )
+
+
+class BootstrapStateInvalidError(AppError):
+    status_code = 409
+    code = "iam.bootstrap_state_invalid"
+    title = "Bootstrap State Invalid"
+    safe_detail = (
+        "Existing installation state is inconsistent with the bootstrap "
+        "request; see the bootstrap runbook."
+    )
