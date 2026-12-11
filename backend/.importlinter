@@ -42,6 +42,7 @@ name = mdm pure rules must stay pure (no ORM, no HTTP, no infrastructure)
 type = forbidden
 source_modules =
     pyrb.modules.mdm.application.rules
+    pyrb.modules.mdm.application.product_rules
 forbidden_modules =
     sqlalchemy
     fastapi

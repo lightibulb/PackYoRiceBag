@@ -136,3 +136,26 @@
 - Products/variants, UoM, locations, procurement, weighbridge/QC, inventory,
   production, costing, sales, AR/AP, credit/terms/advances, commissions, fleet,
   tax logic, party merging, CRM, AI matching.
+
+## P2.2 Products & Product Variants (authored; CI verification pending)
+### Added
+- mdm product catalogue: ProductCategory, Product, ProductAttribute, ProductVariant,
+  ProductVariantAttribute; migration 0026.
+- Controlled product types (goods|service); hierarchical organization-scoped
+  categories with DB cycle/self-parent/depth protection.
+- Typed attribute definitions (text/decimal/integer/boolean/enum) with append-only
+  enum options, optional numeric ranges, immutable identity fields.
+- Variants with canonical combination keys and a per-product unique constraint;
+  defining attributes and keys immutable; descriptive values updatable.
+- 7 mdm:product* permissions (frozen seed), 17 mdm.product* audit actions
+  (business category), 26 REST endpoints, advisory duplicate-name warnings.
+- Tests: unit rules/typing/frozen catalogue/migration-name gate; PG integration
+  (lifecycle, hierarchy, variants, tenant isolation, API, audit atomicity,
+  inactive org); 3 concurrency proofs.
+### Changed
+- mdm facade and api facade extended additively; import-linter purity contract
+  extended to product_rules; schema-parity and migration-history gates extended.
+### Not implemented (explicitly out of scope)
+- Units of measurement/conversions (P2.3), warehouses/locations (P2.4), governance
+  import (P2.5), inventory, production, procurement, sales, costing, accounting,
+  tax, barcode scanning, external integrations, AI classification.

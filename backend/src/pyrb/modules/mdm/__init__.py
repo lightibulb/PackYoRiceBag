@@ -21,6 +21,18 @@ if TYPE_CHECKING:
         PartyInactiveError,
         PartyNotFoundError,
     )
+    from pyrb.modules.mdm.application.product_dto import (
+        ProductAttributeView,
+        ProductCategoryView,
+        ProductVariantView,
+        ProductView,
+    )
+    from pyrb.modules.mdm.application.product_errors import (
+        ProductInactiveError,
+        ProductNotFoundError,
+    )
+    from pyrb.modules.mdm.application.product_queries import get_product, list_products
+    from pyrb.modules.mdm.application.product_rules import PRODUCT_TYPES
     from pyrb.modules.mdm.application.queries import get_party, has_active_role
     from pyrb.modules.mdm.application.rules import ROLE_CODES
 
@@ -35,9 +47,19 @@ _LAZY: dict[str, tuple[str, str]] = {
     "ROLE_CODES": ("pyrb.modules.mdm.application.rules", "ROLE_CODES"),
     "get_party": ("pyrb.modules.mdm.application.queries", "get_party"),
     "has_active_role": ("pyrb.modules.mdm.application.queries", "has_active_role"),
+    "PRODUCT_TYPES": ("pyrb.modules.mdm.application.product_rules", "PRODUCT_TYPES"),
+    "ProductAttributeView": ("pyrb.modules.mdm.application.product_dto", "ProductAttributeView"),
+    "ProductCategoryView": ("pyrb.modules.mdm.application.product_dto", "ProductCategoryView"),
+    "ProductVariantView": ("pyrb.modules.mdm.application.product_dto", "ProductVariantView"),
+    "ProductView": ("pyrb.modules.mdm.application.product_dto", "ProductView"),
+    "ProductInactiveError": ("pyrb.modules.mdm.application.product_errors", "ProductInactiveError"),
+    "ProductNotFoundError": ("pyrb.modules.mdm.application.product_errors", "ProductNotFoundError"),
+    "get_product": ("pyrb.modules.mdm.application.product_queries", "get_product"),
+    "list_products": ("pyrb.modules.mdm.application.product_queries", "list_products"),
 }
 
 __all__ = [
+    "PRODUCT_TYPES",
     "ROLE_CODES",
     "DuplicateWarning",
     "PartyAddressView",
@@ -46,8 +68,16 @@ __all__ = [
     "PartyNotFoundError",
     "PartyRoleView",
     "PartyView",
+    "ProductAttributeView",
+    "ProductCategoryView",
+    "ProductInactiveError",
+    "ProductNotFoundError",
+    "ProductVariantView",
+    "ProductView",
     "get_party",
+    "get_product",
     "has_active_role",
+    "list_products",
 ]
 
 

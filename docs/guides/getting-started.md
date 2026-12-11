@@ -138,3 +138,13 @@ After `python -m alembic upgrade head` (head 0025), on EXISTING deployments:
    `python -m pyrb.modules.iam.bootstrap --org-id <ORG_UUID> --login <existing-admin> --name <name>`
 Party APIs live under /api/v1/mdm/parties (org_id query param, session cookie +
 CSRF header). Business roles (farmer/supplier/...) are NOT authorization roles.
+
+## Products (P2.2)
+After `python -m alembic upgrade head` (head 0026), on EXISTING deployments re-run
+the org-admin bootstrap so the 7 new mdm:product* capabilities attach to org_admin
+(never overwrites a password):
+`python -m pyrb.modules.iam.bootstrap --org-id <ORG_UUID> --login <existing-admin> --name <name>`
+Product APIs live under /api/v1/mdm/products, /api/v1/mdm/product-categories and
+/api/v1/mdm/product-attributes (org_id query param, session cookie + CSRF header).
+Product categories and attribute definitions are NOT authorization roles.
+Units of measurement are NOT part of P2.2; P2.3 will add them.

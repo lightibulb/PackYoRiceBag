@@ -53,6 +53,13 @@ EXPECTED_ORG_CODES = frozenset(
         "mdm:party_roles.revoke",
         "mdm:party_contacts.manage",
         "mdm:party_addresses.manage",
+        "mdm:products.read",
+        "mdm:products.create",
+        "mdm:products.update",
+        "mdm:products.deactivate",
+        "mdm:product_categories.manage",
+        "mdm:product_variants.manage",
+        "mdm:product_attributes.manage",
     }
 )
 

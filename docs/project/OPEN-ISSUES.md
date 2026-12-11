@@ -610,3 +610,60 @@ with a clear error rather than silently inventing roles.
   nothing). Now asserts persisted created_by_id/updated_by_id equal the authenticated
   actor, id != forged id, and protected fields absent from the response. Also removed
   an unused local and a dead ternary in the P2.1 tests.
+
+## P2.2 products (authored 2026-12-11; execution pending)
+- P22-01 DECISION REQUIRING RATIFICATION: the product base/default unit is
+  DEFERRED to P2.3. No UoM abstraction exists in the repository; creating one
+  here would be a competing model. P2.3 must add the unit reference via a new
+  expand-contract migration. No unit token, dimension or conversion factor was
+  invented. A unit test asserts migration 0026 contains no UoM artefacts.
+- P22-02 DECLARED DEVIATION: category hierarchy mutations use an organization-scoped
+  advisory transaction lock (cycle/depth is a hierarchy-wide invariant, not a
+  single-row one). Follows the accepted ADR-022 D5 precedent. DB trigger is the
+  backstop. Owner awareness requested.
+- P22-03 DECISION: product/variant/category CODES are mutable (P0.3 D14 documents
+  snapshot master values, so corrections cannot rewrite history), while attribute
+  code/value_type/is_variant_defining, variant combination_key and defining values
+  are IMMUTABLE. Owner ratification requested.
+- P22-04 LIMITATION: attribute definitions are organization-wide. Adding a NEW
+  variant-defining attribute does not retroactively rekey existing variants;
+  define attributes before creating variants. Per-category applicability deferred
+  to P2.5 governance.
+- P22-05 LIMITATION: category depth capped at 8 levels (7 ancestors) in rules and
+  trigger. Technical bound, not a business policy value.
+- P22-06 Enum options are APPEND-ONLY (DB trigger). Removing an option would
+  invalidate persisted values; deactivating an attribute preserves existing values
+  and refuses new assignments.
+- P22-07 All P2.2 code/tests/migration authored; the authoring agent executed
+  NOTHING (no shell/DB/Git). On-device gates run via scripts/apply_p22_products.sh;
+  CI pending.
+- P22-08 INHERITED BLOCKER: the task premise said "P2.1 completed, CI green", but
+  STATUS.md records P2.1 CI run ids as PENDING and a local re-run as PENDING.
+  P2.2 acceptance inherits that evidence gap. Owner must supply run ids.
+- P22-09 Existing deployments: after alembic upgrade head (0026), re-run the
+  org-admin bootstrap so org_admin attaches the 7 new mdm:product* capabilities.
+  Migration 0026 grants NOTHING to roles. mdm schema grants already exist.
+
+- P22-10 FIXED (operator local run). test_no_unit_of_measurement_is_introduced scanned
+  the WHOLE migration file, so the docstring "P2.3 owns UoM" matched the token "uom".
+  Documentation was NOT deleted to satisfy the guard. The scan is now restricted to
+  AST-extracted DDL (CREATE TABLE constants + _INDEXES) and to ORM column names, with
+  non-vacuity self-checks in both directions.
+- P22-11 FIXED (same run). Product read routes used a module-level `ReadCtx` Annotated
+  alias. FastAPI resolves it, but test_route_authorization inspects each function's own
+  annotations and could not see the guard (8 routes flagged). Guards are now INLINED on
+  every read route, matching every other module. The gate was NOT weakened. CONVENTION:
+  do not hide authorization dependencies behind module-level aliases.
+- P22-12 FIXED (re-audit, would have failed PG tests). handle_create_variant flushed
+  OUTSIDE the IntegrityError boundary. The variant INSERT carries both the code and the
+  combination unique constraints, so duplicates escaped as raw IntegrityError instead of
+  mdm.variant_conflict — the P15-18 defect class. Flush + value inserts + audit + commit
+  now share ONE boundary. The flush is still required (value rows need the parent row).
+- P22-13 FIXED (re-audit). get_product_variant scanned list_variants(limit=200) to find
+  one id, so a legitimate variant beyond the first page would 404. Added keyed
+  queries.get_variant; the route uses it.
+- P22-14 FIXED (re-audit). category_ancestors raised ProductNotFoundError for a missing
+  CATEGORY and variant_attributes raised ProductNotFoundError for a missing VARIANT.
+  Now CategoryNotFoundError / VariantNotFoundError. Also removed the vacuous
+  pytest.raises(Exception, match="") assertion and narrowed normalize_code's error
+  parameter to type[AppError], dropping two type: ignore comments.
