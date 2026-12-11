@@ -1,3 +1,23 @@
+# P2.2 security: cross-tenant IDOR, composite FK rejection, immutability triggers.
+#
+# P22-15 FIX (found by CI). The previous version of
+# test_cross_tenant_relationships_rejected_by_composite_fks was wrong twice:
+#
+# 1. It read diag.constraint_name via getattr(..., "constraint_name", "").
+#    psycopg PRESENTS that attribute with value None when the error was raised
+#    by RAISE EXCEPTION (a trigger), so getattr returned None, not the ""
+#    default. pyrb.platform.errors.integrity_constraint_name already normalizes
+#    this with `or ""`; the test had reimplemented the helper incorrectly.
+#
+# 2. It claimed FK protection for an UPDATE that never reaches the FK:
+#    UPDATE mdm.product_variant SET product_id = ... is rejected FIRST by
+#    tg_product_variant_immutable. Accepting "" as a pass also let ANY unrelated
+#    failure masquerade as FK proof.
+#
+# Now: composite FKs are proven by INSERT (UPDATE triggers cannot intercept an
+# INSERT), asserting EXACT constraint names. Trigger guards are proven separately
+# by UPDATE, asserting SQLSTATE 23514 and the exact trigger message. There is no
+# "" escape hatch, so an unrelated failure cannot pass as integrity proof.
 from __future__ import annotations
 
 import pytest
@@ -19,6 +39,7 @@ from pyrb.modules.mdm.application.product_errors import (
 from pyrb.modules.mdm.infrastructure.product_models import Product, ProductVariant
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
+from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 pytestmark = [pytest.mark.db, pytest.mark.security]
@@ -116,31 +137,156 @@ def test_same_codes_coexist_and_cross_tenant_access_is_denied(db_engine) -> None
 
 
 def test_cross_tenant_relationships_rejected_by_composite_fks(db_engine) -> None:
-    (factory, _org_a, _org_b, _ca, _cb, cat_a, cat_b, _attr_a, pa, pb, va) = _seed(db_engine)
+    """Composite FK proof via INSERT.
+
+    An INSERT is used deliberately: the scope-immutability triggers are BEFORE
+    UPDATE, so an UPDATE of a scope column is rejected by the trigger and never
+    reaches the FK. Only an INSERT exercises the composite FK itself. Each case
+    supplies a LOCAL parent for every other reference, so exactly ONE FK can
+    fail and the constraint name is deterministic.
+    """
+    (factory, _org_a, org_b, _ca, cb, cat_a, _cat_b, attr_a, pa, pb, va) = _seed(db_engine)
     s = factory()
     try:
-        for stmt, params, constraint in (
+        # Local org-B attribute and variant, so the value-row cases isolate a
+        # single failing FK instead of two simultaneous ones.
+        attr_b = attributes.handle_create_attribute(
+            s, cb, code="grade", name="Grade", value_type="text", is_variant_defining=True
+        )
+        vb = variants.handle_create_variant(
+            s,
+            cb,
+            product_id=pb,
+            code="RICE-B",
+            attributes=[{"attribute_id": attr_b.id, "value": "B"}],
+        )
+        actor = cb.user_id
+        cases = (
             (
-                "UPDATE mdm.product SET category_id = :c WHERE id = :p",
-                {"c": cat_a, "p": pb},
+                "INSERT INTO mdm.product "
+                "(id, organization_id, code, name, name_normalized, product_type, "
+                " category_id, created_by_id, updated_by_id) "
+                "VALUES (:id, :org, 'XFK1', 'X', 'x', 'goods', :parent, :actor, :actor)",
+                {"id": uuid7(), "org": org_b, "parent": cat_a, "actor": actor},
                 "fk_product_category_org",
             ),
             (
-                "UPDATE mdm.product_category SET parent_id = :c WHERE id = :p",
-                {"c": cat_a, "p": cat_b},
+                "INSERT INTO mdm.product_category "
+                "(id, organization_id, code, name, parent_id, created_by_id, updated_by_id) "
+                "VALUES (:id, :org, 'XFKCAT', 'X', :parent, :actor, :actor)",
+                {"id": uuid7(), "org": org_b, "parent": cat_a, "actor": actor},
                 "fk_product_category_parent_org",
             ),
             (
-                "UPDATE mdm.product_variant SET product_id = :p WHERE id = :v",
-                {"p": pb, "v": va},
+                "INSERT INTO mdm.product_variant "
+                "(id, organization_id, product_id, code, combination_key, "
+                " created_by_id, updated_by_id) "
+                "VALUES (:id, :org, :parent, 'XFKV1', 'grade=x', :actor, :actor)",
+                {"id": uuid7(), "org": org_b, "parent": pa, "actor": actor},
                 "fk_product_variant_product_org",
             ),
-        ):
+            (
+                "INSERT INTO mdm.product_variant_attribute "
+                "(id, organization_id, variant_id, attribute_id, value_text, "
+                " created_by_id, updated_by_id) "
+                "VALUES (:id, :org, :parent, :attr, 'A', :actor, :actor)",
+                {"id": uuid7(), "org": org_b, "parent": va, "attr": attr_b.id, "actor": actor},
+                "fk_product_variant_attribute_variant_org",
+            ),
+            (
+                "INSERT INTO mdm.product_variant_attribute "
+                "(id, organization_id, variant_id, attribute_id, value_text, "
+                " created_by_id, updated_by_id) "
+                "VALUES (:id, :org, :variant, :parent, 'A', :actor, :actor)",
+                {"id": uuid7(), "org": org_b, "variant": vb.id, "parent": attr_a, "actor": actor},
+                "fk_product_variant_attribute_attribute_org",
+            ),
+        )
+        for stmt, params, constraint in cases:
             with pytest.raises((IntegrityError, ProgrammingError)) as caught:
                 s.execute(text(stmt), params)
+                s.flush()
+            name = integrity_constraint_name(caught.value)
             s.rollback()
-            name = getattr(getattr(caught.value.orig, "diag", None), "constraint_name", "")
-            assert name in (constraint, ""), (name, constraint)
+            assert name == constraint, (constraint, name, str(caught.value.orig))
+        s.expire_all()
         assert s.get(ProductVariant, va).product_id == pa
+    finally:
+        s.close()
+
+
+def test_scope_and_identity_mutation_rejected_by_triggers(db_engine) -> None:
+    """Trigger proof via UPDATE, asserting SQLSTATE and the exact message.
+
+    These are a DIFFERENT mechanism from the composite FKs above. Recording them
+    separately keeps each assertion honest about what actually rejected the write.
+    """
+    (factory, _org_a, org_b, ca, _cb, cat_a, _cat_b, attr_a, pa, pb, va) = _seed(db_engine)
+    s = factory()
+    try:
+        child = categories.handle_create_category(
+            s, ca, code="CHILD", name="Child", parent_id=cat_a
+        )
+        cases = (
+            (
+                "UPDATE mdm.product SET organization_id = :o WHERE id = :p",
+                {"o": org_b, "p": pa},
+                "mdm.product_organization_immutable",
+            ),
+            (
+                "UPDATE mdm.product SET product_type = 'service' WHERE id = :p",
+                {"p": pa},
+                "mdm.product_type_immutable",
+            ),
+            (
+                "UPDATE mdm.product_variant SET product_id = :q WHERE id = :v",
+                {"q": pb, "v": va},
+                "mdm.product_variant_scope_immutable",
+            ),
+            (
+                "UPDATE mdm.product_variant SET combination_key = 'grade=z' WHERE id = :v",
+                {"v": va},
+                "mdm.product_variant_combination_immutable",
+            ),
+            (
+                "UPDATE mdm.product_attribute SET value_type = 'integer' WHERE id = :a",
+                {"a": attr_a},
+                "mdm.product_attribute_identity_immutable",
+            ),
+            (
+                "UPDATE mdm.product_category SET parent_id = :c WHERE id = :p",
+                {"c": child.id, "p": cat_a},
+                "mdm.product_category_cycle",
+            ),
+        )
+        for stmt, params, message in cases:
+            with pytest.raises((IntegrityError, ProgrammingError)) as caught:
+                s.execute(text(stmt), params)
+                s.flush()
+            s.rollback()
+            assert getattr(caught.value.orig, "sqlstate", None) == "23514", message
+            assert message in str(caught.value.orig), str(caught.value.orig)
+        s.expire_all()
+        assert s.get(ProductVariant, va).product_id == pa
+        assert s.get(Product, pa).product_type == "goods"
+    finally:
+        s.close()
+
+
+def test_not_found_codes_for_foreign_nested_ids_under_own_product(db_engine) -> None:
+    (factory, _org_a, _org_b, ca, _cb, _cat_a, _cat_b, _attr_a, pa, _pb, _va) = _seed(db_engine)
+    s = factory()
+    try:
+        with pytest.raises(VariantNotFoundError):
+            variants.handle_set_variant_active(
+                s, ca, product_id=pa, variant_id=uuid7(), active=False
+            )
+        s.rollback()
+        with pytest.raises(AttributeNotFoundError):
+            attributes.handle_set_attribute_active(s, ca, attribute_id=uuid7(), active=False)
+        s.rollback()
+        with pytest.raises(CategoryNotFoundError):
+            categories.handle_set_category_active(s, ca, category_id=uuid7(), active=False)
+        s.rollback()
     finally:
         s.close()
