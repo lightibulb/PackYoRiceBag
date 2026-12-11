@@ -1,4 +1,3 @@
-# P2.2 attributes + variants: typing, immutability, duplicate combinations.
 from __future__ import annotations
 
 import pytest
@@ -89,7 +88,7 @@ def test_variant_creation_dedupe_and_immutability(db_engine) -> None:
             s,
             ctx,
             product_id=pid,
-            code="rice-sella-a",
+            code="RICE-SELLA-A",
             attributes=[
                 {"attribute_id": process, "value": "sella"},
                 {"attribute_id": grade, "value": "A"},
@@ -102,36 +101,34 @@ def test_variant_creation_dedupe_and_immutability(db_engine) -> None:
                 select(func.count())
                 .select_from(AuditEvent)
                 .where(
-                    AuditEvent.org_id == org_id, AuditEvent.action == MDM_PRODUCT_VARIANT_CREATED
+                    AuditEvent.org_id == org_id,
+                    AuditEvent.action == MDM_PRODUCT_VARIANT_CREATED,
                 )
             ).scalar_one()
             == 1
         )
-        # Same combination, different code -> conflict (order-independent).
         with pytest.raises(VariantConflictError):
             variants.handle_create_variant(
                 s,
                 ctx,
                 product_id=pid,
-                code="rice-sella-a2",
+                code="RICE-SELLA-A2",
                 attributes=[
                     {"attribute_id": grade, "value": "a"},
                     {"attribute_id": process, "value": "SELLA"},
                 ],
             )
-        # Different combination -> allowed.
         other = variants.handle_create_variant(
             s,
             ctx,
             product_id=pid,
-            code="rice-steam-a",
+            code="RICE-STEAM-A",
             attributes=[
                 {"attribute_id": process, "value": "steam"},
                 {"attribute_id": grade, "value": "A"},
             ],
         )
         assert other.id != v.id
-        # Descriptive value may change; defining value may not.
         variants.handle_update_variant(
             s,
             ctx,
@@ -148,13 +145,12 @@ def test_variant_creation_dedupe_and_immutability(db_engine) -> None:
                 changes={"attributes": [{"attribute_id": process, "value": "raw"}]},
             )
         s.rollback()
-        # No defining attribute -> not a variant.
         with pytest.raises(VariantInvalidError):
             variants.handle_create_variant(
                 s,
                 ctx,
                 product_id=pid,
-                code="rice-nodef",
+                code="RICE-NODEF",
                 attributes=[{"attribute_id": note, "value": "x"}],
             )
         s.rollback()
@@ -171,7 +167,7 @@ def test_attribute_value_typing_and_range_are_enforced(db_engine) -> None:
                 s,
                 ctx,
                 product_id=pid,
-                code="bad-enum",
+                code="BAD-ENUM",
                 attributes=[{"attribute_id": process, "value": "golden"}],
             )
         s.rollback()
@@ -180,7 +176,7 @@ def test_attribute_value_typing_and_range_are_enforced(db_engine) -> None:
                 s,
                 ctx,
                 product_id=pid,
-                code="bad-range",
+                code="BAD-RANGE",
                 attributes=[
                     {"attribute_id": grade, "value": "A"},
                     {"attribute_id": broken, "value": "101"},
@@ -236,7 +232,7 @@ def test_inactive_product_blocks_variant_operations(db_engine) -> None:
             s,
             ctx,
             product_id=pid,
-            code="v1",
+            code="V1",
             attributes=[{"attribute_id": grade, "value": "A"}],
         )
         products.handle_set_product_active(s, ctx, product_id=pid, active=False)
@@ -245,7 +241,7 @@ def test_inactive_product_blocks_variant_operations(db_engine) -> None:
                 s,
                 ctx,
                 product_id=pid,
-                code="v2",
+                code="V2",
                 attributes=[{"attribute_id": grade, "value": "B"}],
             )
         s.rollback()

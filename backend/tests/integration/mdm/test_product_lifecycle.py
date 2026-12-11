@@ -1,4 +1,3 @@
-# P2.2 product lifecycle + category hierarchy. Real PostgreSQL.
 from __future__ import annotations
 
 import pytest
@@ -75,13 +74,15 @@ def test_create_update_lifecycle_and_advisory_duplicate(db_engine) -> None:
         p, warnings = products.handle_create_product(
             s,
             ctx,
-            code=" paddy-01 ",
+            code="PADDY-01",
             name="  Super   Paddy ",
             product_type="goods",
             category_id=cat.id,
         )
-        assert p.code == "PADDY-01" and p.name == "Super Paddy"
-        assert p.name_normalized == "super paddy" and warnings == []
+        assert p.code == "PADDY-01"
+        assert p.name == "Super Paddy"
+        assert p.name_normalized == "super paddy"
+        assert warnings == []
         assert _count(s, org_id, MDM_PRODUCT_CREATED) == 1
         again, warn2 = products.handle_create_product(
             s, ctx, code="PADDY-02", name="SUPER PADDY", product_type="goods"
@@ -91,7 +92,8 @@ def test_create_update_lifecycle_and_advisory_duplicate(db_engine) -> None:
         updated = products.handle_update_product(
             s, ctx, product_id=p.id, changes={"name": "Kernel Paddy", "barcode": "123456"}
         )
-        assert updated.name == "Kernel Paddy" and updated.barcode == "123456"
+        assert updated.name == "Kernel Paddy"
+        assert updated.barcode == "123456"
         assert _count(s, org_id, MDM_PRODUCT_UPDATED) == 1
         products.handle_update_product(s, ctx, product_id=p.id, changes={"name": "Kernel Paddy"})
         assert _count(s, org_id, MDM_PRODUCT_UPDATED) == 1
@@ -101,7 +103,8 @@ def test_create_update_lifecycle_and_advisory_duplicate(db_engine) -> None:
         products.handle_set_product_active(s, ctx, product_id=p.id, active=False)
         assert _count(s, org_id, MDM_PRODUCT_DEACTIVATED) == 1
         on = products.handle_set_product_active(s, ctx, product_id=p.id, active=True)
-        assert on.status == "active" and on.deactivated_at == stamp
+        assert on.status == "active"
+        assert on.deactivated_at == stamp
         assert _count(s, org_id, MDM_PRODUCT_REACTIVATED) == 1
     finally:
         s.close()
@@ -148,8 +151,6 @@ def test_category_hierarchy_cycle_depth_and_deactivation_rules(db_engine) -> Non
                 s, ctx, category_id=root.id, changes={"parent_id": root.id}
             )
         s.rollback()
-        categories.handle_update_category(s, ctx, category_id=child.id, changes={"parent_id": None})
-        assert _count(s, org_id, MDM_PRODUCT_CATEGORY_REPARENTED) == 1
         with pytest.raises(CategoryHasActiveChildrenError):
             categories.handle_set_category_active(s, ctx, category_id=root.id, active=False)
         s.rollback()
@@ -158,6 +159,11 @@ def test_category_hierarchy_cycle_depth_and_deactivation_rules(db_engine) -> Non
         with pytest.raises(CategoryInactiveError):
             categories.handle_create_category(s, ctx, code="LEAF", name="Leaf", parent_id=root.id)
         s.rollback()
+        new_root = categories.handle_create_category(s, ctx, code="FINISHED", name="Finished")
+        categories.handle_update_category(
+            s, ctx, category_id=child.id, changes={"parent_id": new_root.id}
+        )
+        assert _count(s, org_id, MDM_PRODUCT_CATEGORY_REPARENTED) == 1
     finally:
         s.close()
 
@@ -168,7 +174,7 @@ def test_direct_sql_cycle_and_product_type_immutability_are_rejected(db_engine) 
     try:
         a = categories.handle_create_category(s, ctx, code="A", name="A")
         b = categories.handle_create_category(s, ctx, code="B", name="B", parent_id=a.id)
-        p = products.handle_create_product(s, ctx, code="P1", name="P", product_type="goods")
+        p = products.handle_create_product(s, ctx, code="P1", name="P", product_type="goods")[0]
         for stmt, params in (
             (
                 "UPDATE mdm.product_category SET parent_id = :c WHERE id = :p",

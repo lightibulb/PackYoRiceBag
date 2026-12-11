@@ -45,7 +45,7 @@ VALUE_TYPES: Final = frozenset(
 )
 RANGED_VALUE_TYPES: Final = frozenset({VALUE_TYPE_DECIMAL, VALUE_TYPE_INTEGER})
 
-MAX_CATEGORY_ANCESTORS: Final = 7  # 8 levels including the node; matches trigger
+MAX_CATEGORY_ANCESTORS: Final = 7
 MAX_COMBINATION_KEY_LENGTH: Final = 1000
 MAX_TEXT_VALUE_LENGTH: Final = 255
 
@@ -55,8 +55,6 @@ _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
 
 @dataclass(frozen=True)
 class AttributeValue:
-    """One typed value plus its canonical dedupe token."""
-
     value_text: str | None
     value_decimal: Decimal | None
     value_integer: int | None
@@ -66,7 +64,6 @@ class AttributeValue:
 
 
 def normalize_code(value: Any, *, field: str, max_length: int, error: type[AppError]) -> str:
-    """Trim, uppercase, restrict charset. Org-scoped uniqueness is a DB constraint."""
     if not isinstance(value, str):
         raise error(f"{field} must be a string.")
     cleaned = value.strip().upper()
@@ -76,7 +73,6 @@ def normalize_code(value: Any, *, field: str, max_length: int, error: type[AppEr
 
 
 def normalize_identifier(value: Any, *, field: str, max_length: int = 40) -> str:
-    """Lowercase snake identifier. Used in combination keys, so it is immutable."""
     if not isinstance(value, str):
         raise AttributeInvalidError(f"{field} must be a string.")
     cleaned = value.strip().lower()
@@ -94,7 +90,6 @@ def normalize_category_name(value: Any) -> str:
 
 
 def normalized_name_key(name: str) -> str:
-    """Advisory duplicate-detection key. Display case is preserved."""
     return name.casefold()
 
 
@@ -111,7 +106,6 @@ def validate_value_type(value_type: Any) -> str:
 
 
 def normalize_options(value_type: str, options: Any) -> list[dict[str, str]] | None:
-    """Controlled enumeration. Options are append-only after creation (DB trigger)."""
     if value_type != VALUE_TYPE_ENUM:
         if options is not None:
             raise AttributeInvalidError("options are only valid for enum attributes.")
@@ -127,8 +121,9 @@ def normalize_options(value_type: str, options: Any) -> list[dict[str, str]] | N
         if code in seen:
             raise AttributeInvalidError("Duplicate option code.")
         seen.add(code)
+        raw_label = item.get("label")
         label = normalize_required_text(
-            item.get("label", code),
+            raw_label if raw_label is not None else code,
             field="option label",
             max_length=255,
             error=AttributeInvalidError,
@@ -138,7 +133,6 @@ def normalize_options(value_type: str, options: Any) -> list[dict[str, str]] | N
 
 
 def merge_options(existing: Sequence[dict[str, str]], additions: Any) -> list[dict[str, str]]:
-    """Append-only merge. Removing an option would invalidate persisted values."""
     merged = list(existing)
     known = {o["code"] for o in merged}
     for item in normalize_options(VALUE_TYPE_ENUM, additions) or []:
@@ -183,7 +177,6 @@ def normalize_attribute_value(
     min_value: Decimal | None,
     max_value: Decimal | None,
 ) -> AttributeValue:
-    """Validate one value against its definition and produce a dedupe token."""
     if value_type == VALUE_TYPE_TEXT:
         text = normalize_required_text(
             raw,
@@ -229,11 +222,6 @@ def _check_range(number: Decimal, min_value: Decimal | None, max_value: Decimal 
 
 
 def combination_key(items: Sequence[tuple[str, str]]) -> str:
-    """Deterministic identity of a variant's DEFINING attributes.
-
-    Requires at least one defining attribute: a variant that distinguishes
-    nothing is not a variant. Immutable once persisted (DB trigger).
-    """
     if not items:
         raise VariantInvalidError("A variant requires at least one variant-defining attribute.")
     ordered = sorted(items, key=lambda pair: pair[0])

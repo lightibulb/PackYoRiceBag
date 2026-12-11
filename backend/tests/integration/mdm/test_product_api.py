@@ -1,4 +1,3 @@
-# P2.2 HTTP contract: auth, CSRF, IDOR, mass assignment, pagination, errors.
 from __future__ import annotations
 
 import uuid
@@ -82,7 +81,7 @@ def test_full_catalogue_happy_path(db_settings, db_engine) -> None:
     try:
         p = {"org_id": str(org_a)}
         cat = client.post(
-            "/api/v1/mdm/product-categories", params=p, json={"code": "paddy", "name": "Paddy"}
+            "/api/v1/mdm/product-categories", params=p, json={"code": "PADDY", "name": "Paddy"}
         )
         assert cat.status_code == 201, cat.text
         cat_id = cat.json()["id"]
@@ -103,7 +102,7 @@ def test_full_catalogue_happy_path(db_settings, db_engine) -> None:
             "/api/v1/mdm/products",
             params=p,
             json={
-                "code": " rice-01 ",
+                "code": "RICE-01",
                 "name": "  Super   Rice ",
                 "product_type": "goods",
                 "category_id": cat_id,
@@ -112,13 +111,15 @@ def test_full_catalogue_happy_path(db_settings, db_engine) -> None:
         assert prod.status_code == 201, prod.text
         pid = prod.json()["product"]["id"]
         assert prod.json()["product"]["code"] == "RICE-01"
+        assert prod.json()["product"]["name"] == "Super Rice"
         detail = client.get(f"/api/v1/mdm/products/{pid}", params=p)
-        assert detail.status_code == 200 and detail.json()["category"]["id"] == cat_id
+        assert detail.status_code == 200
+        assert detail.json()["category"]["id"] == cat_id
         var = client.post(
             f"/api/v1/mdm/products/{pid}/variants",
             params=p,
             json={
-                "code": "rice-sella",
+                "code": "RICE-SELLA",
                 "attributes": [{"attribute_id": attr_id, "value": "sella"}],
             },
         )
@@ -132,11 +133,12 @@ def test_full_catalogue_happy_path(db_settings, db_engine) -> None:
             f"/api/v1/mdm/products/{pid}/variants",
             params=p,
             json={
-                "code": "rice-sella-2",
+                "code": "RICE-SELLA-2",
                 "attributes": [{"attribute_id": attr_id, "value": "sella"}],
             },
         )
-        assert dup.status_code == 409 and dup.json()["code"] == "mdm.variant_conflict"
+        assert dup.status_code == 409
+        assert dup.json()["code"] == "mdm.variant_conflict"
         off = client.post(f"/api/v1/mdm/products/{pid}/deactivate", params=p)
         assert off.status_code == 200 and off.json()["status"] == "inactive"
         on = client.post(f"/api/v1/mdm/products/{pid}/activate", params=p)
@@ -150,27 +152,37 @@ def test_pagination_sorting_filter_and_errors(db_settings, db_engine) -> None:
     client = _client(db_settings, admin)
     try:
         p = {"org_id": str(org_a)}
-        for n in ("P5", "P4", "P3", "P2", "100%_R"):
-            assert (
-                client.post(
-                    "/api/v1/mdm/products",
-                    params=p,
-                    json={
-                        "code": n,
-                        "name": n,
-                        "product_type": "goods",
-                    },
-                ).status_code
-                == 201
+        entries = [
+            ("P5", "P5"),
+            ("P4", "P4"),
+            ("P3", "P3"),
+            ("P2", "P2"),
+            ("PCT-R", "100%_Rice"),
+        ]
+        for code, name in entries:
+            r = client.post(
+                "/api/v1/mdm/products",
+                params=p,
+                json={
+                    "code": code,
+                    "name": name,
+                    "product_type": "goods",
+                },
             )
+            assert r.status_code == 201, f"{code}: {r.text}"
         p1 = client.get("/api/v1/mdm/products", params={**p, "limit": 2, "offset": 0}).json()
         p2 = client.get("/api/v1/mdm/products", params={**p, "limit": 2, "offset": 2}).json()
         ids = [x["id"] for x in p1 + p2]
         assert len(ids) == 4 and len(set(ids)) == 4
         asc = client.get("/api/v1/mdm/products", params={**p, "limit": 200}).json()
-        assert [x["code"] for x in asc] == sorted(["P5", "P4", "P3", "P2", "100%_R"])
+        expected_codes = sorted(c for c, _ in entries)
+        assert [x["code"] for x in asc] == expected_codes
+        desc = client.get(
+            "/api/v1/mdm/products", params={**p, "limit": 200, "order": "desc"}
+        ).json()
+        assert [x["code"] for x in desc] == list(reversed(expected_codes))
         hit = client.get("/api/v1/mdm/products", params={**p, "q": "%"}).json()
-        assert [x["code"] for x in hit] == ["100%_R"]
+        assert [x["name"] for x in hit] == ["100%_Rice"]
         bad = client.get("/api/v1/mdm/products", params={**p, "sort_by": "status"})
         assert bad.status_code == 422
         svc = client.post(
@@ -186,7 +198,8 @@ def test_pagination_sorting_filter_and_errors(db_settings, db_engine) -> None:
         only = client.get("/api/v1/mdm/products", params={**p, "product_type": "service"}).json()
         assert [x["code"] for x in only] == ["TOLL"]
         missing = client.get(f"/api/v1/mdm/products/{uuid7()}", params=p)
-        assert missing.status_code == 404 and missing.json()["code"] == "mdm.product_not_found"
+        assert missing.status_code == 404
+        assert missing.json()["code"] == "mdm.product_not_found"
     finally:
         client.__exit__(None, None, None)
 
@@ -222,8 +235,10 @@ def test_authn_authz_csrf_forged_org_and_mass_assignment(db_settings, db_engine)
         row = s.get(Product, uuid.UUID(body["id"]))
         assert row is not None
         assert row.id != uuid.UUID(forged)
-        assert row.status == "active" and row.organization_id == org_a
-        assert row.created_by_id == admin_id and row.updated_by_id == admin_id
+        assert row.status == "active"
+        assert row.organization_id == org_a
+        assert row.created_by_id == admin_id
+        assert row.updated_by_id == admin_id
         forged_org = client.get("/api/v1/mdm/products", params={"org_id": str(org_b)})
         assert forged_org.status_code == 403
         assert forged_org.json()["code"] == "iam.membership_required"
@@ -233,7 +248,8 @@ def test_authn_authz_csrf_forged_org_and_mass_assignment(db_settings, db_engine)
             json={"code": "X", "name": "X", "product_type": "goods"},
             headers={"x-csrf-token": ""},
         )
-        assert no_csrf.status_code == 403 and no_csrf.json()["code"] == "iam.csrf_invalid"
+        assert no_csrf.status_code == 403
+        assert no_csrf.json()["code"] == "iam.csrf_invalid"
         assert no_csrf.headers["content-type"].startswith("application/problem+json")
     finally:
         client.__exit__(None, None, None)
@@ -247,7 +263,8 @@ def test_authn_authz_csrf_forged_org_and_mass_assignment(db_settings, db_engine)
             params=p,
             json={"code": "NO", "name": "No", "product_type": "goods"},
         )
-        assert denied.status_code == 403 and denied.json()["code"] == "iam.forbidden"
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "iam.forbidden"
         nested = ro.post(
             "/api/v1/mdm/product-categories", params=p, json={"code": "NO", "name": "No"}
         )

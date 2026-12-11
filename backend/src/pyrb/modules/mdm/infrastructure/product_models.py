@@ -205,7 +205,9 @@ class ProductAttribute(Base):
     is_variant_defining: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
-    options: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
+    options: Mapped[list[dict[str, str]] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     min_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     max_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     is_active: Mapped[bool] = mapped_column(

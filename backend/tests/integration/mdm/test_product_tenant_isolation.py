@@ -1,4 +1,3 @@
-# P2.2 security: cross-tenant IDOR + composite FK rejection at the DB layer.
 from __future__ import annotations
 
 import pytest

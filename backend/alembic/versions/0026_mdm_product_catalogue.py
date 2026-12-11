@@ -26,6 +26,7 @@ inventory condition, ownership, reservation and valuation are NOT product states
 Operator note: after upgrading an existing deployment, re-run the org-admin
 bootstrap so org_admin attaches the new mdm:product* capabilities.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -225,13 +226,13 @@ _INDEXES = (
     "CREATE INDEX ix_product_org_name ON mdm.product (organization_id, name)",
     "CREATE INDEX ix_product_org_normalized_name ON mdm.product (organization_id, name_normalized)",
     "CREATE INDEX ix_product_category_id ON mdm.product (category_id)",
-    "CREATE UNIQUE INDEX uq_product_org_external_ref ON mdm.product (organization_id, external_ref) WHERE external_ref IS NOT NULL",
-    "CREATE INDEX ix_product_org_barcode ON mdm.product (organization_id, barcode) WHERE barcode IS NOT NULL",
+    "CREATE UNIQUE INDEX uq_product_org_external_ref ON mdm.product (organization_id, external_ref) WHERE external_ref IS NOT NULL",  # noqa: E501
+    "CREATE INDEX ix_product_org_barcode ON mdm.product (organization_id, barcode) WHERE barcode IS NOT NULL",  # noqa: E501
     "CREATE INDEX ix_product_attribute_organization_id ON mdm.product_attribute (organization_id)",
     "CREATE INDEX ix_product_variant_product_id ON mdm.product_variant (product_id)",
     "CREATE INDEX ix_product_variant_organization_id ON mdm.product_variant (organization_id)",
-    "CREATE INDEX ix_product_variant_attribute_variant_id ON mdm.product_variant_attribute (variant_id)",
-    "CREATE INDEX ix_product_variant_attribute_attribute_id ON mdm.product_variant_attribute (attribute_id)",
+    "CREATE INDEX ix_product_variant_attribute_variant_id ON mdm.product_variant_attribute (variant_id)",  # noqa: E501
+    "CREATE INDEX ix_product_variant_attribute_attribute_id ON mdm.product_variant_attribute (attribute_id)",  # noqa: E501
 )
 
 _PRODUCT_IMMUTABLE = """
@@ -412,20 +413,33 @@ FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_variant_attribute_guard()
 # Frozen RFC 9562 version-7 shaped constants. Descriptions MUST match
 # mdm/application/product_permissions.py (contract test pins both).
 _PERMISSIONS: tuple[tuple[str, str, str], ...] = (
-    ("01936f00-0000-7000-8000-0000000001c1", "mdm:products.read",
-     "List and view products, categories, attributes and variants."),
-    ("01936f00-0000-7000-8000-0000000001c2", "mdm:products.create",
-     "Create a product record."),
-    ("01936f00-0000-7000-8000-0000000001c3", "mdm:products.update",
-     "Update product fields and reactivate a product."),
-    ("01936f00-0000-7000-8000-0000000001c4", "mdm:products.deactivate",
-     "Deactivate a product."),
-    ("01936f00-0000-7000-8000-0000000001c5", "mdm:product_categories.manage",
-     "Create and manage product categories and their hierarchy."),
-    ("01936f00-0000-7000-8000-0000000001c6", "mdm:product_variants.manage",
-     "Create and manage product variants."),
-    ("01936f00-0000-7000-8000-0000000001c7", "mdm:product_attributes.manage",
-     "Create and manage product attribute definitions."),
+    (
+        "01936f00-0000-7000-8000-0000000001c1",
+        "mdm:products.read",
+        "List and view products, categories, attributes and variants.",
+    ),
+    ("01936f00-0000-7000-8000-0000000001c2", "mdm:products.create", "Create a product record."),
+    (
+        "01936f00-0000-7000-8000-0000000001c3",
+        "mdm:products.update",
+        "Update product fields and reactivate a product.",
+    ),
+    ("01936f00-0000-7000-8000-0000000001c4", "mdm:products.deactivate", "Deactivate a product."),
+    (
+        "01936f00-0000-7000-8000-0000000001c5",
+        "mdm:product_categories.manage",
+        "Create and manage product categories and their hierarchy.",
+    ),
+    (
+        "01936f00-0000-7000-8000-0000000001c6",
+        "mdm:product_variants.manage",
+        "Create and manage product variants.",
+    ),
+    (
+        "01936f00-0000-7000-8000-0000000001c7",
+        "mdm:product_attributes.manage",
+        "Create and manage product attribute definitions.",
+    ),
 )
 
 
@@ -462,11 +476,19 @@ def downgrade() -> None:
     # reference the capabilities. Intentional: remove grants first (0004 pattern).
     for _, code, _ in _PERMISSIONS:
         bind.execute(sa.text("DELETE FROM iam.permission WHERE code = :code"), {"code": code})
-    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_variant_attribute_guard ON mdm.product_variant_attribute"))
+    op.execute(
+        sa.text(
+            "DROP TRIGGER IF EXISTS tg_product_variant_attribute_guard ON mdm.product_variant_attribute"  # noqa: E501
+        )
+    )
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_variant_attribute_guard()"))
-    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_variant_immutable ON mdm.product_variant"))
+    op.execute(
+        sa.text("DROP TRIGGER IF EXISTS tg_product_variant_immutable ON mdm.product_variant")
+    )
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_variant_immutable()"))
-    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_attribute_guard ON mdm.product_attribute"))
+    op.execute(
+        sa.text("DROP TRIGGER IF EXISTS tg_product_attribute_guard ON mdm.product_attribute")
+    )
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_attribute_guard()"))
     op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_category_guard ON mdm.product_category"))
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_category_guard()"))
