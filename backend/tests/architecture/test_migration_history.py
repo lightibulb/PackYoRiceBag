@@ -46,7 +46,7 @@ def test_history_is_a_single_linear_chain() -> None:
 
 def test_merged_seed_migrations_keep_frozen_literals() -> None:
     """0004 and 0010+ must not import the runtime catalogue or id generator."""
-    for name in ("0004", "0010", "0012", "0014", "0015", "0017", "0018", "0019"):
+    for name in ("0004", "0010", "0012", "0014", "0015", "0017", "0018", "0019", "0025"):
         matches = list(VERSIONS.glob(f"{name}_*.py"))
         assert matches, f"missing revision {name}"
         text = matches[0].read_text(encoding="utf-8")

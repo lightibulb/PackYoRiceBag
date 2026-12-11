@@ -41,7 +41,7 @@ def test_adr_register_lists_every_adr_file() -> None:
 
 
 def test_every_module_has_a_charter() -> None:
-    for owner in ("iam", "org", "fiscal", "config"):
+    for owner in ("iam", "org", "fiscal", "config", "mdm"):
         assert (MODULES / owner / "README.md").is_file(), f"{owner} charter missing"
 
 

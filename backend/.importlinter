@@ -36,3 +36,13 @@ forbidden_modules =
     pyrb.modules.fiscal.infrastructure
     pyrb.modules.fiscal.application
     pyrb.modules.fiscal.api
+
+[importlinter:contract:mdm-rules-purity]
+name = mdm pure rules must stay pure (no ORM, no HTTP, no infrastructure)
+type = forbidden
+source_modules =
+    pyrb.modules.mdm.application.rules
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.modules.mdm.infrastructure

@@ -129,3 +129,12 @@ Triggers are defense in depth; privileges are the primary guarantee.
 
 `tzdata` is a declared dependency. Without it, IANA timezone validation cannot
 run on platforms that ship no system zone database (including Termux).
+
+## Parties (P2.1)
+After `python -m alembic upgrade head` (head 0025), on EXISTING deployments:
+1. Re-run `python scripts/provision_ci_roles.py` as the owner (mdm grants).
+2. Attach the new mdm:* capabilities to org_admin by re-running the bootstrap
+   (never overwrites a password):
+   `python -m pyrb.modules.iam.bootstrap --org-id <ORG_UUID> --login <existing-admin> --name <name>`
+Party APIs live under /api/v1/mdm/parties (org_id query param, session cookie +
+CSRF header). Business roles (farmer/supplier/...) are NOT authorization roles.

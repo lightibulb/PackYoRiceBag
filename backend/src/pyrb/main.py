@@ -20,6 +20,7 @@ from pyrb.modules.iam.api.audit_routes import router as audit_router
 from pyrb.modules.iam.api.platform_audit_routes import router as platform_audit_router
 from pyrb.modules.iam.api.routes import router as iam_router
 from pyrb.modules.iam.application.rate_limit import TokenBucket
+from pyrb.modules.mdm.api.routes import router as mdm_router
 from pyrb.modules.org.api.routes import router as org_router
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
@@ -80,5 +81,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(platform_audit_router)
     application.include_router(fiscal_router)
     application.include_router(config_router)
+    application.include_router(mdm_router)
 
     return application

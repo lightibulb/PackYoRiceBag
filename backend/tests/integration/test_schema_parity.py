@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from pyrb.modules.config.infrastructure import models as config_models
 from pyrb.modules.fiscal.infrastructure import models as fiscal_models
 from pyrb.modules.iam.infrastructure import models as iam_models
+from pyrb.modules.mdm.infrastructure import models as mdm_models
 from pyrb.modules.org.infrastructure import models as org_models
 from pyrb.platform.audit import models as audit_models
 
@@ -36,6 +37,10 @@ _TABLES = (
     fiscal_models.FiscalYear.__table__,
     fiscal_models.FiscalPeriod.__table__,
     config_models.SettingValue.__table__,
+    mdm_models.Party.__table__,
+    mdm_models.PartyRole.__table__,
+    mdm_models.PartyContact.__table__,
+    mdm_models.PartyAddress.__table__,
 )
 
 _CONSTRAINT_SQL = text(

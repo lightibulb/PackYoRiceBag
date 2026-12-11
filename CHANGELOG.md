@@ -113,3 +113,26 @@
 - requirements.lock still absent (owner action; CI blocks until generated).
 - identity_digest unsalted (accepted risk, owner ratification requested).
 - Branch-level authorization NOT implemented (ADR-025).
+
+## P2.1 Parties & Business Relationships (authored, re-audited; CI verification pending)
+### Added
+- mdm module (lean): Party, PartyRole, PartyContact, PartyAddress; migration 0025.
+- Organization-owned tenancy: composite child FKs + scope/type/role-code
+  immutability triggers; one-primary-active partial unique indexes.
+- Controlled role catalogue (customer/supplier/farmer/broker/transporter/
+  service_provider); assign=create-or-reactivate; soft deactivate; audit history.
+- 8 mdm:* permissions (frozen seed), 14 mdm.* audit actions (business category),
+  18 REST endpoints, advisory duplicate warnings, external_ref per-org uniqueness.
+- Tests: unit rules/catalogues/migration-name gate; PG integration incl. API,
+  IDOR, mass assignment, audit atomicity, inactive-org policy; 5 concurrency proofs.
+### Changed
+- Redaction: `phone` substring added (defense in depth).
+- provision_ci_roles.py: mdm schema grants. Architecture gates extended additively.
+### Re-audit fixes (vs first authoring)
+- F1 primary-switch flush ordering (integrity bug); F2 Pydantic model order;
+  F3 route imports; F4 error classes; F5 child org FK indexes; F6 coded guards;
+  F7 local drift gate; F8 explicit markers.
+### Not implemented (explicitly out of scope)
+- Products/variants, UoM, locations, procurement, weighbridge/QC, inventory,
+  production, costing, sales, AR/AP, credit/terms/advances, commissions, fleet,
+  tax logic, party merging, CRM, AI matching.

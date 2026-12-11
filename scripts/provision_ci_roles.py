@@ -37,14 +37,14 @@ STATEMENTS: tuple[str, ...] = (
     END
     $$;
     """,
-    "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit TO pyrb_app, pyrb_report",
-    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, org, fiscal, config TO pyrb_app",
+    "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit, mdm TO pyrb_app, pyrb_report",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, org, fiscal, config, mdm TO pyrb_app",
     "GRANT SELECT, INSERT ON audit.event TO pyrb_app",
     "REVOKE UPDATE, DELETE, TRUNCATE ON audit.event FROM pyrb_app",
     "GRANT SELECT ON public.alembic_version TO pyrb_app, pyrb_report",
-    "GRANT SELECT ON ALL TABLES IN SCHEMA iam, org, fiscal, config, audit TO pyrb_report",
-    "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA iam, org, fiscal, config, audit FROM pyrb_report",
-    "REVOKE CREATE ON SCHEMA iam, org, fiscal, config, audit FROM pyrb_app, pyrb_report",
+    "GRANT SELECT ON ALL TABLES IN SCHEMA iam, org, fiscal, config, audit, mdm TO pyrb_report",
+    "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA iam, org, fiscal, config, audit, mdm FROM pyrb_report",
+    "REVOKE CREATE ON SCHEMA iam, org, fiscal, config, audit, mdm FROM pyrb_app, pyrb_report",
 )
 
 

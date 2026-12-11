@@ -76,3 +76,20 @@ def test_setting_key_identifier_is_preserved() -> None:
     out = redact_metadata({"setting_key": "org.locale", "scope": "organization"})
     assert out["setting_key"] == "org.locale"
     assert out["scope"] == "organization"
+
+
+def test_phone_fields_are_redacted() -> None:
+    """P2.1 defense in depth: mdm never emits phone values, but any future
+    caller that does must be redacted. Evidence ids survive."""
+    out = redact_metadata(
+        {
+            "phone": "+923001234567",
+            "phone_normalized": "923001234567",
+            "party_id": "abc",
+            "changed_fields": ["phone"],
+        }
+    )
+    assert out["phone"] == REDACTED
+    assert out["phone_normalized"] == REDACTED
+    assert out["party_id"] == "abc"
+    assert out["changed_fields"] == ["phone"]

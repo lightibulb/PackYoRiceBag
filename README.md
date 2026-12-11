@@ -14,7 +14,7 @@ Rice-mill ERP. Modular monolith: FastAPI (sync) + SQLAlchemy 2.0 + PostgreSQL 17
 See docs/guides/getting-started.md.
 
 ## Layout
-- backend/src/pyrb/ - application: platform kernel plus iam, org, fiscal, config modules
+- backend/src/pyrb/ - application: platform kernel plus iam, org, fiscal, config, mdm modules
 - backend/tests/ - unit / integration / architecture (real PostgreSQL)
 - backend/alembic/ - single migration history
 - scripts/ - dev and quality entrypoints

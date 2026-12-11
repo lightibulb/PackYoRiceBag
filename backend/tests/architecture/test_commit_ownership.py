@@ -16,6 +16,7 @@ ALLOWED_PREFIXES = (
     "modules/org/application/commands/",
     "modules/fiscal/application/commands/",
     "modules/config/application/commands/",
+    "modules/mdm/application/commands/",
 )
 ALLOWED_FILES = {
     "main.py",

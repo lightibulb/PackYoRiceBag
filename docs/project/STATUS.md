@@ -1,66 +1,69 @@
 # Project Status
 
-Current phase: **P1R-2 closure applied. CI evidence PENDING (run ids not supplied).**
-Current scope: closure complete. **No P2 business-module work has begun.**
-ADR-025 blocks branch-sensitive modules until branch-level authorization exists.
+Current phase: **P2.1 Parties & Business Relationships — AUTHORED (re-audited
+build), execution evidence pending.** The authoring agent had no shell, no
+PostgreSQL, and no Git access; it executed nothing itself. On-device gates run
+via scripts/apply_p21_parties.sh; CI is authoritative.
+
+Current scope: P2.1 only (mdm parties). No P2.2–P2.5 work has begun.
+ADR-025 blocks branch-sensitive modules until branch-level authorization exists;
+parties are organization-scoped master data and are not branch-sensitive.
 
 ## Migration chain
-Single linear history, head **0024** (installation_state singleton). CI exercises
-fresh-database upgrade, downgrade-to-base, re-upgrade, mid-revision (0010) upgrade,
-AND a populated-legacy upgrade (0010 + representative data -> head) as a mandatory
-marker (`legacy_upgrade`).
+Single linear history, head **0025** (mdm party master data). CI exercises
+fresh-database upgrade, downgrade-to-base, re-upgrade, mid-revision (0010)
+upgrade, AND the populated-legacy upgrade (`legacy_upgrade` marker).
 
 ## Permission registry
-47 registered capabilities: 40 organization-scoped, 7 platform-scoped.
-Classification is by code prefix, not owning module.
+55 registered capabilities: 48 organization-scoped, 7 platform-scoped.
+Classification is by code prefix, not owning module. Migration 0025 seeds the
+8 mdm:* codes as frozen literals and grants NOTHING to roles; existing
+deployments attach them via the org-admin bootstrap (P21-07).
 
 ## Executed verification evidence
-- Commit SHA: `f04c216a4fee9a18fbf07859880eed083b235819`
-- CI run (Python 3.12 / PG17): `PENDING`
+- Prior baseline commit (owner-reported): `f04c216a4fee9a18fbf07859880eed083b235819`
+- CI run (Python 3.12 / PG17): `PENDING` (inherited P1R-2 gate, still open)
 - CI run (Python 3.14 / PG17): `PENDING`
-- Recorded: 2026-12-10T16:43:40Z
-- Local (Termux 3.14.10): py_compile OK; ruff format/check clean on src+tests;
-  unit + architecture subset PASSED (observed). mypy shows only the four
-  documented argon2-absence errors; zero new type errors.
-- DB / concurrency / legacy_upgrade / full matrix: PENDING — supply run ids and re-run this script.
+- P2.1 on-device gates: recorded by scripts/apply_p21_parties.sh output at apply
+  time; anything not printed as PASSED there is NOT verified.
+- DB / concurrency / legacy_upgrade / full matrix for 0025: PENDING CI.
 
-The authoring agent executed nothing itself; every green claim above rests on the
-operator's CI runs identified by the run ids. No batch is claimed verified on the
-agent's own evidence.
+## P2.1 delivered (authored)
+- mdm module (lean profile): Party / PartyRole / PartyContact / PartyAddress;
+  organization-owned; composite child FKs; scope/type/role-code immutability
+  triggers; one-primary-active partial unique indexes with demote->FLUSH->
+  promote ordering under the party row lock (F1 re-audit fix).
+- 18 HTTP endpoints under /api/v1/mdm; RFC 9457 codes; P1.2 authorization at
+  edge AND command; P1.3 org context; ADR-028 active-org write policy (no mdm
+  exemption); P1.4 same-transaction audit, 14 mdm.* business actions, PII
+  minimized (field names + ids only); phone added to redaction substrings.
+- Tests: unit (rules, catalogues, migration-name drift gate), integration
+  (lifecycle, roles, contacts, addresses, tenant isolation, API, audit
+  atomicity, inactive org), concurrency (role assign, primary races,
+  deactivation, disjoint updates). Additive architecture-gate extensions.
 
-## P1R-2 changes (delivered)
-- P1 role creation requires ROLE_PERMISSIONS_ASSIGN for initial permissions; every
-  IAM mutation command enforces its own capability (AC-02).
-- P2 platform continuity invariant + advisory serialization (ADR-027); self-revocation
-  refused; last-admin protected; denials audited. Race test isolated on a fresh DB.
-- P3 one-time installation (PK-guarded singleton + advisory lock, migration 0024),
-  atomic bootstrap, complete-catalogue validation, installation audit, break-glass flag.
-- P4 complete RFC 5646 grammar; registry validity explicitly NOT claimed; en-USA
-  reclassified well-formed-unregistered (contract correction).
-- P5 centralized inactive-org write policy with explicit exemptions (ADR-028).
-- P6 populated legacy-upgrade test + mandatory CI marker.
-- P7 precise IntegrityError translation; unexpected failures stay observable.
-- 8.1 CI hard-fails without requirements.lock; lock auto-refreshed by the ci lock job.
-- 8.2 actions pinned to GitHub-API-verified commit SHAs.
-- 8.3 ADR-016 Accepted with minimum operational requirements.
-- 8.4 /config/keys requires authentication.
-- 8.5 membership revocation idempotent (ADR-021 refinement).
-- 8.7 unsalted identity_digest retained as ACCEPTED RISK (HMAC + rotation = Phase-2).
-
-## Owner decisions ratified (2026-12-10T16:43:40Z)
-- ADR-027: categorical self-revocation ban + --confirm-platform-admin-extension break-glass.
-- ADR-028: inactive-org policy matrix (closeout + revocations exempt).
-- /api/v1/config/keys: authenticated (breaking for anonymous consumers; none exist).
-- identity_digest: unsalted SHA-256 accepted risk for Phase 1 correlation.
-
-## Open blockers before P2
-- ADR-025: branch-level authorization NOT implemented. Branch-sensitive modules blocked.
-- requirements.lock / full CI evidence still PENDING.
-- Organization reactivation API not exposed (P1R-C5); fiscal-year reopen deferred.
+## Open blockers before P2.1 acceptance
+- Full CI evidence for head 0025 on 3.12 AND 3.14 / PG17 (inherited P1R-2 CI
+  run ids also still PENDING).
+- Owner ratification of P21-02/03/05/06 design decisions (OPEN-ISSUES).
+- Existing deployments: re-run provision_ci_roles.py (mdm grants) and the
+  org-admin bootstrap (capability attach) after upgrade (P21-07).
+- Doc drift: requirements.lock EXISTS in-tree; stale ENV-04/P1R-J1 "absent"
+  text needs reconciliation (P21-08).
 
 ## Environment
-Termux, Python 3.14.10. PostgreSQL absent locally; CI is authoritative.
-Run mypy as `python -m mypy` from inside `backend/` with no path argument.
+Termux, Python 3.14.10. PostgreSQL absent locally unless the operator installed
+it; CI is authoritative. Run mypy as `python -m mypy` from inside `backend/`.
 
-Next task: owner — confirm run ids recorded, then begin P2 org-scoped modules (mdm)
-only. Branch-sensitive modules remain blocked by ADR-025.
+Next task: owner — run scripts/apply_p21_parties.sh, push, record CI run ids
+here, ratify P21-xx, then begin P2.2 (products) only.
+
+## P2.1 local gate run (operator, 2026-12-11)
+Operator ran the P2.1 apply script on Termux: fast subset reported
+**268 passed, 1 failed** — tests/unit/mdm/test_party_migration_names.py::
+test_index_names_match_both_directions. Diagnosed as a TEST EXTRACTOR defect
+(P21-12), not ORM/migration drift; the constraint-name test passed and the 13
+"ORM-only" names are exactly the indexes migration 0025 creates.
+scripts/fix_p21_index_gate.sh applied the fix plus P21-13 test-quality corrections.
+Re-run result: PENDING (record it here). PostgreSQL integration, concurrency,
+legacy_upgrade and the full CI matrix remain NOT RUN.

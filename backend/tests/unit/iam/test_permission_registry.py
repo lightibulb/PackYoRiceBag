@@ -45,6 +45,14 @@ EXPECTED_ORG_CODES = frozenset(
         "config:organization.update",
         "config:branch.read",
         "config:branch.update",
+        "mdm:parties.read",
+        "mdm:parties.create",
+        "mdm:parties.update",
+        "mdm:parties.deactivate",
+        "mdm:party_roles.assign",
+        "mdm:party_roles.revoke",
+        "mdm:party_contacts.manage",
+        "mdm:party_addresses.manage",
     }
 )
 

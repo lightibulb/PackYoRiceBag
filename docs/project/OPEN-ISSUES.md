@@ -572,3 +572,41 @@ with a clear error rather than silently inventing roles.
   (observed CI: 2 x revoked). The race test now builds its OWN fresh database,
   matching the integration continuity tests. Production code was correct;
   assertions were STRENGTHENED (exactly one winner, typed denial, denial audit).
+
+## P2.1 parties (authored 2026-12-11, re-audited build; execution pending)
+- P21-01 All P2.1 code/tests/migration authored; the authoring agent executed
+  nothing (no shell/DB/Git). On-device gates run via apply script; CI pending.
+- P21-02 Role-history design: one membership row per (party, role) + audit-trail
+  history (not grant-style multi-row). Owner ratification requested.
+- P21-03 `other` role excluded; catalogue extension = code + new migration.
+- P21-04 Validation limits: phone E.164-shaped, email pragmatic, country
+  format-only (registry membership NOT claimed). No new dependencies.
+- P21-05 ADR-028 applied with NO mdm exemption (party deactivation also requires
+  an active org). Owner awareness requested.
+- P21-06 Audit minimization: contact/address metadata = field names + ids only;
+  `phone` added to redaction substrings; reads unaudited (P1.4 policy).
+- P21-07 Existing deployments: re-run provision_ci_roles.py (mdm grants) and
+  org-admin bootstrap (capability attach). Migration 0025 grants nothing.
+- P21-08 requirements.lock EXISTS in-tree; ENV-04/P1R-J1/CHANGELOG "absent"
+  text is stale. Reconcile (owner).
+- P21-09 Substring search is an org-bounded ILIKE scan (no pg_trgm; deferred).
+- P21-10 Party updates are last-writer-wins under FOR UPDATE (no If-Match).
+- P21-11 RE-AUDIT FIX (F1): primary contact/address switches use demote ->
+  session.flush() -> promote/insert under the party lock. SQLAlchemy emits
+  INSERTs before UPDATEs within a mapper; staging-only would violate
+  uq_party_contact_primary / uq_party_address_primary. Regression:
+  test_f1_set_new_primary_demotes_old_without_unique_violation + both
+  concurrency primary-race tests. Demoted ids recorded in audit metadata.
+
+- P21-12 FIXED (found by operator local run). test_party_migration_names.py anchored
+  "CREATE INDEX" to line start, but migration 0025 keeps index DDL inside Python
+  string literals (indented, quoted). The migration side extracted NOTHING and the
+  gate reported 13 phantom ORM-only indexes; ORM and migration actually AGREED.
+  Extractor now reads _INDEXES and the CREATE TABLE constants via AST, asserts
+  non-empty on both sides, compares table/uniqueness/partial predicate, and carries
+  a non-vacuity self-check. No production, migration or ORM change was needed.
+- P21-13 FIXED (same re-audit). test_party_api mass-assignment assertion compared
+  created_by_id against an absent response field's "" default (always true, proved
+  nothing). Now asserts persisted created_by_id/updated_by_id equal the authenticated
+  actor, id != forged id, and protected fields absent from the response. Also removed
+  an unused local and a dead ternary in the P2.1 tests.

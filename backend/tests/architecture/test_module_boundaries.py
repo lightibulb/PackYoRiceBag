@@ -24,7 +24,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[2]
 MODULES = BACKEND / "src" / "pyrb" / "modules"
 PREFIX = "pyrb.modules."
-OWNERS = ("iam", "org", "fiscal", "config")
+OWNERS = ("iam", "org", "fiscal", "config", "mdm")
 
 
 def _owner(path: Path) -> str:

@@ -26,6 +26,7 @@ _SENSITIVE_SUBSTRINGS = frozenset(
         "credential",
         "csrf",
         "session_secret",
+        "phone",
     }
 )
 _SENSITIVE_EXACT = frozenset(
