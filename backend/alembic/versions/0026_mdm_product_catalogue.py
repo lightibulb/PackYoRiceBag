@@ -5,22 +5,27 @@ Revises: 0025
 Create Date: 2026-12-11
 
 Product identity, hierarchical categories, typed attribute definitions, variants
-and typed variant attribute values. Raw SQL so constraint names land exactly as
-ORM metadata expects (0022/0023/0024/0025 lesson). Permission seed is FROZEN
-literals (R6): no runtime catalogue import, no runtime id generator.
+and typed variant attribute values.
+
+Formatting rule for this file: EVERY SQL statement is a single literal (a
+triple-quoted block, or one complete line inside _INDEXES). Implicit string
+concatenation is forbidden here because it silently glues tokens together
+("...product_attribute" + "FOR EACH ROW" becomes product_attributeFOR), which is
+exactly the defect that broke the first revision of this migration. Names are
+written out in full so they match the ORM metadata exactly (0022-0025 lesson).
 
 Tenant isolation: composite child FKs (organization_id, parent_id) ->
-parent(organization_id, id) for category/product/variant/attribute/value.
+parent(organization_id, id) for category/product/variant/attribute/value, plus
+scope-immutability triggers. Permission seed is FROZEN literals (R6): no runtime
+catalogue import, no runtime id generator. Grants NOTHING to any role.
 
 Identity vs operations: product_type is goods|service ONLY. Process stage,
-inventory condition, ownership, reservation and valuation are NOT product
-states (P0.1 D7). Units of measurement are deliberately absent: P2.3 owns UoM.
+inventory condition, ownership, reservation and valuation are NOT product states
+(P0.1 D7). Units of measurement are deliberately absent: P2.3 owns UoM (P22-01).
 
-Operator note: after upgrading, re-run scripts/provision_ci_roles.py as owner
-(mdm grants already cover these tables) and re-run the org-admin bootstrap so
-org_admin attaches the new mdm:product* capabilities. Grants NOTHING to roles.
+Operator note: after upgrading an existing deployment, re-run the org-admin
+bootstrap so org_admin attaches the new mdm:product* capabilities.
 """
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -122,21 +127,18 @@ CREATE TABLE mdm.product_attribute (
     CONSTRAINT pk_product_attribute PRIMARY KEY (id),
     CONSTRAINT uq_product_attribute_org_code UNIQUE (organization_id, code),
     CONSTRAINT uq_product_attribute_org_id UNIQUE (organization_id, id),
-    CONSTRAINT ck_product_attribute_value_type_allowed CHECK (
-        value_type IN ('text','decimal','integer','boolean','enum')
-    ),
+    CONSTRAINT ck_product_attribute_value_type_allowed
+        CHECK (value_type IN ('text','decimal','integer','boolean','enum')),
     CONSTRAINT ck_product_attribute_code_format CHECK (code ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT ck_product_attribute_name_not_empty CHECK (length(name) > 0),
-    CONSTRAINT ck_product_attribute_options_shape CHECK (
-        (value_type = 'enum' AND options IS NOT NULL)
-        OR (value_type <> 'enum' AND options IS NULL)
-    ),
-    CONSTRAINT ck_product_attribute_range_shape CHECK (
-        value_type IN ('decimal','integer') OR (min_value IS NULL AND max_value IS NULL)
-    ),
-    CONSTRAINT ck_product_attribute_range_order CHECK (
-        min_value IS NULL OR max_value IS NULL OR min_value <= max_value
-    ),
+    CONSTRAINT ck_product_attribute_options_shape
+        CHECK ((value_type = 'enum' AND options IS NOT NULL)
+               OR (value_type <> 'enum' AND options IS NULL)),
+    CONSTRAINT ck_product_attribute_range_shape
+        CHECK (value_type IN ('decimal','integer')
+               OR (min_value IS NULL AND max_value IS NULL)),
+    CONSTRAINT ck_product_attribute_range_order
+        CHECK (min_value IS NULL OR max_value IS NULL OR min_value <= max_value),
     CONSTRAINT fk_product_attribute_organization FOREIGN KEY (organization_id)
         REFERENCES org.organization (id) ON DELETE RESTRICT,
     CONSTRAINT fk_product_attribute_created_by FOREIGN KEY (created_by_id)
@@ -165,7 +167,8 @@ CREATE TABLE mdm.product_variant (
     CONSTRAINT uq_product_variant_org_id UNIQUE (organization_id, id),
     CONSTRAINT uq_product_variant_combination UNIQUE (product_id, combination_key),
     CONSTRAINT ck_product_variant_code_format CHECK (code ~ '^[A-Z0-9][A-Z0-9._/-]*$'),
-    CONSTRAINT ck_product_variant_combination_not_empty CHECK (length(combination_key) > 0),
+    CONSTRAINT ck_product_variant_combination_not_empty
+        CHECK (length(combination_key) > 0),
     CONSTRAINT fk_product_variant_product_org FOREIGN KEY (organization_id, product_id)
         REFERENCES mdm.product (organization_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_product_variant_organization FOREIGN KEY (organization_id)
@@ -194,14 +197,14 @@ CREATE TABLE mdm.product_variant_attribute (
     updated_by_id UUID NOT NULL,
     CONSTRAINT pk_product_variant_attribute PRIMARY KEY (id),
     CONSTRAINT uq_product_variant_attribute UNIQUE (variant_id, attribute_id),
-    CONSTRAINT ck_product_variant_attribute_single_value CHECK (
-        (CASE WHEN value_text IS NOT NULL THEN 1 ELSE 0 END
-         + CASE WHEN value_decimal IS NOT NULL THEN 1 ELSE 0 END
-         + CASE WHEN value_integer IS NOT NULL THEN 1 ELSE 0 END
-         + CASE WHEN value_boolean IS NOT NULL THEN 1 ELSE 0 END
-         + CASE WHEN value_enum IS NOT NULL THEN 1 ELSE 0 END) = 1
-    ),
-    CONSTRAINT fk_product_variant_attribute_variant_org FOREIGN KEY (organization_id, variant_id)
+    CONSTRAINT ck_product_variant_attribute_single_value
+        CHECK ((CASE WHEN value_text IS NOT NULL THEN 1 ELSE 0 END
+                + CASE WHEN value_decimal IS NOT NULL THEN 1 ELSE 0 END
+                + CASE WHEN value_integer IS NOT NULL THEN 1 ELSE 0 END
+                + CASE WHEN value_boolean IS NOT NULL THEN 1 ELSE 0 END
+                + CASE WHEN value_enum IS NOT NULL THEN 1 ELSE 0 END) = 1),
+    CONSTRAINT fk_product_variant_attribute_variant_org
+        FOREIGN KEY (organization_id, variant_id)
         REFERENCES mdm.product_variant (organization_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_product_variant_attribute_attribute_org
         FOREIGN KEY (organization_id, attribute_id)
@@ -215,23 +218,20 @@ CREATE TABLE mdm.product_variant_attribute (
 )
 """
 
+# One complete statement per line. Never split these across lines.
 _INDEXES = (
     "CREATE INDEX ix_product_category_organization_id ON mdm.product_category (organization_id)",
     "CREATE INDEX ix_product_category_parent_id ON mdm.product_category (parent_id)",
     "CREATE INDEX ix_product_org_name ON mdm.product (organization_id, name)",
     "CREATE INDEX ix_product_org_normalized_name ON mdm.product (organization_id, name_normalized)",
     "CREATE INDEX ix_product_category_id ON mdm.product (category_id)",
-    "CREATE UNIQUE INDEX uq_product_org_external_ref ON mdm.product"
-    " (organization_id, external_ref) WHERE external_ref IS NOT NULL",
-    "CREATE INDEX ix_product_org_barcode ON mdm.product (organization_id, barcode)"
-    " WHERE barcode IS NOT NULL",
+    "CREATE UNIQUE INDEX uq_product_org_external_ref ON mdm.product (organization_id, external_ref) WHERE external_ref IS NOT NULL",
+    "CREATE INDEX ix_product_org_barcode ON mdm.product (organization_id, barcode) WHERE barcode IS NOT NULL",
     "CREATE INDEX ix_product_attribute_organization_id ON mdm.product_attribute (organization_id)",
     "CREATE INDEX ix_product_variant_product_id ON mdm.product_variant (product_id)",
     "CREATE INDEX ix_product_variant_organization_id ON mdm.product_variant (organization_id)",
-    "CREATE INDEX ix_product_variant_attribute_variant_id"
-    " ON mdm.product_variant_attribute (variant_id)",
-    "CREATE INDEX ix_product_variant_attribute_attribute_id"
-    " ON mdm.product_variant_attribute (attribute_id)",
+    "CREATE INDEX ix_product_variant_attribute_variant_id ON mdm.product_variant_attribute (variant_id)",
+    "CREATE INDEX ix_product_variant_attribute_attribute_id ON mdm.product_variant_attribute (attribute_id)",
 )
 
 _PRODUCT_IMMUTABLE = """
@@ -273,7 +273,8 @@ BEGIN
             IF cursor_id = NEW.id THEN
                 RAISE EXCEPTION 'mdm.product_category_cycle' USING ERRCODE = '23514';
             END IF;
-            SELECT parent_id INTO cursor_id FROM mdm.product_category
+            SELECT parent_id INTO cursor_id
+                FROM mdm.product_category
                 WHERE id = cursor_id AND organization_id = NEW.organization_id;
         END LOOP;
     END IF;
@@ -282,9 +283,9 @@ END
 $fn$ LANGUAGE plpgsql;
 """
 
-# Attribute identity is immutable because combination_key embeds code, and
-# existing variant values depend on value_type / is_variant_defining.
-# Enum options are APPEND-ONLY so persisted values can never be invalidated.
+# Attribute identity is immutable because combination_key embeds code, and stored
+# values depend on value_type / is_variant_defining. Enum options are APPEND-ONLY
+# so persisted values can never be invalidated.
 _ATTRIBUTE_GUARD = """
 CREATE FUNCTION mdm.fn_product_attribute_guard() RETURNS trigger AS $fn$
 DECLARE
@@ -329,8 +330,8 @@ $fn$ LANGUAGE plpgsql;
 """
 
 # Typed-value enforcement + defining-attribute immutability. The definition read
-# is safe without a row lock because value_type / is_variant_defining / code are
-# immutable and options only widen (both enforced by fn_product_attribute_guard).
+# needs no row lock: value_type / is_variant_defining / code are immutable and
+# options only widen, both enforced by fn_product_attribute_guard.
 _VALUE_GUARD = """
 CREATE FUNCTION mdm.fn_product_variant_attribute_guard() RETURNS trigger AS $fn$
 DECLARE
@@ -382,36 +383,49 @@ END
 $fn$ LANGUAGE plpgsql;
 """
 
-# Frozen RFC 9562 v7-shaped constants. Descriptions MUST match
+# Each trigger statement is its own literal. This is the shape that broke the
+# previous revision when it was written as two adjacent string fragments.
+_TRIGGERS = (
+    """
+CREATE TRIGGER tg_product_immutable BEFORE UPDATE ON mdm.product
+FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_immutable()
+""",
+    """
+CREATE TRIGGER tg_product_category_guard BEFORE INSERT OR UPDATE ON mdm.product_category
+FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_category_guard()
+""",
+    """
+CREATE TRIGGER tg_product_attribute_guard BEFORE INSERT OR UPDATE ON mdm.product_attribute
+FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_attribute_guard()
+""",
+    """
+CREATE TRIGGER tg_product_variant_immutable BEFORE UPDATE ON mdm.product_variant
+FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_variant_immutable()
+""",
+    """
+CREATE TRIGGER tg_product_variant_attribute_guard
+BEFORE INSERT OR UPDATE OR DELETE ON mdm.product_variant_attribute
+FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_variant_attribute_guard()
+""",
+)
+
+# Frozen RFC 9562 version-7 shaped constants. Descriptions MUST match
 # mdm/application/product_permissions.py (contract test pins both).
 _PERMISSIONS: tuple[tuple[str, str, str], ...] = (
-    (
-        "01936f00-0000-7000-8000-0000000001c1",
-        "mdm:products.read",
-        "List and view products, categories, attributes and variants.",
-    ),
-    ("01936f00-0000-7000-8000-0000000001c2", "mdm:products.create", "Create a product record."),
-    (
-        "01936f00-0000-7000-8000-0000000001c3",
-        "mdm:products.update",
-        "Update product fields and reactivate a product.",
-    ),
-    ("01936f00-0000-7000-8000-0000000001c4", "mdm:products.deactivate", "Deactivate a product."),
-    (
-        "01936f00-0000-7000-8000-0000000001c5",
-        "mdm:product_categories.manage",
-        "Create and manage product categories and their hierarchy.",
-    ),
-    (
-        "01936f00-0000-7000-8000-0000000001c6",
-        "mdm:product_variants.manage",
-        "Create and manage product variants.",
-    ),
-    (
-        "01936f00-0000-7000-8000-0000000001c7",
-        "mdm:product_attributes.manage",
-        "Create and manage product attribute definitions.",
-    ),
+    ("01936f00-0000-7000-8000-0000000001c1", "mdm:products.read",
+     "List and view products, categories, attributes and variants."),
+    ("01936f00-0000-7000-8000-0000000001c2", "mdm:products.create",
+     "Create a product record."),
+    ("01936f00-0000-7000-8000-0000000001c3", "mdm:products.update",
+     "Update product fields and reactivate a product."),
+    ("01936f00-0000-7000-8000-0000000001c4", "mdm:products.deactivate",
+     "Deactivate a product."),
+    ("01936f00-0000-7000-8000-0000000001c5", "mdm:product_categories.manage",
+     "Create and manage product categories and their hierarchy."),
+    ("01936f00-0000-7000-8000-0000000001c6", "mdm:product_variants.manage",
+     "Create and manage product variants."),
+    ("01936f00-0000-7000-8000-0000000001c7", "mdm:product_attributes.manage",
+     "Create and manage product attribute definitions."),
 )
 
 
@@ -424,49 +438,20 @@ def upgrade() -> None:
     for stmt in _INDEXES:
         op.execute(sa.text(stmt))
     op.execute(sa.text(_PRODUCT_IMMUTABLE))
-    op.execute(
-        sa.text(
-            "CREATE TRIGGER tg_product_immutable BEFORE UPDATE ON mdm.product "
-            "FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_immutable()"
-        )
-    )
     op.execute(sa.text(_CATEGORY_GUARD))
-    op.execute(
-        sa.text(
-            "CREATE TRIGGER tg_product_category_guard BEFORE INSERT OR UPDATE ON mdm.product_category "
-            "FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_category_guard()"
-        )
-    )
     op.execute(sa.text(_ATTRIBUTE_GUARD))
-    op.execute(
-        sa.text(
-            "CREATE TRIGGER tg_product_attribute_guard BEFORE INSERT OR UPDATE ON mdm.product_attribute"
-            "FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_attribute_guard()"
-        )
-    )
     op.execute(sa.text(_VARIANT_IMMUTABLE))
-    op.execute(
-        sa.text(
-            "CREATE TRIGGER tg_product_variant_immutable BEFORE UPDATE ON mdm.product_variant "
-            "FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_variant_immutable()"
-        )
-    )
     op.execute(sa.text(_VALUE_GUARD))
-    op.execute(
-        sa.text(
-            "CREATE TRIGGER tg_product_variant_attribute_guard "
-            "BEFORE INSERT OR UPDATE OR DELETE ON mdm.product_variant_attribute "
-            "FOR EACH ROW EXECUTE FUNCTION mdm.fn_product_variant_attribute_guard()"
-        )
-    )
+    for stmt in _TRIGGERS:
+        op.execute(sa.text(stmt))
     bind = op.get_bind()
-    stmt = sa.text(
-        "INSERT INTO iam.permission (id, code, module, description) "
-        "VALUES (:id, :code, :module, :description) ON CONFLICT (code) DO NOTHING"
-    )
+    insert = sa.text("""
+    INSERT INTO iam.permission (id, code, module, description)
+    VALUES (:id, :code, :module, :description) ON CONFLICT (code) DO NOTHING
+    """)
     for identifier, code, description in _PERMISSIONS:
         bind.execute(
-            stmt,
+            insert,
             {"id": identifier, "code": code, "module": "mdm", "description": description},
         )
 
@@ -477,20 +462,11 @@ def downgrade() -> None:
     # reference the capabilities. Intentional: remove grants first (0004 pattern).
     for _, code, _ in _PERMISSIONS:
         bind.execute(sa.text("DELETE FROM iam.permission WHERE code = :code"), {"code": code})
-    op.execute(
-        sa.text(
-            "DROP TRIGGER IF EXISTS tg_product_variant_attribute_guard"
-            " ON mdm.product_variant_attribute"
-        )
-    )
+    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_variant_attribute_guard ON mdm.product_variant_attribute"))
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_variant_attribute_guard()"))
-    op.execute(
-        sa.text("DROP TRIGGER IF EXISTS tg_product_variant_immutable ON mdm.product_variant")
-    )
+    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_variant_immutable ON mdm.product_variant"))
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_variant_immutable()"))
-    op.execute(
-        sa.text("DROP TRIGGER IF EXISTS tg_product_attribute_guard ON mdm.product_attribute")
-    )
+    op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_attribute_guard ON mdm.product_attribute"))
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_attribute_guard()"))
     op.execute(sa.text("DROP TRIGGER IF EXISTS tg_product_category_guard ON mdm.product_category"))
     op.execute(sa.text("DROP FUNCTION IF EXISTS mdm.fn_product_category_guard()"))
@@ -501,3 +477,5 @@ def downgrade() -> None:
     op.execute(sa.text("DROP TABLE mdm.product_attribute"))
     op.execute(sa.text("DROP TABLE mdm.product"))
     op.execute(sa.text("DROP TABLE mdm.product_category"))
+    # The mdm schema is NOT dropped: migration 0025 owns it and still holds the
+    # party tables. Dropping it here would destroy P2.1 on downgrade.
