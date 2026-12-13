@@ -23,23 +23,27 @@ from pyrb.modules.org.application.location_rules import (
 
 
 def test_catalogues_are_controlled_and_frozen() -> None:
-    assert frozenset(
-        {"zone", "area", "section", "room", "rack", "shelf", "bin", "floor_location"}
-    ) == LOCATION_TYPES
+    assert (
+        frozenset({"zone", "area", "section", "room", "rack", "shelf", "bin", "floor_location"})
+        == LOCATION_TYPES
+    )
     assert "other" not in LOCATION_TYPES
-    assert frozenset(
-        {
-            "storage",
-            "receiving",
-            "dispatch",
-            "staging",
-            "quality_hold",
-            "production_feed",
-            "production_output",
-            "damaged_goods",
-            "other",
-        }
-    ) == LOCATION_PURPOSES
+    assert (
+        frozenset(
+            {
+                "storage",
+                "receiving",
+                "dispatch",
+                "staging",
+                "quality_hold",
+                "production_feed",
+                "production_output",
+                "damaged_goods",
+                "other",
+            }
+        )
+        == LOCATION_PURPOSES
+    )
     assert LEAF_LOCATION_TYPES <= LOCATION_TYPES
     assert frozenset({"bin", "floor_location"}) == LEAF_LOCATION_TYPES
 
