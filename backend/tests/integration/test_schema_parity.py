@@ -19,6 +19,7 @@ from pyrb.modules.fiscal.infrastructure import models as fiscal_models
 from pyrb.modules.iam.infrastructure import models as iam_models
 from pyrb.modules.mdm.infrastructure import models as mdm_models
 from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models
+from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models
 from pyrb.modules.org.infrastructure import models as org_models
 from pyrb.platform.audit import models as audit_models
 
@@ -47,6 +48,9 @@ _TABLES = (
     mdm_product_models.ProductAttribute.__table__,
     mdm_product_models.ProductVariant.__table__,
     mdm_product_models.ProductVariantAttribute.__table__,
+    mdm_uom_models.UnitOfMeasure.__table__,
+    mdm_uom_models.ProductUnit.__table__,
+    mdm_uom_models.ProductUnitConversion.__table__,
 )
 
 _CONSTRAINT_SQL = text(

@@ -35,6 +35,21 @@ if TYPE_CHECKING:
     from pyrb.modules.mdm.application.product_rules import PRODUCT_TYPES
     from pyrb.modules.mdm.application.queries import get_party, has_active_role
     from pyrb.modules.mdm.application.rules import ROLE_CODES
+    from pyrb.modules.mdm.application.uom_catalogue import DIMENSION_CODES
+    from pyrb.modules.mdm.application.uom_dto import (
+        ConversionView,
+        ProductUnitView,
+        UnitView,
+    )
+    from pyrb.modules.mdm.application.uom_errors import (
+        ConversionIncompatibleError,
+        UnitNotFoundError,
+    )
+    from pyrb.modules.mdm.application.uom_queries import (
+        convert_quantity,
+        get_product_base_unit,
+        get_unit,
+    )
 
 _LAZY: dict[str, tuple[str, str]] = {
     "DuplicateWarning": ("pyrb.modules.mdm.application.dto", "DuplicateWarning"),
@@ -56,11 +71,26 @@ _LAZY: dict[str, tuple[str, str]] = {
     "ProductNotFoundError": ("pyrb.modules.mdm.application.product_errors", "ProductNotFoundError"),
     "get_product": ("pyrb.modules.mdm.application.product_queries", "get_product"),
     "list_products": ("pyrb.modules.mdm.application.product_queries", "list_products"),
+    "DIMENSION_CODES": ("pyrb.modules.mdm.application.uom_catalogue", "DIMENSION_CODES"),
+    "ConversionView": ("pyrb.modules.mdm.application.uom_dto", "ConversionView"),
+    "ProductUnitView": ("pyrb.modules.mdm.application.uom_dto", "ProductUnitView"),
+    "UnitView": ("pyrb.modules.mdm.application.uom_dto", "UnitView"),
+    "ConversionIncompatibleError": (
+        "pyrb.modules.mdm.application.uom_errors",
+        "ConversionIncompatibleError",
+    ),
+    "UnitNotFoundError": ("pyrb.modules.mdm.application.uom_errors", "UnitNotFoundError"),
+    "convert_quantity": ("pyrb.modules.mdm.application.uom_queries", "convert_quantity"),
+    "get_product_base_unit": ("pyrb.modules.mdm.application.uom_queries", "get_product_base_unit"),
+    "get_unit": ("pyrb.modules.mdm.application.uom_queries", "get_unit"),
 }
 
 __all__ = [
+    "DIMENSION_CODES",
     "PRODUCT_TYPES",
     "ROLE_CODES",
+    "ConversionIncompatibleError",
+    "ConversionView",
     "DuplicateWarning",
     "PartyAddressView",
     "PartyContactView",
@@ -72,10 +102,16 @@ __all__ = [
     "ProductCategoryView",
     "ProductInactiveError",
     "ProductNotFoundError",
+    "ProductUnitView",
     "ProductVariantView",
     "ProductView",
+    "UnitNotFoundError",
+    "UnitView",
+    "convert_quantity",
     "get_party",
     "get_product",
+    "get_product_base_unit",
+    "get_unit",
     "has_active_role",
     "list_products",
 ]

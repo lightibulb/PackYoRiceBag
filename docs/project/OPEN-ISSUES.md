@@ -667,3 +667,76 @@ with a clear error rather than silently inventing roles.
   Now CategoryNotFoundError / VariantNotFoundError. Also removed the vacuous
   pytest.raises(Exception, match="") assertion and narrowed normalize_code's error
   parameter to type[AppError], dropping two type: ignore comments.
+
+## P2.3 units of measurement (authored 2026-12-11; execution pending)
+- P23-01 DECISION REQUIRING RATIFICATION: conversion factors use NUMERIC(24,12),
+  a documented deviation from the P0.3 (18,6) rate ladder. Rationale: factors
+  are definitional constants; (18,6) would truncate the exact historical maund
+  (37.32417216, 8 dp) and silently change a commercial definition. Result
+  envelope matches the (24,12) shape; stored quantities remain (18,3) per P0.3.
+- P23-02 DECISION REQUIRING RATIFICATION: MAUND is org-defined, never seeded.
+  The historical derivation (576/7 lb x 0.45359237 kg/lb = 37.32417216 kg exact)
+  is documented; tests use it as an EXPLICIT policy fixture per P0.4 D8. No
+  alternative maund definitions were invented.
+- P23-03 Rounding policy: single final quantize, scale 12, ROUND_HALF_EVEN,
+  context 28, identity short-circuit exact. Underflow/overflow are explicit
+  422 errors, never silent zeros. Property tolerances are DERIVED from the
+  0.5e-12 quantization bound amplified by factor ratios (<=1e-6 for the tested
+  factor range), not approximate fudge factors.
+- P23-04 Universal unit factors immutable forever; redefinition = new code.
+  Packaging factors immutable per row; supersede via deactivate+create;
+  partial unique active pair; history preserved. Later posted transactions
+  MUST snapshot factor+code (P0.3 D14) — recorded as a P2.4+ dependency.
+- P23-05 Volume canonical is LITRE (m3 = 1000 L exact); both choices exact,
+  litre chosen for commercial naturalness. Owner awareness.
+- P23-06 hypothesis not verified in the lockfile; property tests are
+  deterministic seeded grids (no new dependency). Revisit if hypothesis is
+  formally adopted.
+- P23-07 All P2.3 code/tests/migration authored; the authoring agent executed
+  NOTHING (no shell/DB/Git). On-device gates via scripts/apply_p23_uom.sh;
+  CI pending for head 0027.
+- P23-08 Existing deployments: after upgrade, re-run provision_ci_roles.py
+  (mdm grants already listed) and the org-admin bootstrap (4 new capabilities);
+  then an org admin calls POST /api/v1/mdm/units/provision-standard.
+- P23-09 P2.1/P2.2 CI green is OWNER-REPORTED (2026-12-11); run ids were not
+  captured in the snapshot. Record them when available.
+
+- P23-10 FIXED (local run). test_maund_is_not_a_system_constant scanned the whole
+  catalogue source, so the docstring DOCUMENTING the derivation tripped it
+  (P22-10 class repeated). Scan is now AST-assignment-scoped with a non-vacuity
+  check; documentation was NOT deleted.
+- P23-11 FIXED (local run). Expected 2.5 MAUND->KG was transcribed 93.3104404;
+  independent hand computation (x5 = 186.6208608, /2) gives 93.3104304. The
+  engine was correct; the test expectation was wrong.
+- P23-12 FIXED (local run, PRODUCTION). convert() quantized before the envelope
+  check, so huge intermediates raised raw decimal.InvalidOperation (500) instead
+  of mdm.conversion_overflow. Magnitude is now checked before quantize, the
+  quantize is guarded, and the post-check catches rounding across the boundary.
+- P23-13 FIXED (re-audit, PRODUCTION). uom_queries imported ProductNotFoundError
+  from uom_errors, which never defined it (ImportError on first use); now imported
+  from product_errors. UnitRepository._any_ref compared a Mapper to a Table and
+  built a cartesian query, so an in-use unit could look free; replaced with one
+  explicit is_referenced.
+- P23-14 FIXED (re-audit, PRODUCTION). handle_set_base_unit staged demote+promote
+  and flushed once; same-mapper UPDATEs are emitted in PRIMARY-KEY order, so the
+  partial unique base index could be violated (F1 class). Now demote -> flush ->
+  promote inside the IntegrityError boundary. Seven route sites also resolved
+  rows by scanning a 200-row page (P22-13 class); replaced with keyed reads.
+
+- P23-15 RESOLVED (operator local run). ruff S311 flagged random.Random(seed) in
+  the P2.3 property grid. S311 is a cryptographic-suitability rule; the grid is a
+  fixed-seed reproducibility fixture (P0.4 D10), never key material. Annotated at
+  that ONE call site with a rationale. S311 was NOT added to the global test
+  per-file-ignores, so real misuse elsewhere still fails the gate. No mathematical
+  behaviour changed.
+
+- P23-16 FIXED (operator local run). test_rounding_across_envelope_boundary_overflows
+  asserted that 999999999999.999999999999 overflows the 10^12 envelope. It does not:
+  that value has EXACTLY 12 decimal places, so quantizing to scale 12 is a no-op.
+  The engine was correct; the expectation was wrong (third wrong expectation in
+  this one test after P23-11 and the 1e-6/1e-12 factor error). Replaced with a
+  positive acceptance assertion, plus two GENUINE crossings reachable with valid
+  inputs: (10^6 - 10^-8)(10^6 + 10^-8) = 10^12 - 10^-16 exercises the POST-quantize
+  guard, and (10^6 - 10^-12)(10^6 + 10^-12) = 10^12 - 10^-24 rounds to exactly 10^12
+  at context 28 and exercises the PRE-quantize guard. Both guards now have real
+  coverage. No production code or migration changed.

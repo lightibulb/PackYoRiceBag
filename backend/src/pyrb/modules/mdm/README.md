@@ -125,3 +125,67 @@ future governance extension (P2.5). Adding a NEW variant-defining attribute does
 not rekey existing variants (P22-04). Offset pagination + org-bounded ILIKE
 substring search (no pg_trgm). Command handlers return ORM rows; routes convert
 via queries (P15-12 debt). No base unit until P2.3.
+
+## P2.3 units of measurement
+
+Owns additionally: UnitOfMeasure, ProductUnit, ProductUnitConversion
+(migration 0027).
+
+### Dimensions and canonical units
+Code-owned catalogue (TEXT+CHECK): mass/length/area/volume/count/time.
+Canonical per dimension: KG, M, M2, L, PC, S. Canonical rows: factor = 1
+(CHECK), one per org+dimension (partial unique), cannot be deactivated
+(trigger + app).
+
+### Ownership and provisioning
+ALL unit rows are organization-owned (ADR-014; no shared rows). The 15-unit
+SI catalogue lives in uom_catalogue.py and is materialized per org by the
+idempotent POST /units/provision-standard command (advisory lock; no-op emits
+no audit). MAUND is NEVER seeded: its factor is an [O] decision each org
+records explicitly (historical derivation 576/7 lb x 0.45359237 =
+37.32417216 kg exact is documented in docs, not code). Custom codes may not
+collide with reserved catalogue codes.
+
+### Immutability
+Unit code/dimension/factor/canonical/system flags are immutable FOREVER
+(trigger). Redefinition = new unit code. Units referenced by active product
+assignments or conversions cannot be deactivated. Packaging factors are
+immutable; history via soft-deactivation + partial unique ACTIVE pair
+(superseded rows preserved; reactivation conflicts while a newer active pair
+exists). Universal-vs-packaging asymmetry is deliberate: universal factors
+are org-wide shared definitions; packaging is product-scoped and versioned
+by deactivation.
+
+### Conversion mathematics
+Q_t = Q_s x F_s / F_t. Decimal localcontext(prec=28); NO intermediate
+quantize; ONE final quantize to scale 12 ROUND_HALF_EVEN. Identity
+short-circuit is exact. Reverse is derived, never stored. Input/result
+envelope: finite, scale <= 12, |x| < 10^12 (NUMERIC(24,12) shape; P23-01
+deviation from the (18,6) rate ladder so the exact maund and micro prefixes
+are representable). Positive result quantizing to zero ->
+mdm.conversion_underflow; envelope breach -> mdm.conversion_overflow.
+Responses carry result, canonical_result, both factors, scale, mode, and
+per-value rounding flags. Read-only conversions are unaudited (P1.4).
+
+### Product integration
+mdm.product_unit: membership pattern (unique pair ever), one ACTIVE base
+(partial unique + CHECK base=>active), first active assignment auto-base,
+base switch = demote->flush->promote inside the IntegrityError boundary,
+base cannot be deactivated directly. All active assignments share the base
+dimension (app check under product lock + trigger backstop). Canonical
+STORAGE remains the dimension canonical (kg) per P0.3; the base unit is the
+product's native expression. Packaging bridges (e.g. BAG->KG 50) are
+product-scoped rows, never universal factors.
+
+### Error codes
+| Code | HTTP |
+|---|---|
+| mdm.unit_not_found / mdm.product_unit_not_found / mdm.product_conversion_not_found | 404 |
+| mdm.dimension_invalid / mdm.unit_invalid / mdm.factor_invalid / mdm.quantity_invalid / mdm.conversion_incompatible / mdm.conversion_underflow / mdm.conversion_overflow / mdm.product_unit_invalid / mdm.product_conversion_invalid | 422 |
+| mdm.unit_conflict / mdm.unit_inactive / mdm.unit_canonical / mdm.unit_in_use / mdm.product_unit_conflict / mdm.product_conversion_conflict | 409 |
+
+### Known gaps (recorded)
+No density-based mass/volume conversion (out of scope). No transaction-level
+quantity ledger (later modules MUST snapshot unit factor + code at posting;
+P0.3 D14). Packaging factor changes require deactivate+create (audit trail
+preserves history). hypothesis not used: deterministic seeded property grids.

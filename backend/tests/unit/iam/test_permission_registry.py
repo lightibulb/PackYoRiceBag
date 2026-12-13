@@ -60,6 +60,10 @@ EXPECTED_ORG_CODES = frozenset(
         "mdm:product_categories.manage",
         "mdm:product_variants.manage",
         "mdm:product_attributes.manage",
+        "mdm:units.read",
+        "mdm:units.manage",
+        "mdm:product_units.manage",
+        "mdm:product_conversions.manage",
     }
 )
 

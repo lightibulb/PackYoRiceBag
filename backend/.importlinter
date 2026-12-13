@@ -47,3 +47,14 @@ forbidden_modules =
     sqlalchemy
     fastapi
     pyrb.modules.mdm.infrastructure
+
+[importlinter:contract:mdm-uom-purity]
+name = mdm uom pure modules must stay pure (no ORM, no HTTP, no infrastructure)
+type = forbidden
+source_modules =
+    pyrb.modules.mdm.application.uom_rules
+    pyrb.modules.mdm.application.uom_catalogue
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.modules.mdm.infrastructure

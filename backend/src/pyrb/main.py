@@ -22,6 +22,7 @@ from pyrb.modules.iam.api.routes import router as iam_router
 from pyrb.modules.iam.application.rate_limit import TokenBucket
 from pyrb.modules.mdm.api.product_routes import router as mdm_product_router
 from pyrb.modules.mdm.api.routes import router as mdm_router
+from pyrb.modules.mdm.api.uom_routes import router as mdm_uom_router
 from pyrb.modules.org.api.routes import router as org_router
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
@@ -84,5 +85,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(config_router)
     application.include_router(mdm_router)
     application.include_router(mdm_product_router)
+    application.include_router(mdm_uom_router)
 
     return application

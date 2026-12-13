@@ -148,3 +148,14 @@ Product APIs live under /api/v1/mdm/products, /api/v1/mdm/product-categories and
 /api/v1/mdm/product-attributes (org_id query param, session cookie + CSRF header).
 Product categories and attribute definitions are NOT authorization roles.
 Units of measurement are NOT part of P2.2; P2.3 will add them.
+
+## Units of measurement (P2.3)
+After `python -m alembic upgrade head` (head 0027), on EXISTING deployments:
+1. Re-run `python scripts/provision_ci_roles.py` as owner.
+2. Re-run the org-admin bootstrap (attaches the 4 new mdm unit capabilities).
+3. As an org admin, call `POST /api/v1/mdm/units/provision-standard?org_id=...`
+   to materialize the SI catalogue (idempotent).
+4. Define commercial units explicitly, e.g. MAUND with the organization's
+   chosen kilogram factor. The system never assumes a maund mass.
+Conversions: `GET /api/v1/mdm/conversions?org_id=...&source_unit_id=...&
+target_unit_id=...&quantity=...` (Decimal string quantities recommended).

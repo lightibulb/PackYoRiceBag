@@ -1,67 +1,62 @@
 # Project Status
 
-Current phase: **P2.2 Products & Product Variants — AUTHORED, execution evidence
-pending.** The authoring agent had no shell, no PostgreSQL and no Git access; it
-executed nothing itself. On-device gates run via scripts/apply_p22_products.sh;
-CI is authoritative.
+Current phase: **P2.3 Units of Measurement & Conversions — AUTHORED, execution
+evidence pending.** The authoring agent had no shell, no PostgreSQL and no Git
+access; it executed nothing itself. On-device gates run via
+scripts/apply_p23_uom.sh; CI is authoritative.
 
-Current scope: P2.2 only (mdm product catalogue). No P2.3–P2.5 work has begun.
-ADR-025 blocks branch-sensitive modules; products are organization-scoped master
-data and are not branch-sensitive.
+Current scope: P2.3 only. No P2.4/P2.5 work has begun.
 
 ## Migration chain
-Single linear history, head **0026** (mdm product catalogue). CI exercises
-fresh-database upgrade, downgrade-to-base, re-upgrade, mid-revision (0010)
-upgrade, AND the populated-legacy upgrade (`legacy_upgrade` marker).
+Single linear history, head **0027** (mdm units of measurement). CI exercises
+fresh upgrade, downgrade-to-base, re-upgrade, mid-revision (0010) upgrade,
+AND the populated-legacy upgrade (`legacy_upgrade`).
 
 ## Permission registry
-62 registered capabilities: 55 organization-scoped, 7 platform-scoped.
-Classification is by code prefix, not owning module. Migration 0026 seeds the
-7 mdm:product* codes as frozen literals and grants NOTHING to roles; existing
-deployments attach them via the org-admin bootstrap (P22-09).
+66 registered capabilities: 59 organization-scoped, 7 platform-scoped.
+Migration 0027 seeds 4 mdm unit codes as frozen literals; grants NOTHING.
 
 ## Executed verification evidence
-- Prior baseline commit (owner-reported): `f04c216a4fee9a18fbf07859880eed083b235819`
-- P2.1 CI run (Python 3.12 / PG17): `PENDING` (inherited, still open)
-- P2.1 CI run (Python 3.14 / PG17): `PENDING`
-- P2.2 CI runs (3.12 and 3.14 / PG17): `PENDING`
-- P2.1 local gate run (operator, 2026-12-11): fast subset **268 passed, 1 failed**;
-  diagnosed as a TEST EXTRACTOR defect (P21-12), fixed; re-run result PENDING.
-- P2.2 on-device gates: recorded by scripts/apply_p22_products.sh output at apply
-  time; anything not printed as PASSED there is NOT verified.
+- P2.1 / P2.2 CI: **GREEN, owner-reported 2026-12-11** (run ids not captured
+  in the snapshot; record them — P23-09).
+- P2.3 CI runs (3.12 and 3.14 / PG17): `PENDING`.
+- P2.3 on-device gates: recorded by the apply script output at apply time;
+  anything not printed as PASSED there is NOT verified.
 
-## P2.2 delivered (authored)
-- mdm extended (lean profile): ProductCategory / Product / ProductAttribute /
-  ProductVariant / ProductVariantAttribute; organization-owned; composite child
-  FKs; scope/type/identity immutability triggers; category cycle+self-parent+depth
-  trigger; per-product variant combination uniqueness; append-only enum options;
-  typed value CHECK plus definition-type trigger.
-- 26 HTTP endpoints under /api/v1/mdm; RFC 9457 codes; P1.2 authorization at edge
-  AND command; P1.3 org context; ADR-028 active-org write policy (no mdm
-  exemption); P1.4 same-transaction audit, 17 mdm.product* business actions.
-- Product identity explicitly separated from process stage, inventory condition,
-  ownership, reservation and valuation.
-- Units of measurement deliberately NOT implemented (P22-01); P2.3 owns UoM.
+## P2.3 delivered (authored)
+- UnitOfMeasure / ProductUnit / ProductUnitConversion; org-owned tenancy;
+  composite FKs; definition-immutability triggers; canonical protection;
+  one-active-base and active-pair partial uniques; dimension-match trigger.
+- Deterministic Decimal conversion service (canonical factors, context 28,
+  scale-12 HALF_EVEN single quantize, identity exact, explicit
+  underflow/overflow, rounding flags). MAUND org-defined ([O] seam).
+- 18 endpoints; P1.2 auth at edge AND command; ADR-028 active-org writes;
+  P1.4 same-transaction audit (12 actions); read conversions unaudited.
 
-## Open blockers before P2.2 acceptance
-- Full CI evidence for head 0026 on 3.12 AND 3.14 / PG17, plus the inherited
-  P2.1 run ids (P22-08).
-- Owner ratification of P22-01/02/03 (unit deferral, advisory lock, code mutability).
-- Existing deployments: re-run the org-admin bootstrap after upgrade (P22-09).
+## Open blockers before P2.3 acceptance
+- Full CI evidence for head 0027 on 3.12 AND 3.14 / PG17.
+- Owner ratification: P23-01 (factor precision), P23-02 (maund seam),
+  P23-05 (litre canonical).
+- Existing deployments: provisioning + bootstrap + provision-standard call
+  (P23-08).
 
 ## Environment
-Termux, Python 3.14.10. PostgreSQL absent locally unless the operator installed
-it; CI is authoritative. Run mypy as `python -m mypy` from inside `backend/`.
+Termux, Python 3.14.10. PostgreSQL absent locally unless installed; CI is
+authoritative. Run mypy as `python -m mypy` from inside `backend/`.
 
-Next task: owner — run scripts/apply_p22_products.sh, push, record CI run ids
-here, ratify P22-xx, then begin P2.3 (units of measurement) only.
+Next task: owner — run scripts/apply_p23_uom.sh, push, record CI run ids here
+(and the P2.1/P2.2 ids), ratify P23-xx, then begin P2.4 only.
 
-## P2.2 local gate run (operator, 2026-12-11)
-Fast subset reported **300 passed, 2 failed, 1 warning**:
-test_product_catalogue_frozen.py::test_no_unit_of_measurement_is_introduced (P22-10,
-prose scanned instead of DDL) and test_route_authorization.py::
-test_every_route_is_guarded_or_explicitly_public (P22-11, guards hidden behind an
-Annotated alias). scripts/fix_p22_gates.sh applied both fixes plus the re-audit
-findings P22-12/13/14. Re-run result: PENDING (record it here).
-PostgreSQL integration, concurrency, legacy_upgrade and the full CI matrix
-remain NOT RUN for head 0026.
+## P2.3 local gate run (operator, 2026-12-11)
+Fast subset: **368 passed, 3 failed** — maund prose guard (P23-10), wrong 2.5
+maund expectation (P23-11), overflow quantize ordering (P23-12). Fixed, plus
+re-audit findings P23-13/14. Re-run result: PENDING. PostgreSQL integration,
+concurrency and the full CI matrix remain NOT RUN for head 0027.
+
+## P2.3 math gate run (operator, 2026-12-11)
+Focused math file reported **13 passed, 1 failed**
+(test_rounding_across_envelope_boundary_overflows). Diagnosed as a WRONG TEST
+EXPECTATION (P23-16), not an engine defect: a 12-decimal value does not round at
+scale 12. Fixed and strengthened with two genuine envelope-crossing cases.
+Re-run result: PENDING (record it here). PostgreSQL integration, concurrency,
+legacy_upgrade and the full CI matrix remain NOT RUN for head 0027.

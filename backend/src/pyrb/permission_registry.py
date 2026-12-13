@@ -28,6 +28,7 @@ from pyrb.modules.iam.application.permissions import (
 )
 from pyrb.modules.mdm.application import permissions as mdm_perms
 from pyrb.modules.mdm.application import product_permissions as mdm_product_perms
+from pyrb.modules.mdm.application import uom_permissions as mdm_uom_perms
 from pyrb.modules.org.application import permissions as org_perms
 from pyrb.platform.audit import permissions as audit_perms
 
@@ -44,6 +45,7 @@ _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     config_perms.PERMISSIONS,
     mdm_perms.PERMISSIONS,
     mdm_product_perms.PERMISSIONS,
+    mdm_uom_perms.PERMISSIONS,
 )
 
 ALL_PERMISSIONS: Final[tuple[tuple[str, str], ...]] = tuple(

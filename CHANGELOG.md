@@ -159,3 +159,24 @@
 - Units of measurement/conversions (P2.3), warehouses/locations (P2.4), governance
   import (P2.5), inventory, production, procurement, sales, costing, accounting,
   tax, barcode scanning, external integrations, AI classification.
+
+## P2.3 Units of Measurement & Conversions (authored; CI verification pending)
+### Added
+- mdm units: UnitOfMeasure, ProductUnit, ProductUnitConversion; migration 0027.
+- Controlled dimensions (mass/length/area/volume/count/time); canonical unit
+  per dimension; 15-unit SI catalogue materialized per org by an idempotent
+  provisioning command. MAUND org-defined, never seeded ([O] seam).
+- Deterministic Decimal conversion service: canonical-factor model, context
+  28, single quantize scale 12 HALF_EVEN, identity exact, explicit
+  underflow/overflow errors, rounding flags in responses.
+- Product base unit + permitted units (dimension-guarded, one active base);
+  product-scoped packaging conversions (immutable factor, active-pair
+  uniqueness, history via deactivation).
+- 4 mdm unit permissions (frozen seed), 12 audit actions, 18 REST endpoints.
+- Tests: catalogue/frozen-seed/rules/math (exact anchors + derived-bound
+  property grids), migration-name/no-concatenation/no-float gate; PG
+  integration (lifecycle, conversion API, product units, packaging, tenant
+  isolation, audit atomicity, inactive org); 4 concurrency proofs.
+### Not implemented (explicitly out of scope)
+- Density conversions, inventory/stock, procurement, production, costing,
+  sales, accounting, tax, FX, formula engines, P2.4 locations, P2.5 import.
