@@ -83,6 +83,7 @@ class Branch(Base):
 class Warehouse(Base):
     __tablename__ = "warehouse"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_warehouse_org_id"),
         UniqueConstraint("organization_id", "code", name="uq_warehouse_org_code"),
         CheckConstraint("status IN ('active','inactive')", name="status_allowed"),
         ForeignKeyConstraint(

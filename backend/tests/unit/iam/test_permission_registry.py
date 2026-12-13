@@ -64,6 +64,11 @@ EXPECTED_ORG_CODES = frozenset(
         "mdm:units.manage",
         "mdm:product_units.manage",
         "mdm:product_conversions.manage",
+        "org:locations.read",
+        "org:locations.create",
+        "org:locations.update",
+        "org:locations.reparent",
+        "org:locations.deactivate",
     }
 )
 

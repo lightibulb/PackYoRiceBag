@@ -29,6 +29,7 @@ from pyrb.modules.iam.application.permissions import (
 from pyrb.modules.mdm.application import permissions as mdm_perms
 from pyrb.modules.mdm.application import product_permissions as mdm_product_perms
 from pyrb.modules.mdm.application import uom_permissions as mdm_uom_perms
+from pyrb.modules.org.application import location_permissions as org_loc_perms
 from pyrb.modules.org.application import permissions as org_perms
 from pyrb.platform.audit import permissions as audit_perms
 
@@ -38,6 +39,7 @@ _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     PLATFORM_CATALOGUE,
     PLATFORM_GRANT_CATALOGUE,
     org_perms.PERMISSIONS,
+    org_loc_perms.PERMISSIONS,
     org_perms.PLATFORM_PERMISSIONS,
     audit_perms.PERMISSIONS,
     audit_perms.PLATFORM_PERMISSIONS,

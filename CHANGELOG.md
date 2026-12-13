@@ -180,3 +180,26 @@
 ### Not implemented (explicitly out of scope)
 - Density conversions, inventory/stock, procurement, production, costing,
   sales, accounting, tax, FX, formula engines, P2.4 locations, P2.5 import.
+
+## P2.4 Warehouses, Storage Locations & Operational Structure (authored; CI pending)
+### Added
+- org.storage_location: configurable physical hierarchy extending the accepted
+  P1.3 Organization -> Branch -> Warehouse chain; migration 0028.
+- Two composite self-FKs (same organization AND same warehouse), scope/type
+  immutability + cycle/depth/leaf-parent/active-parent/active-warehouse trigger.
+- Controlled location types (8, immutable, no `other`) and purposes (9, mutable,
+  `other` allowed); optional integer floor_level locator.
+- Depth-bounded, node-bounded hierarchy retrieval (ancestors, subtree) with one
+  query per level; warehouse-scoped code uniqueness; childless-only reparenting.
+- 5 org:locations.* permissions (frozen seed), 5 org.storage_location.* audit
+  actions (organizational category), 9 REST endpoints.
+- Tests: unit rules/frozen-seed/AST migration-name gate; PG integration
+  (lifecycle, hierarchy, tenant isolation, API, audit atomicity, inactive
+  warehouse/org); 4 concurrency proofs.
+### Changed
+- org.warehouse gains ONLY uq_warehouse_org_id (composite-FK target). No column,
+  command, DTO or API change. org facade extended additively (optional).
+### Not implemented (explicitly out of scope)
+- Inventory balances/movements/lots/reservations/ownership/valuation, capacity
+  and live utilization, procurement, weighbridge, production, sales, picking,
+  barcode/RFID, GPS, fleet, WMS workflows, P2.5 import/governance.

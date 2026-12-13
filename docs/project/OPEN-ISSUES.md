@@ -740,3 +740,44 @@ with a clear error rather than silently inventing roles.
   guard, and (10^6 - 10^-12)(10^6 + 10^-12) = 10^12 - 10^-24 rounds to exactly 10^12
   at context 28 and exercises the PRE-quantize guard. Both guards now have real
   coverage. No production code or migration changed.
+
+## P2.4 storage locations (authored 2026-12-11; execution pending)
+- P24-01 DECISION REQUIRING RATIFICATION: storage locations live in the `org`
+  module/schema, extending P1.3, NOT in `mdm`. `mdm` already depends on `org`;
+  putting locations in `mdm` would force `org -> mdm` for warehouse/child checks
+  and create a module cycle (P0.2 D6). P0.1 D7 lists location under inventory's
+  OPERATIONAL ownership (movement lines); master-data location identity is
+  structural and inventory will FK to org.storage_location later.
+- P24-02 Hierarchy strategy: adjacency list + two composite self-FKs (org and
+  warehouse) + ancestor-walk trigger + organization-scoped advisory lock.
+  Rejected ltree/materialized path/closure table (new extensions, reparent cost).
+- P24-03 CAPACITY DEFERRED. A capacity unit FK to mdm.unit_of_measure would create
+  the org -> mdm cycle. No mass/volume/area/count capacity column exists. Extension
+  path: when inventory arrives, either capacity moves to a module that may depend
+  on both, or an ADR grants org an approved mdm dependency. floor_level is an
+  integer locator, not a measurement.
+- P24-04 WAREHOUSE TYPE DEFERRED. org.warehouse columns/commands/DTOs/APIs are
+  unchanged. No P2.4 invariant needs a warehouse classification; operational
+  meaning lives on location type + purpose. Only uq_warehouse_org_id was added
+  as a composite-FK target.
+- P24-05 REPARENTING restricted to CHILDLESS, ACTIVE nodes so depth validation
+  stays complete without recursive subtree re-height computation. Subtree moves
+  are a documented extension.
+- P24-06 LIFECYCLE ASYMMETRY: location deactivation is REFUSED with active
+  children (mirrors BranchHasActiveWarehousesError); warehouse deactivation
+  behaviour is UNCHANGED from accepted P1.3 (permissive, non-cascading). Owner
+  may ratify tightening warehouse deactivation later via a corrective change.
+- P24-07 LEAF TYPES (bin, floor_location) cannot be parents (DB trigger). This is
+  the concrete "contradictory combination" guard. Relaxation = new migration.
+- P24-08 location_type is IMMUTABLE; purpose is mutable. A type change could
+  retroactively invalidate existing children under the leaf-parent rule.
+- P24-09 Subtree retrieval refuses oversized trees (500 nodes) with
+  org.location_subtree_too_large rather than silently truncating.
+- P24-10 All P2.4 code/tests/migration authored; the authoring agent executed
+  NOTHING (no shell/DB/Git). On-device gates via this apply script; CI pending
+  for head 0028.
+- P24-11 Existing deployments: after upgrade, re-run provision_ci_roles.py (org
+  grants already listed) and the org-admin bootstrap so org_admin attaches the
+  5 new org:locations.* capabilities. Migration 0028 grants NOTHING to roles.
+- P24-12 P2.1/P2.2/P2.3 CI green is OWNER-REPORTED (2026-12-11); run ids were not
+  captured in the snapshot. Record them when available.

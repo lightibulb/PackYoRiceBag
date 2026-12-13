@@ -134,3 +134,10 @@ MDM_PRODUCT_UNIT_REACTIVATED: Final = "mdm.product_unit.reactivated"
 MDM_PRODUCT_CONVERSION_CREATED: Final = "mdm.product_conversion.created"
 MDM_PRODUCT_CONVERSION_DEACTIVATED: Final = "mdm.product_conversion.deactivated"
 MDM_PRODUCT_CONVERSION_REACTIVATED: Final = "mdm.product_conversion.reactivated"
+
+# --- P2.4: storage locations (org) ---
+ORG_STORAGE_LOCATION_CREATED: Final = "org.storage_location.created"
+ORG_STORAGE_LOCATION_UPDATED: Final = "org.storage_location.updated"
+ORG_STORAGE_LOCATION_REPARENTED: Final = "org.storage_location.reparented"
+ORG_STORAGE_LOCATION_DEACTIVATED: Final = "org.storage_location.deactivated"
+ORG_STORAGE_LOCATION_REACTIVATED: Final = "org.storage_location.reactivated"

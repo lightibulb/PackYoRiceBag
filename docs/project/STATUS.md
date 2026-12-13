@@ -1,62 +1,53 @@
 # Project Status
 
-Current phase: **P2.3 Units of Measurement & Conversions — AUTHORED, execution
-evidence pending.** The authoring agent had no shell, no PostgreSQL and no Git
-access; it executed nothing itself. On-device gates run via
-scripts/apply_p23_uom.sh; CI is authoritative.
+Current phase: **P2.4 Warehouses, Storage Locations & Operational Structure —
+AUTHORED, execution evidence pending.** The authoring agent had no shell, no
+PostgreSQL and no Git access; it executed nothing itself. On-device gates run
+via the P2.4 apply script; CI is authoritative.
 
-Current scope: P2.3 only. No P2.4/P2.5 work has begun.
+Current scope: P2.4 only. No P2.5 work has begun.
 
 ## Migration chain
-Single linear history, head **0027** (mdm units of measurement). CI exercises
+Single linear history, head **0028** (org storage locations). CI exercises
 fresh upgrade, downgrade-to-base, re-upgrade, mid-revision (0010) upgrade,
 AND the populated-legacy upgrade (`legacy_upgrade`).
 
 ## Permission registry
-66 registered capabilities: 59 organization-scoped, 7 platform-scoped.
-Migration 0027 seeds 4 mdm unit codes as frozen literals; grants NOTHING.
+71 registered capabilities: 64 organization-scoped, 7 platform-scoped.
+Migration 0028 seeds 5 org:locations.* codes as frozen literals; grants NOTHING.
 
 ## Executed verification evidence
-- P2.1 / P2.2 CI: **GREEN, owner-reported 2026-12-11** (run ids not captured
-  in the snapshot; record them — P23-09).
-- P2.3 CI runs (3.12 and 3.14 / PG17): `PENDING`.
-- P2.3 on-device gates: recorded by the apply script output at apply time;
+- P2.1 / P2.2 / P2.3 CI: **GREEN, owner-reported 2026-12-11** (run ids not
+  captured in the snapshot; record them — P24-12).
+- P2.4 CI runs (3.12 and 3.14 / PG17): `PENDING`.
+- P2.4 on-device gates: recorded by the apply script output at apply time;
   anything not printed as PASSED there is NOT verified.
 
-## P2.3 delivered (authored)
-- UnitOfMeasure / ProductUnit / ProductUnitConversion; org-owned tenancy;
-  composite FKs; definition-immutability triggers; canonical protection;
-  one-active-base and active-pair partial uniques; dimension-match trigger.
-- Deterministic Decimal conversion service (canonical factors, context 28,
-  scale-12 HALF_EVEN single quantize, identity exact, explicit
-  underflow/overflow, rounding flags). MAUND org-defined ([O] seam).
-- 18 endpoints; P1.2 auth at edge AND command; ADR-028 active-org writes;
-  P1.4 same-transaction audit (12 actions); read conversions unaudited.
+## P2.4 delivered (authored)
+- org.storage_location extends the accepted P1.3 chain. Warehouse columns,
+  commands, DTOs and APIs UNCHANGED; only uq_warehouse_org_id added as a
+  composite-FK target. No duplicate warehouse abstraction or API.
+- Adjacency-list hierarchy; two composite self-FKs (org + warehouse);
+  scope/type immutability, cycle, depth (8 levels), leaf-parent, active-parent
+  and active-warehouse trigger; org-scoped advisory lock for mutations.
+- Controlled immutable types / mutable purposes; optional floor_level; code
+  unique per warehouse forever; childless-only reparenting; strict location
+  deactivation; non-cascading effective-usability rule.
+- 9 endpoints; P1.2 auth at edge AND command; ADR-028 active-org writes;
+  P1.4 same-transaction audit (5 actions); reads unaudited.
+- Capacity and warehouse type deliberately DEFERRED (P24-03/04) to avoid an
+  org -> mdm module cycle and speculative schema.
 
-## Open blockers before P2.3 acceptance
-- Full CI evidence for head 0027 on 3.12 AND 3.14 / PG17.
-- Owner ratification: P23-01 (factor precision), P23-02 (maund seam),
-  P23-05 (litre canonical).
-- Existing deployments: provisioning + bootstrap + provision-standard call
-  (P23-08).
+## Open blockers before P2.4 acceptance
+- Full CI evidence for head 0028 on 3.12 AND 3.14 / PG17.
+- Owner ratification: P24-01 (module placement), P24-03 (capacity deferral),
+  P24-04 (warehouse type deferral), P24-05/06/07 (reparent, asymmetry, leaf rule).
+- Existing deployments: provisioning + bootstrap (P24-11).
 
 ## Environment
 Termux, Python 3.14.10. PostgreSQL absent locally unless installed; CI is
-authoritative. Run mypy as `python -m mypy` from inside `backend/`.
+authoritative. argon2 absence locally produces a documented 4-error mypy
+cascade in iam/application/auth_service.py. Run mypy from inside `backend/`.
 
-Next task: owner — run scripts/apply_p23_uom.sh, push, record CI run ids here
-(and the P2.1/P2.2 ids), ratify P23-xx, then begin P2.4 only.
-
-## P2.3 local gate run (operator, 2026-12-11)
-Fast subset: **368 passed, 3 failed** — maund prose guard (P23-10), wrong 2.5
-maund expectation (P23-11), overflow quantize ordering (P23-12). Fixed, plus
-re-audit findings P23-13/14. Re-run result: PENDING. PostgreSQL integration,
-concurrency and the full CI matrix remain NOT RUN for head 0027.
-
-## P2.3 math gate run (operator, 2026-12-11)
-Focused math file reported **13 passed, 1 failed**
-(test_rounding_across_envelope_boundary_overflows). Diagnosed as a WRONG TEST
-EXPECTATION (P23-16), not an engine defect: a 12-decimal value does not round at
-scale 12. Fixed and strengthened with two genuine envelope-crossing cases.
-Re-run result: PENDING (record it here). PostgreSQL integration, concurrency,
-legacy_upgrade and the full CI matrix remain NOT RUN for head 0027.
+Next task: owner — run the P2.4 apply script, push, record CI run ids here
+(and the P2.1–P2.3 ids), ratify P24-xx, then begin P2.5 only.

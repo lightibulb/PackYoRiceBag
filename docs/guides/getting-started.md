@@ -159,3 +159,14 @@ After `python -m alembic upgrade head` (head 0027), on EXISTING deployments:
    chosen kilogram factor. The system never assumes a maund mass.
 Conversions: `GET /api/v1/mdm/conversions?org_id=...&source_unit_id=...&
 target_unit_id=...&quantity=...` (Decimal string quantities recommended).
+
+## Storage locations (P2.4)
+After `python -m alembic upgrade head` (head 0028), on EXISTING deployments:
+1. Re-run `python scripts/provision_ci_roles.py` as owner.
+2. Re-run the org-admin bootstrap (attaches the 5 new org:locations.* codes).
+Warehouse CRUD is unchanged: keep using the P1.3 org warehouse endpoints.
+Locations: `POST /api/v1/org/warehouses/{warehouse_id}/locations`,
+`GET /api/v1/org/locations/{id}`, `.../ancestors`, `.../subtree`,
+`POST /api/v1/org/locations/{id}/reparent|deactivate|activate`.
+A storage location records WHERE material physically is. It never records
+quantity, ownership, reservation, valuation or production stage.

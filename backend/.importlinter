@@ -58,3 +58,13 @@ forbidden_modules =
     sqlalchemy
     fastapi
     pyrb.modules.mdm.infrastructure
+
+[importlinter:contract:org-location-rules-purity]
+name = org location pure rules must stay pure (no ORM, no HTTP, no infrastructure)
+type = forbidden
+source_modules =
+    pyrb.modules.org.application.location_rules
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.modules.org.infrastructure

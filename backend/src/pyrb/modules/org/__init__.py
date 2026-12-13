@@ -40,6 +40,19 @@ if TYPE_CHECKING:
         OrgCodeConflictError,
         WarehouseNotFoundError,
     )
+    from pyrb.modules.org.application.location_dto import (
+        LocationNodeView,
+        LocationView,
+    )
+    from pyrb.modules.org.application.location_queries import (
+        get_location,
+        get_subtree,
+        list_locations,
+    )
+    from pyrb.modules.org.application.location_rules import (
+        LOCATION_PURPOSES,
+        LOCATION_TYPES,
+    )
     from pyrb.modules.org.application.provisioning import (
         create_organization,
         find_organization_id_by_code,
@@ -54,6 +67,14 @@ if TYPE_CHECKING:
     )
 
 _LAZY: dict[str, tuple[str, str]] = {
+    "LocationView": ("pyrb.modules.org.application.location_dto", "LocationView"),
+    "LocationNodeView": ("pyrb.modules.org.application.location_dto", "LocationNodeView"),
+    "LOCATION_TYPES": ("pyrb.modules.org.application.location_rules", "LOCATION_TYPES"),
+    "LOCATION_PURPOSES": ("pyrb.modules.org.application.location_rules", "LOCATION_PURPOSES"),
+    "LocationNotFoundError": ("pyrb.modules.org.application.errors", "LocationNotFoundError"),
+    "get_location": ("pyrb.modules.org.application.location_queries", "get_location"),
+    "list_locations": ("pyrb.modules.org.application.location_queries", "list_locations"),
+    "get_subtree": ("pyrb.modules.org.application.location_queries", "get_subtree"),
     "BranchHasActiveWarehousesError": (
         "pyrb.modules.org.application.errors",
         "BranchHasActiveWarehousesError",
@@ -122,10 +143,15 @@ _LAZY: dict[str, tuple[str, str]] = {
 }
 
 __all__ = [
+    "LOCATION_PURPOSES",
+    "LOCATION_TYPES",
     "BranchHasActiveWarehousesError",
     "BranchInactiveError",
     "BranchNotFoundError",
     "BranchView",
+    "LocationNodeView",
+    "LocationNotFoundError",
+    "LocationView",
     "OrgCodeConflictError",
     "OrganizationAlreadyExistsError",
     "OrganizationInactiveError",
@@ -137,6 +163,8 @@ __all__ = [
     "create_organization",
     "find_organization_id_by_code",
     "get_branch",
+    "get_location",
+    "get_subtree",
     "handle_activate_branch",
     "handle_activate_warehouse",
     "handle_create_branch",
@@ -145,6 +173,7 @@ __all__ = [
     "handle_deactivate_warehouse",
     "handle_provision_organization",
     "list_branches",
+    "list_locations",
     "list_warehouses",
     "lock_organization_for_share",
     "warehouse_view",
