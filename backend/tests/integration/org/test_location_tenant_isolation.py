@@ -46,7 +46,7 @@ def _insert(session, model, actor_id, **provided):
         elif name == "status":
             kwargs[name] = "active"
         elif name == "code":
-            kwargs[name] = f"C{uuid7().hex[:12].upper()}"
+            kwargs[name] = f"C{uuid7().hex[-16:].upper()}"
         elif name == "name":
             kwargs[name] = "Auto"
         else:
@@ -72,7 +72,7 @@ def _org_with_warehouse(session, label):
         Organization,
         actor.id,
         id=uuid7(),
-        code=f"O{uuid7().hex[:10].upper()}",
+        code=f"O{uuid7().hex[-16:].upper()}",
         name="Same Name",
         status="active",
     )
@@ -82,7 +82,7 @@ def _org_with_warehouse(session, label):
         actor.id,
         id=uuid7(),
         organization_id=org.id,
-        code=f"B{uuid7().hex[:10].upper()}",
+        code=f"B{uuid7().hex[-16:].upper()}",
         name="Main",
         status="active",
     )

@@ -41,7 +41,7 @@ def _insert(session, model, actor_id, **provided):
         elif name == "status":
             kwargs[name] = "active"
         elif name == "code":
-            kwargs[name] = f"C{uuid7().hex[:12].upper()}"
+            kwargs[name] = f"C{uuid7().hex[-16:].upper()}"
         elif name == "name":
             kwargs[name] = "Auto"
         else:
@@ -100,7 +100,7 @@ def _seed(db_engine):
             Organization,
             admin_seed.id,
             id=uuid7(),
-            code=f"O{uuid7().hex[:10].upper()}",
+            code=f"O{uuid7().hex[-16:].upper()}",
             name="A",
             status="active",
         )
@@ -109,7 +109,7 @@ def _seed(db_engine):
             Organization,
             admin_seed.id,
             id=uuid7(),
-            code=f"O{uuid7().hex[:10].upper()}",
+            code=f"O{uuid7().hex[-16:].upper()}",
             name="B",
             status="active",
         )
@@ -119,7 +119,7 @@ def _seed(db_engine):
             admin_seed.id,
             id=uuid7(),
             organization_id=org_a.id,
-            code=f"B{uuid7().hex[:10].upper()}",
+            code=f"B{uuid7().hex[-16:].upper()}",
             name="Main",
             status="active",
         )

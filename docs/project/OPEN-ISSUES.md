@@ -781,3 +781,20 @@ with a clear error rather than silently inventing roles.
   5 new org:locations.* capabilities. Migration 0028 grants NOTHING to roles.
 - P24-12 P2.1/P2.2/P2.3 CI green is OWNER-REPORTED (2026-12-11); run ids were not
   captured in the snapshot. Record them when available.
+
+- P24-13 FIXED (CI run). P2.4 test fixtures built "unique" codes from
+  uuid7().hex[:10], which is the TOP 40 BITS OF THE MILLISECOND TIMESTAMP.
+  Every code generated inside the same 256ms window was identical, so seeds
+  collided on uq_organization_code and uq_warehouse_org_code both within a
+  test (org A vs org B, WH01 vs WH02) and across tests (committed rows persist).
+  Production constraints were CORRECT; the fixture was wrong. Codes now use
+  uuid7().hex[-16:] (the random tail, ~62 bits, 17 chars with prefix, safe for
+  String(20+) columns). Gate: tests/unit/org/test_location_fixture_codes.py.
+- P24-14 FIXED (re-audit). test_inactive_parent_and_depth_cap built its 8-level
+  chain with a BIN at level 7 and then attempted a child under level 6, which
+  has only 6 ancestors and is legal, so LocationDepthError was never raised.
+  Split into test_inactive_parent_rejects_children and
+  test_depth_cap_allows_eight_levels_and_rejects_the_ninth; the chain is now
+  NON-LEAF at every level and the 9th level is attempted under the DEEPEST node,
+  exercising the depth rule rather than the leaf-parent rule. Reparent overflow
+  is asserted too.

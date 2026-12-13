@@ -1,5 +1,14 @@
 # P2.4 hierarchy: optional levels, cycles, depth, leaf parents, reparenting,
 # deterministic traversal. Real PostgreSQL.
+#
+# P24-13: fixture codes MUST use UUIDv7's RANDOM TAIL. hex[:10] is the top 40
+# bits of the millisecond TIMESTAMP, so every code generated inside the same
+# 256ms window was identical and collided on uq_organization_code /
+# uq_warehouse_org_code. hex[-16:] is the random portion (~62 bits).
+#
+# P24-14: the depth chain must be NON-LEAF at every level. A bin at level 7
+# would make the 9th-level attempt fail the leaf-parent rule instead of the
+# depth rule, and adding under level 6 (6 ancestors) is legal.
 from __future__ import annotations
 
 import pytest
@@ -16,6 +25,7 @@ from pyrb.modules.org.application.errors import (
     LocationCycleError,
     LocationDepthError,
     LocationHasChildrenError,
+    LocationInvalidError,
     LocationLeafParentError,
     LocationParentInactiveError,
 )
@@ -25,6 +35,11 @@ from pyrb.platform.ids import uuid7
 
 pytestmark = pytest.mark.db
 ALL = frozenset(code for code, _ in perms.PERMISSIONS)
+
+
+def _uniq(prefix: str) -> str:
+    """Random tail of UUIDv7, never the timestamp prefix (P24-13)."""
+    return f"{prefix}{uuid7().hex[-16:].upper()}"
 
 
 def _insert(session, model, actor_id, **provided):
@@ -46,7 +61,7 @@ def _insert(session, model, actor_id, **provided):
         elif name == "status":
             kwargs[name] = "active"
         elif name == "code":
-            kwargs[name] = f"C{uuid7().hex[:12].upper()}"
+            kwargs[name] = _uniq("C")
         elif name == "name":
             kwargs[name] = "Auto"
         else:
@@ -75,7 +90,7 @@ def _seed(db_engine):
             Organization,
             actor.id,
             id=uuid7(),
-            code=f"O{uuid7().hex[:10].upper()}",
+            code=_uniq("O"),
             name="H24",
             status="active",
         )
@@ -85,7 +100,7 @@ def _seed(db_engine):
             actor.id,
             id=uuid7(),
             organization_id=org.id,
-            code=f"B{uuid7().hex[:10].upper()}",
+            code=_uniq("B"),
             name="Main",
             status="active",
         )
@@ -96,7 +111,7 @@ def _seed(db_engine):
             id=uuid7(),
             organization_id=org.id,
             branch_id=branch.id,
-            code=f"W{uuid7().hex[:10].upper()}",
+            code=_uniq("W1"),
             name="WH01",
             status="active",
         )
@@ -107,7 +122,7 @@ def _seed(db_engine):
             id=uuid7(),
             organization_id=org.id,
             branch_id=branch.id,
-            code=f"W{uuid7().hex[:10].upper()}",
+            code=_uniq("W2"),
             name="WH02",
             status="active",
         )
@@ -134,12 +149,12 @@ def test_optional_levels_and_deterministic_traversal(db_engine) -> None:
     factory, org_id, wh1, _wh2, ctx = _seed(db_engine)
     session = factory()
     try:
-        # Layout A: zone -> rack -> shelf -> bin (4 levels, no section/room).
+        # Layout A: zone -> rack -> shelf -> bin (no section/room levels).
         zone = _make(session, ctx, wh1, "Z01", "zone")
         rack = _make(session, ctx, wh1, "R02", "rack", zone.id)
         shelf = _make(session, ctx, wh1, "S03", "shelf", rack.id)
         bin_loc = _make(session, ctx, wh1, "B05", "bin", shelf.id)
-        # Layout B: area -> floor_location (2 levels, different shape).
+        # Layout B: area -> floor_location (a different, shallower shape).
         area = _make(session, ctx, wh1, "A01", "area", purpose="receiving")
         floor = _make(session, ctx, wh1, "F01", "floor_location", area.id)
         ancestors = queries.get_ancestors(session, org_id, bin_loc.id)
@@ -157,8 +172,6 @@ def test_optional_levels_and_deterministic_traversal(db_engine) -> None:
 
 
 def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
-    from pyrb.modules.org.application.errors import LocationInvalidError
-
     factory, _org_id, wh1, wh2, ctx = _seed(db_engine)
     session = factory()
     try:
@@ -178,7 +191,7 @@ def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
         with pytest.raises(LocationInvalidError):
             _make(session, ctx, wh1, "X01", "rack", other.id)
         session.rollback()
-        # A childless node CAN move; codes are never rewritten.
+        # A childless node CAN move; codes are never rewritten by a move.
         moved = locations.handle_reparent_location(
             session, ctx, location_id=bin_loc.id, parent_id=zone.id
         )
@@ -192,8 +205,8 @@ def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
         session.close()
 
 
-def test_inactive_parent_and_depth_cap(db_engine) -> None:
-    factory, org_id, wh1, _wh2, ctx = _seed(db_engine)
+def test_inactive_parent_rejects_children(db_engine) -> None:
+    factory, _org_id, wh1, _wh2, ctx = _seed(db_engine)
     session = factory()
     try:
         parent = _make(session, ctx, wh1, "Z01", "zone")
@@ -203,14 +216,35 @@ def test_inactive_parent_and_depth_cap(db_engine) -> None:
         with pytest.raises(LocationParentInactiveError):
             _make(session, ctx, wh1, "R02", "rack", parent.id)
         session.rollback()
-        # Build the maximum chain: 8 levels (7 ancestors) then reject the 9th.
+    finally:
+        session.close()
+
+
+def test_depth_cap_allows_eight_levels_and_rejects_the_ninth(db_engine) -> None:
+    """P24-14: every chain node is NON-LEAF, so the 9th level exercises the
+    DEPTH rule rather than the leaf-parent rule.
+
+    L0 has 0 ancestors ... L7 has 7 ancestors (the maximum). A child of L7
+    would have 8 ancestors, which both the app check (7 + 1 > 7) and the DB
+    trigger (depth > 7) reject.
+    """
+    factory, org_id, wh1, _wh2, ctx = _seed(db_engine)
+    session = factory()
+    try:
         chain = [_make(session, ctx, wh1, "L0", "zone")]
         for level in range(1, 8):
-            kind = "bin" if level == 7 else "section"
-            chain.append(_make(session, ctx, wh1, f"L{level}", kind, chain[-1].id))
+            chain.append(_make(session, ctx, wh1, f"L{level}", "section", chain[-1].id))
+        assert len(chain) == 8
         assert len(queries.get_ancestors(session, org_id, chain[-1].id)) == 7
         with pytest.raises(LocationDepthError):
-            _make(session, ctx, wh1, "L8", "rack", chain[-2].id)
+            _make(session, ctx, wh1, "L8", "section", chain[-1].id)
+        session.rollback()
+        # Reparenting a childless node under the deepest node also overflows.
+        stray = _make(session, ctx, wh1, "STRAY", "rack")
+        with pytest.raises(LocationDepthError):
+            locations.handle_reparent_location(
+                session, ctx, location_id=stray.id, parent_id=chain[-1].id
+            )
         session.rollback()
     finally:
         session.close()

@@ -51,3 +51,9 @@ cascade in iam/application/auth_service.py. Run mypy from inside `backend/`.
 
 Next task: owner — run the P2.4 apply script, push, record CI run ids here
 (and the P2.1–P2.3 ids), ratify P24-xx, then begin P2.5 only.
+
+## P2.4 integration run (operator, 2026-12-11)
+Reported **258 passed, 10 failed** — all failures were fixture code collisions
+(P24-13), not schema or command defects. Fixed, plus the depth-cap test premise
+(P24-14). Re-run result: PENDING (record it here). Concurrency and the full CI
+matrix for head 0028 remain to be confirmed.
