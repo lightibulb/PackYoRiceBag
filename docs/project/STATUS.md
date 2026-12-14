@@ -55,3 +55,10 @@ script then aborted on its own prose-matching scan (P25-22) before any gate ran.
 All fixed, plus re-audit findings P25-16..21 and pre-empted mypy issues P25-26.
 Re-run result: PENDING. PostgreSQL integration, concurrency and the full CI
 matrix for head 0029 remain NOT RUN.
+
+## P2.5 mypy run (operator, 2026-12-14)
+`python -m mypy` checked 177 source files and reported **2 errors**, both real
+production typing defects in P2.5 (P25-27 reused `_warnings` across two return
+types; P25-28 rebound a non-optional `job` to an optional in the broad except
+handler). Fixed with AST-scoped edits. Re-run result: PENDING (record it here).
+PostgreSQL integration and concurrency for head 0029 remain NOT RUN.

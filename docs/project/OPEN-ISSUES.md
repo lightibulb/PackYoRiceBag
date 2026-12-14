@@ -901,3 +901,24 @@ with a clear error rather than silently inventing roles.
 - P25-26 PRE-EMPTED (mypy, not yet observed). export_rows assigns different
   tuple shapes per branch, so stmt is annotated Select[Any]; export_master_data
   narrows the JSONB value with isinstance before iterating it.
+
+- P25-27 FIXED (mypy, PRODUCTION). import_adapters.create_record reused the
+  throwaway name `_warnings` for TWO different return types:
+  handle_create_party returns list[DuplicateWarning] while handle_create_product
+  returns list[ProductDuplicateWarning]. mypy infers the type from the first
+  binding and rejected the second. Now `_party_warnings` / `_product_warnings`.
+- P25-28 FIXED (mypy, PRODUCTION). handle_execute_import bound `job` from
+  _locked_job() -> ImportJob (non-optional), then the broad `except Exception`
+  handler reassigned it from get_for_update() -> ImportJob | None. That violates
+  the inferred type and shadows a variable whose non-null guarantee the function
+  relies on. The handler now uses a separate name `current`.
+- P25-29 PROCESS FIX. Earlier scripts aborted at the first failing gate, so a
+  prose-matching scan (P25-22) and cosmetic lint errors starved mypy and pytest
+  of any run. Fix scripts now run the FULL gate chain, collect every failure,
+  print a summary, and exit non-zero at the end.
+- P25-30 FIX-SCRIPT DEFECT. The first P25-28 patcher asserted exactly ONE except
+  handler in handle_execute_import; there are THREE (AppError and
+  UnresolvedReferenceError per row, plus the broad Exception handler). It aborted
+  before patching. The patcher now selects the handler by EXCEPTION TYPE and
+  proves the two per-row handlers remain byte-identical. No production behaviour
+  changed by this correction.

@@ -131,7 +131,7 @@ def create_record(
     """
     kind = spec.entity_type
     if kind == "party":
-        party, _warnings = parties.handle_create_party(
+        party, _party_warnings = parties.handle_create_party(
             session,
             context,
             party_type=values["party_type"],
@@ -177,7 +177,7 @@ def create_record(
         )
         return unit.id
     if kind == "product":
-        product, _warnings = products.handle_create_product(
+        product, _product_warnings = products.handle_create_product(
             session,
             context,
             code=values["code"],

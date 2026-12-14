@@ -394,18 +394,18 @@ def handle_execute_import(
         return _finalize(session, context, job.id)
     except Exception:
         session.rollback()
-        job = ImportJobRepository(session).get_for_update(job_id, context.org_id)
-        if job is not None and job.status == "processing":
-            job.status = TERMINAL_FAILED
-            job.completed_at = datetime.now(UTC)
+        current = ImportJobRepository(session).get_for_update(job_id, context.org_id)
+        if current is not None and current.status == "processing":
+            current.status = TERMINAL_FAILED
+            current.completed_at = datetime.now(UTC)
             AuditRecorder(session).record(
                 user_action_spec(
                     action=MDM_IMPORT_FAILED,
                     category=CATEGORY_BUSINESS,
                     user_id=context.user_id,
                     org_id=context.org_id,
-                    resource=_resource(job.id),
-                    metadata={"entity_type": job.entity_type, "outcome": "failed"},
+                    resource=_resource(current.id),
+                    metadata={"entity_type": current.entity_type, "outcome": "failed"},
                 )
             )
             session.commit()
