@@ -820,3 +820,84 @@ with a clear error rather than silently inventing roles.
   Replaced with THREE module-level literal statements and explicit per-table
   helpers. S608 was NOT suppressed and no per-file ignore was added; ruff itself
   is the permanent gate for this hazard. No production or migration change.
+
+## P2.5 governance and import (authored 2026-12-14; execution pending)
+- P25-01 SCOPE DEFERRAL REQUIRING RATIFICATION: warehouse, storage_location,
+  product_variant, party_contact, party_address and party_role are NOT importable
+  or exportable in P2.5. Warehouse/location import would require widening the org
+  facade to expose COMMAND handlers (its accepted shape is read-only) and carries
+  branch semantics deferred by ADR-025; the org warehouse handler signature could
+  not be verified from the snapshot. Variants need structured multi-attribute
+  payloads. Extension path: export the needed org commands through the org facade
+  with an ADR, then add adapters; no importer change is required.
+- P25-02 TRANSACTION SEMANTICS: create-only, PER-ROW transactions, preview-gated,
+  explicit partial success. All-or-nothing would require rewriting accepted
+  command handlers, which is forbidden. Already-committed rows are never rolled
+  back. Owner ratification requested.
+- P25-03 DECLARED DEVIATION from ADR-009: execution uses a SESSION-scoped
+  pg_try_advisory_lock because delegated handlers commit per row and would release
+  a transaction-scoped lock. Released in finally. Follows the P15-03 precedent.
+- P25-04 NO MULTIPART: raw text/csv body avoids an unverified python-multipart
+  dependency. The 1 MiB cap is enforced in code before parsing, but the HTTP body
+  is read into memory first. A hard reverse-proxy body limit (Caddy) is REQUIRED
+  defence in depth and must be configured at deployment.
+- P25-05 Updates/overwrites and automatic merging are NOT implemented. Conflicts
+  are reported, never resolved silently.
+- P25-06 XLSX is NOT supported: no verified spreadsheet dependency in the lockfile.
+- P25-07 No async workers, queues, Celery or Redis. Synchronous execution within
+  the documented limits. Cancellation is NOT supported and no CANCELLED state
+  exists; a job interrupted mid-execution stays 'processing' and is resumable.
+- P25-08 import_row.entity_id is deliberately NOT a foreign key: it references one
+  of seven tables. Integrity comes from the creating handler.
+- P25-09 Governance findings are advisory, bounded to 200 per check, and never
+  merge, delete or mutate. Duplicate name detection is a WARNING, not an identity
+  assertion.
+- P25-10 All P2.5 code/tests/migration authored; the authoring agent executed
+  NOTHING (no shell/DB/Git). CI pending for head 0029.
+- P25-11 Existing deployments: after upgrade, re-run provision_ci_roles.py and the
+  org-admin bootstrap so org_admin attaches the 6 new capabilities. Migration 0029
+  grants NOTHING to roles.
+- P25-12 P2.1-P2.4 CI green is OWNER-REPORTED; run ids were not captured in the
+  snapshot. Record them when available.
+
+- P25-13 FIXED. ImportFileTooLargeError used HTTP 413, which is not in the
+  approved status set enforced by test_error_taxonomy. Changed to 422. The gate
+  was NOT widened; oversize files are still rejected.
+- P25-14 FIXED. test_malformed_files_rejected expected b"code\nA\n" to fail. A
+  one-column header plus one data row is WELL-FORMED CSV; the parser was right.
+  Replaced with a header-only file and added a positive pin for the valid case.
+- P25-15 FIXED. governance_repositories used func.count without importing func.
+- P25-16 FIXED (CRITICAL). The import row payload was a JSONB OBJECT re-read as
+  zip(keys, values). PostgreSQL JSONB does NOT preserve object key order (length
+  then bytes), so fields would silently misalign for any template whose order
+  differs (e.g. product). Payload is now {"headers": [...], "cells": [...]}.
+  Regression: test_multi_column_payload_field_alignment (requires PostgreSQL).
+- P25-17 FIXED. Preview/execution re-validated NORMALIZED values, turning
+  options=["raw","sella"] into "['raw', 'sella']" and raising false blocking
+  errors. Persisted cells are now the RAW trimmed strings, so preview and
+  execution run the identical validate_row path.
+- P25-18 FIXED. import_adapters used __import__() to reach infrastructure, which
+  the AST module-boundary gate cannot inspect. Normal imports now; a security
+  test's vacuous `assert ... or True` was replaced with real assertions.
+- P25-19 FIXED. The structural check ran with PYTHONPATH=backend/src/pyrb, so
+  pyrb/platform shadowed the stdlib platform module. Correct path: backend/src.
+- P25-20 FIXED. Export parent-code subqueries correlated the SAME entity
+  (id == parent_id) and were always NULL; now aliased. Duplicate scans filtered
+  an arbitrary page in Python; now GROUP BY / HAVING count > 1.
+- P25-21 DECISION: export returns a TYPED response carrying csv_text rather than
+  a bare Response, keeping the 2xx contract typed. Stored values are never
+  altered by formula neutralization.
+- P25-22 FIXED (REPEAT of P22-10/P23-10). The verification scan grepped for
+  "__import__(" and matched the DOCSTRING documenting the removed hazard, so the
+  script aborted before any gate ran. The scan is now AST-based: only Call nodes
+  are inspected, prose is invisible by construction, and a synthetic sample
+  proves the detector is not vacuous. Documentation was NOT deleted.
+- P25-23 FIXED. Rewritten governance_repositories had a 102-character line.
+- P25-24/25 FIXED. Fragile string anchors silently no-opped: an import was
+  inserted twice (F811) and a commands import replacement did not match after
+  ruff had re-sorted it, leaving `categories` undefined (F821). All affected
+  test files were rewritten WHOLESALE. Anchor patching is abandoned for these
+  files.
+- P25-26 PRE-EMPTED (mypy, not yet observed). export_rows assigns different
+  tuple shapes per branch, so stmt is annotated Select[Any]; export_master_data
+  narrows the JSONB value with isinstance before iterating it.

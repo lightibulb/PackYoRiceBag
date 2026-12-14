@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from pyrb.modules.config.infrastructure import models as config_models
 from pyrb.modules.fiscal.infrastructure import models as fiscal_models
 from pyrb.modules.iam.infrastructure import models as iam_models
+from pyrb.modules.mdm.infrastructure import import_models as mdm_import_models
 from pyrb.modules.mdm.infrastructure import models as mdm_models
 from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models
 from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models
@@ -53,6 +54,8 @@ _TABLES = (
     mdm_uom_models.ProductUnit.__table__,
     mdm_uom_models.ProductUnitConversion.__table__,
     org_loc_models.StorageLocation.__table__,
+    mdm_import_models.ImportJob.__table__,
+    mdm_import_models.ImportRow.__table__,
 )
 
 _CONSTRAINT_SQL = text(

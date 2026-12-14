@@ -189,3 +189,59 @@ No density-based mass/volume conversion (out of scope). No transaction-level
 quantity ledger (later modules MUST snapshot unit factor + code at posting;
 P0.3 D14). Packaging factor changes require deactivate+create (audit trail
 preserves history). hypothesis not used: deterministic seeded property grids.
+
+## P2.5 governance and import
+
+Owns additionally: ImportJob, ImportRow (migration 0029).
+
+### Core principle
+An import NEVER bypasses business rules. Every write is delegated to the
+existing P2.1-P2.3 command handler, which already enforces authorization,
+tenancy, validation, audit and database constraints. The importer is an
+orchestrator, not a second implementation.
+
+### Supported entity types and dependency order
+unit -> product_category -> product_attribute -> party -> product ->
+product_unit -> product_conversion. ONE entity type per job. Run jobs in that
+order. Within a file, order rows parents-first.
+
+DEFERRED (P25-01): warehouse, storage_location, product_variant, party_contact,
+party_address, party_role. Warehouse/location import would require exporting org
+COMMAND handlers through the org facade and carries branch semantics deferred by
+ADR-025. Variants need structured multi-attribute payloads.
+
+### Transaction semantics (P25-02)
+Create-only. PER-ROW transactions, because the delegated handlers commit.
+Execution is PREVIEW-GATED: a job with any blocking row cannot be approved or
+executed. Partial success is explicit: created / already_exists / failed counts
+are persisted per row and per job. Already-committed rows are never rolled back.
+
+### Idempotency
+Record-level identity comes from EXISTING unique constraints: code per org for
+category/product/attribute/unit, the (product, unit) pair, the active conversion
+pair, and external_ref (REQUIRED for party imports). Re-execution retries only
+pending/failed rows; an existing record is reported already_exists, never
+duplicated. A file fingerprint is diagnostic metadata, NOT job identity.
+
+### Concurrency (P25-03, declared deviation)
+Execution holds a SESSION-scoped pg_try_advisory_lock across the per-row commits.
+A transaction-scoped lock (ADR-009) would be released by the first handler commit.
+The lock is released in finally. A second executor gets mdm.import_busy.
+
+### Files and retention
+CSV only, raw text/csv body (no multipart dependency, P25-04). Uploaded files are
+NEVER written to disk. Limits: 1 MiB, 1000 rows, 32 columns, 2000 chars/cell,
+UTF-8 (BOM tolerated), NUL rejected, strict CSV dialect. Only the bounded mapped
+payload is persisted, and it is cleared once a row is created.
+
+### Security
+Headers ARE field names, validated against a code-owned registry. Protected
+columns (identity, tenancy, audit, lifecycle, derived) are rejected. References
+resolve by CODE inside the caller's organization only, so a file cannot name
+another tenant's UUID. Export neutralizes spreadsheet formula injection by
+prefixing a quote in the generated CSV; stored values are never altered.
+
+### Audit
+6 actions: import.created/previewed/executed/finished/failed, master_data.exported.
+Category business, staged in the same transaction as the metadata change. File
+contents are never logged. Governance scans are read-only and unaudited (P1.4).

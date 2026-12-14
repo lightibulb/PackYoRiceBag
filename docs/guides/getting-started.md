@@ -170,3 +170,23 @@ Locations: `POST /api/v1/org/warehouses/{warehouse_id}/locations`,
 `POST /api/v1/org/locations/{id}/reparent|deactivate|activate`.
 A storage location records WHERE material physically is. It never records
 quantity, ownership, reservation, valuation or production stage.
+
+## Master-data import (P2.5)
+After `python -m alembic upgrade head` (head 0029), on EXISTING deployments re-run
+`python scripts/provision_ci_roles.py` and the org-admin bootstrap (6 new codes).
+
+Workflow (one entity type per job, in dependency order):
+1. `GET /api/v1/mdm/import-templates` — real field names and limits.
+2. `POST /api/v1/mdm/imports?org_id=..&entity_type=unit&file_name=units.csv`
+   with a raw `text/csv` body (NOT multipart).
+3. `POST /api/v1/mdm/imports/{id}/preview` — validates; creates NO master data.
+4. `GET /api/v1/mdm/imports/{id}/rows` — fix every blocking row.
+5. `POST /api/v1/mdm/imports/{id}/approve` then `.../execute`.
+
+Order: unit, product_category, product_attribute, party, product, product_unit,
+product_conversion. Within a file, order rows parents-first. Party imports REQUIRE
+external_ref (the idempotency key). Re-running is safe: existing records are
+reported as already_exists, never duplicated.
+
+Configure a hard request-body limit in the reverse proxy (Caddy) as defence in
+depth; the application cap is 1 MiB.

@@ -203,3 +203,25 @@
 - Inventory balances/movements/lots/reservations/ownership/valuation, capacity
   and live utilization, procurement, weighbridge, production, sales, picking,
   barcode/RFID, GPS, fleet, WMS workflows, P2.5 import/governance.
+
+## P2.5 Master Data Governance & Import (authored; CI verification pending)
+### Added
+- mdm.import_job / mdm.import_row; migration 0029 with a DB-enforced state machine
+  and a CHECK that makes preview a precondition of approval/execution.
+- CSV import pipeline: parse -> header validation -> field validation -> reference
+  resolution by CODE -> duplicate/existence classification -> preview -> approve ->
+  execute. Every write delegates to the EXISTING command handlers.
+- Create-only, preview-gated, per-row transactions with explicit partial-success
+  reporting; idempotency from existing unique constraints plus row state.
+- Read-only governance scan (duplicate names, inactive references, missing base
+  unit, missing role) and permission-controlled CSV export with spreadsheet
+  formula neutralization that never alters stored values.
+- Import templates generated from the code-owned field registry.
+- 6 permissions (frozen seed), 6 audit actions, 11 REST endpoints.
+- Tests: unit (CSV/limits/headers/validation/formula/frozen seed/AST drift gate);
+  PG integration (lifecycle, idempotency, blocking, parents-first, triggers, audit
+  atomicity, tenant isolation, protected headers, export round-trip); 2 concurrency
+  proofs.
+### Not implemented (explicitly out of scope)
+- Warehouse/location/variant/contact/address/role import (P25-01), updates and
+  merging, XLSX, async workers, cancellation, and every transactional module.

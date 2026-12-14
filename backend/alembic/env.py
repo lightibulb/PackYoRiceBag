@@ -16,6 +16,7 @@ from pyrb.config import get_settings
 from pyrb.modules.config.infrastructure import models as config_models  # noqa: F401
 from pyrb.modules.fiscal.infrastructure import models as fiscal_models  # noqa: F401
 from pyrb.modules.iam.infrastructure import models as iam_models  # noqa: F401
+from pyrb.modules.mdm.infrastructure import import_models as mdm_import_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import models as mdm_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models  # noqa: F401

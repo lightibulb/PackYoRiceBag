@@ -141,3 +141,11 @@ ORG_STORAGE_LOCATION_UPDATED: Final = "org.storage_location.updated"
 ORG_STORAGE_LOCATION_REPARENTED: Final = "org.storage_location.reparented"
 ORG_STORAGE_LOCATION_DEACTIVATED: Final = "org.storage_location.deactivated"
 ORG_STORAGE_LOCATION_REACTIVATED: Final = "org.storage_location.reactivated"
+
+# --- P2.5: master-data governance and import (mdm) ---
+MDM_IMPORT_CREATED: Final = "mdm.import.created"
+MDM_IMPORT_PREVIEWED: Final = "mdm.import.previewed"
+MDM_IMPORT_EXECUTED: Final = "mdm.import.executed"
+MDM_IMPORT_FINISHED: Final = "mdm.import.finished"
+MDM_IMPORT_FAILED: Final = "mdm.import.failed"
+MDM_MASTER_DATA_EXPORTED: Final = "mdm.master_data.exported"

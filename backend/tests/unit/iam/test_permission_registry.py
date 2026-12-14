@@ -69,6 +69,12 @@ EXPECTED_ORG_CODES = frozenset(
         "org:locations.update",
         "org:locations.reparent",
         "org:locations.deactivate",
+        "mdm:governance.read",
+        "mdm:imports.read",
+        "mdm:imports.create",
+        "mdm:imports.preview",
+        "mdm:imports.execute",
+        "mdm:master_data.export",
     }
 )
 

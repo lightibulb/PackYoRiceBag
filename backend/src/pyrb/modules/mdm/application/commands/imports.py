@@ -1,0 +1,433 @@
+"""P2.5 import commands. One transaction per metadata change; execution uses
+PER-ROW transactions because the delegated master-data handlers commit (P25-02).
+
+P25-16 (critical): the row payload is stored as ORDERED ARRAYS
+{"headers": [...], "cells": [...]}. PostgreSQL JSONB does NOT preserve object
+key order (it sorts by length then bytes), so a {header: value} object would
+silently misalign fields on re-read for any template whose order differs.
+
+P25-17: the persisted cells are the RAW trimmed strings, not normalized values.
+Re-validating normalized values turned options=["raw","sella"] into the string
+"['raw', 'sella']" and produced false blocking errors. Preview and execution now
+run the IDENTICAL validate_row path over the same raw input.
+
+Execution holds a SESSION-scoped advisory lock across the per-row commits
+(P25-03); a transaction-scoped lock would be released by the first handler
+commit. Row state makes resume idempotent.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session as SASession
+
+from pyrb.modules.iam import (
+    AuthorizationContext,
+    AuthorizationDeniedError,
+    require_active_organization,
+)
+from pyrb.modules.mdm.application import import_adapters as adapters
+from pyrb.modules.mdm.application import import_permissions as perms
+from pyrb.modules.mdm.application import import_queries as queries
+from pyrb.modules.mdm.application import import_rules as rules
+from pyrb.modules.mdm.application.import_errors import (
+    ImportBlockedError,
+    ImportBusyError,
+    ImportFileInvalidError,
+    ImportJobNotFoundError,
+    ImportStateError,
+)
+from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
+from pyrb.modules.mdm.infrastructure.import_repositories import (
+    ImportJobRepository,
+    ImportRowRepository,
+    try_lock_job,
+    unlock_job,
+)
+from pyrb.platform.audit.catalogue import (
+    CATEGORY_BUSINESS,
+    MDM_IMPORT_CREATED,
+    MDM_IMPORT_EXECUTED,
+    MDM_IMPORT_FAILED,
+    MDM_IMPORT_FINISHED,
+    MDM_IMPORT_PREVIEWED,
+    MDM_MASTER_DATA_EXPORTED,
+)
+from pyrb.platform.audit.context import AuditResource
+from pyrb.platform.audit.service import AuditRecorder, user_action_spec
+from pyrb.platform.errors import AppError
+from pyrb.platform.ids import uuid7
+
+EXECUTABLE_FROM = frozenset({"approved", "processing", "failed", "completed_with_errors"})
+TERMINAL_OK = "completed"
+TERMINAL_PARTIAL = "completed_with_errors"
+TERMINAL_FAILED = "failed"
+
+
+def _resource(job_id: uuid.UUID) -> AuditResource:
+    return AuditResource(type="import_job", id=str(job_id))
+
+
+def _row_input(payload: dict[str, object] | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Read the ordered header/cell arrays. Never rely on JSONB key order."""
+    data = payload or {}
+    headers = data.get("headers")
+    cells = data.get("cells")
+    if not isinstance(headers, list) or not isinstance(cells, list):
+        raise ImportFileInvalidError("The stored row payload is malformed.")
+    return (
+        tuple(str(header) for header in headers),
+        tuple(str(cell) for cell in cells),
+    )
+
+
+def _locked_job(session: SASession, context: AuthorizationContext, job_id: uuid.UUID) -> ImportJob:
+    job = ImportJobRepository(session).get_for_update(job_id, context.org_id)
+    if job is None:
+        raise ImportJobNotFoundError()
+    return job
+
+
+def handle_create_import(
+    session: SASession,
+    context: AuthorizationContext,
+    *,
+    entity_type: str,
+    file_name: str,
+    content: bytes,
+) -> ImportJob:
+    if not context.has(perms.IMPORTS_CREATE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    spec = queries.require_spec(entity_type)
+    cleaned_name = rules.normalize_file_name(file_name)
+    parsed = rules.parse_csv(content)
+    rules.validate_headers(spec, parsed.headers)
+    job = ImportJob(
+        id=uuid7(),
+        organization_id=context.org_id,
+        entity_type=spec.entity_type,
+        mode="create_only",
+        status="uploaded",
+        file_name=cleaned_name,
+        file_sha256=rules.fingerprint(content),
+        byte_size=len(content),
+        row_count=len(parsed.rows),
+        created_by_id=context.user_id,
+    )
+    jobs = ImportJobRepository(session)
+    rows = ImportRowRepository(session)
+    jobs.add(job)
+    for number, cells in enumerate(parsed.rows, start=1):
+        trimmed = tuple(cell.strip() for cell in cells)
+        values, _issues = rules.validate_row(spec, parsed.headers, trimmed)
+        rows.add(
+            ImportRow(
+                id=uuid7(),
+                organization_id=context.org_id,
+                job_id=job.id,
+                row_number=number,
+                natural_key=rules.natural_key_display(spec, values),
+                status="pending",
+                payload={"headers": list(parsed.headers), "cells": list(trimmed)},
+            )
+        )
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=MDM_IMPORT_CREATED,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=_resource(job.id),
+            metadata={
+                "entity_type": spec.entity_type,
+                "row_count": len(parsed.rows),
+                "byte_size": len(content),
+                "file_sha256": job.file_sha256,
+            },
+        )
+    )
+    session.commit()
+    return job
+
+
+def handle_preview_import(
+    session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
+) -> ImportJob:
+    """Validate every row with the SAME rules used at execution. Mutates only
+    import metadata, never master data."""
+    if not context.has(perms.IMPORTS_PREVIEW):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    job = _locked_job(session, context, job_id)
+    if job.status != "uploaded":
+        raise ImportStateError()
+    spec = queries.require_spec(job.entity_type)
+    rows = ImportRowRepository(session)
+    declared: dict[str, set[str]] = {}
+    blocked = 0
+    exists = 0
+    warnings = 0
+    for row in rows.list_for_job(
+        job.id, context.org_id, status=None, limit=rules.MAX_ROWS, offset=0
+    ):
+        headers, cells = _row_input(row.payload)
+        values, issues = rules.validate_row(spec, headers, cells)
+        blocking = [issue for issue in issues if issue.blocking]
+        error_code: str | None = None
+        error_field: str | None = None
+        detail: str | None = None
+        warning: str | None = None
+        if blocking:
+            error_code = f"mdm.import_row_{blocking[0].code}"
+            error_field = blocking[0].field
+            detail = rules.truncate_detail(f"{blocking[0].message} {blocking[0].suggestion}")
+        else:
+            try:
+                resolved = adapters.resolve_references(
+                    session, context.org_id, spec, values, declared
+                )
+            except adapters.UnresolvedReferenceError as exc:
+                error_code = "mdm.import_row_unresolved_reference"
+                error_field = exc.field
+                detail = rules.truncate_detail(
+                    f"Reference {exc.code!r} does not exist in this organization. "
+                    "Create it first or order rows parents-first."
+                )
+            else:
+                found = adapters.existing_entity_id(session, context.org_id, spec, values, resolved)
+                if found is not None:
+                    exists += 1
+                    row.status = "already_exists"
+                    row.entity_id = found
+                    warning = "Record already exists; execution will skip it."
+                key = str(values.get(spec.natural_key_field, "")).strip().upper()
+                if key:
+                    declared.setdefault(spec.entity_type, set()).add(key)
+        if error_code is not None:
+            blocked += 1
+            row.status = "blocked"
+            row.error_code = error_code
+            row.error_field = error_field
+            row.error_detail = detail
+        elif row.status != "already_exists":
+            row.status = "pending"
+            row.error_code = None
+            row.error_field = None
+            row.error_detail = None
+        if warning is not None:
+            warnings += 1
+            row.warning_detail = rules.truncate_detail(warning)
+    job.blocked_count = blocked
+    job.exists_count = exists
+    job.warning_count = warnings
+    job.previewed_at = datetime.now(UTC)
+    job.status = "validation_failed" if blocked else "preview_ready"
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=MDM_IMPORT_PREVIEWED,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=_resource(job.id),
+            metadata={
+                "entity_type": job.entity_type,
+                "blocked_count": blocked,
+                "exists_count": exists,
+                "warning_count": warnings,
+                "outcome": job.status,
+            },
+        )
+    )
+    session.commit()
+    return job
+
+
+def handle_approve_import(
+    session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
+) -> ImportJob:
+    if not context.has(perms.IMPORTS_EXECUTE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    job = _locked_job(session, context, job_id)
+    if job.status not in ("preview_ready", "failed", "completed_with_errors"):
+        raise ImportStateError()
+    if ImportRowRepository(session).counts_by_status(job.id).get("blocked", 0):
+        raise ImportBlockedError()
+    job.status = "approved"
+    job.approved_at = datetime.now(UTC)
+    job.approved_by_id = context.user_id
+    session.commit()
+    return job
+
+
+def _finalize(session: SASession, context: AuthorizationContext, job_id: uuid.UUID) -> ImportJob:
+    job = ImportJobRepository(session).get_for_update(job_id, context.org_id)
+    if job is None:
+        raise ImportJobNotFoundError()
+    rows = ImportRowRepository(session)
+    counts = rows.counts_by_status(job.id)
+    job.created_count = counts.get("created", 0)
+    job.exists_count = counts.get("already_exists", 0)
+    job.failed_count = counts.get("failed", 0)
+    job.blocked_count = counts.get("blocked", 0)
+    job.warning_count = rows.warning_count(job.id)
+    if counts.get("pending", 0) or job.blocked_count:
+        job.status = TERMINAL_FAILED
+    elif job.failed_count:
+        job.status = TERMINAL_PARTIAL
+    else:
+        job.status = TERMINAL_OK
+    job.completed_at = datetime.now(UTC)
+    action = MDM_IMPORT_FINISHED if job.status == TERMINAL_OK else MDM_IMPORT_FAILED
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=action,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=_resource(job.id),
+            metadata={
+                "entity_type": job.entity_type,
+                "outcome": job.status,
+                "created_count": job.created_count,
+                "failed_count": job.failed_count,
+                "exists_count": job.exists_count,
+            },
+        )
+    )
+    session.commit()
+    return job
+
+
+def handle_execute_import(
+    session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
+) -> ImportJob:
+    if not context.has(perms.IMPORTS_EXECUTE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    if not try_lock_job(session, job_id):
+        raise ImportBusyError()
+    try:
+        job = _locked_job(session, context, job_id)
+        if job.status not in EXECUTABLE_FROM:
+            raise ImportStateError()
+        spec = queries.require_spec(job.entity_type)
+        rows = ImportRowRepository(session)
+        if rows.counts_by_status(job.id).get("blocked", 0):
+            raise ImportBlockedError()
+        job.status = "processing"
+        job.executed_at = job.executed_at or datetime.now(UTC)
+        job.executed_by_id = context.user_id
+        job.completed_at = None
+        AuditRecorder(session).record(
+            user_action_spec(
+                action=MDM_IMPORT_EXECUTED,
+                category=CATEGORY_BUSINESS,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=_resource(job.id),
+                metadata={"entity_type": job.entity_type},
+            )
+        )
+        # Commit BEFORE delegating: handlers commit per row, and a second
+        # executor must observe 'processing', not a stale 'approved'.
+        session.commit()
+        for row in rows.executable_rows(job.id):
+            headers, cells = _row_input(row.payload)
+            values, issues = rules.validate_row(spec, headers, cells)
+            blocking = [issue for issue in issues if issue.blocking]
+            if blocking:
+                fresh = rows.get_in_job(row.id, job.id, context.org_id)
+                if fresh is not None:
+                    fresh.status = "failed"
+                    fresh.error_code = f"mdm.import_row_{blocking[0].code}"
+                    fresh.error_field = blocking[0].field
+                    fresh.error_detail = rules.truncate_detail(blocking[0].message)
+                    session.commit()
+                continue
+            try:
+                resolved = adapters.resolve_references(session, context.org_id, spec, values, None)
+                entity_id = adapters.create_record(session, context, spec, values, resolved)
+            except AppError as exc:
+                session.rollback()
+                fresh = rows.get_in_job(row.id, job.id, context.org_id)
+                if fresh is None:
+                    raise
+                if exc.code in adapters.ALREADY_EXISTS_CODES:
+                    fresh.status = "already_exists"
+                    fresh.warning_detail = "Record already exists; skipped."
+                    fresh.error_code = None
+                    fresh.error_field = None
+                    fresh.error_detail = None
+                else:
+                    fresh.status = "failed"
+                    fresh.error_code = exc.code
+                    fresh.error_field = None
+                    fresh.error_detail = rules.truncate_detail(exc.safe_detail)
+                session.commit()
+                continue
+            except adapters.UnresolvedReferenceError as exc:
+                session.rollback()
+                fresh = rows.get_in_job(row.id, job.id, context.org_id)
+                if fresh is None:
+                    raise
+                fresh.status = "failed"
+                fresh.error_code = "mdm.import_row_unresolved_reference"
+                fresh.error_field = exc.field
+                fresh.error_detail = rules.truncate_detail(
+                    f"Reference {exc.code!r} does not exist in this organization."
+                )
+                session.commit()
+                continue
+            fresh = rows.get_in_job(row.id, job.id, context.org_id)
+            if fresh is not None:
+                fresh.status = "created"
+                fresh.entity_id = entity_id
+                fresh.payload = None  # minimization: the file is not retained
+                fresh.error_code = None
+                fresh.error_field = None
+                fresh.error_detail = None
+                session.commit()
+        return _finalize(session, context, job.id)
+    except Exception:
+        session.rollback()
+        job = ImportJobRepository(session).get_for_update(job_id, context.org_id)
+        if job is not None and job.status == "processing":
+            job.status = TERMINAL_FAILED
+            job.completed_at = datetime.now(UTC)
+            AuditRecorder(session).record(
+                user_action_spec(
+                    action=MDM_IMPORT_FAILED,
+                    category=CATEGORY_BUSINESS,
+                    user_id=context.user_id,
+                    org_id=context.org_id,
+                    resource=_resource(job.id),
+                    metadata={"entity_type": job.entity_type, "outcome": "failed"},
+                )
+            )
+            session.commit()
+        raise
+    finally:
+        unlock_job(session, job_id)
+
+
+def handle_record_export(
+    session: SASession, context: AuthorizationContext, *, entity_type: str, row_count: int
+) -> None:
+    """Audit the egress event in its own transaction. The CSV is never logged."""
+    if not context.has(perms.MASTER_DATA_EXPORT):
+        raise AuthorizationDeniedError()
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=MDM_MASTER_DATA_EXPORTED,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="master_data_export", id=entity_type),
+            metadata={"entity_type": entity_type, "row_count": row_count},
+        )
+    )
+    session.commit()

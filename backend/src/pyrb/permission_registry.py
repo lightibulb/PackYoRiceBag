@@ -26,6 +26,7 @@ from pyrb.modules.iam.application.permissions import (
     PLATFORM_GRANT_CATALOGUE,
     is_platform_code,
 )
+from pyrb.modules.mdm.application import import_permissions as mdm_import_perms
 from pyrb.modules.mdm.application import permissions as mdm_perms
 from pyrb.modules.mdm.application import product_permissions as mdm_product_perms
 from pyrb.modules.mdm.application import uom_permissions as mdm_uom_perms
@@ -48,6 +49,7 @@ _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     mdm_perms.PERMISSIONS,
     mdm_product_perms.PERMISSIONS,
     mdm_uom_perms.PERMISSIONS,
+    mdm_import_perms.PERMISSIONS,
 )
 
 ALL_PERMISSIONS: Final[tuple[tuple[str, str], ...]] = tuple(
