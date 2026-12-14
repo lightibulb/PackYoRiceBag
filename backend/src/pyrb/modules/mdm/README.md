@@ -245,3 +245,23 @@ prefixing a quote in the generated CSV; stored values are never altered.
 6 actions: import.created/previewed/executed/finished/failed, master_data.exported.
 Category business, staged in the same transaction as the metadata change. File
 contents are never logged. Governance scans are read-only and unaudited (P1.4).
+
+### Required capabilities (P25-31)
+An import is NOT a privilege-escalation path. Every write delegates to the
+existing handler, which re-checks its own capability (AC-02). The actor therefore
+needs the import capability AND the target entity's create capability:
+
+| entity_type | import capability | ALSO required |
+|---|---|---|
+| party | imports.preview / imports.execute | mdm:parties.create |
+| product_category | imports.preview / imports.execute | mdm:product_categories.manage |
+| product_attribute | imports.preview / imports.execute | mdm:product_attributes.manage |
+| product | imports.preview / imports.execute | mdm:products.create |
+| unit | imports.preview / imports.execute | mdm:units.manage |
+| product_unit | imports.preview / imports.execute | mdm:product_units.manage |
+| product_conversion | imports.preview / imports.execute | mdm:product_conversions.manage |
+
+`adapters.require_entity_capability` is called by BOTH preview and execution, so
+a preview can never approve work the actor may not perform. Upload
+(imports.create) and reading reports (imports.read) do not create master data and
+do not require the entity capability.

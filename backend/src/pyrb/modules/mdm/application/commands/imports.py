@@ -1,19 +1,18 @@
 """P2.5 import commands. One transaction per metadata change; execution uses
 PER-ROW transactions because the delegated master-data handlers commit (P25-02).
 
-P25-16 (critical): the row payload is stored as ORDERED ARRAYS
-{"headers": [...], "cells": [...]}. PostgreSQL JSONB does NOT preserve object
-key order (it sorts by length then bytes), so a {header: value} object would
-silently misalign fields on re-read for any template whose order differs.
-
-P25-17: the persisted cells are the RAW trimmed strings, not normalized values.
-Re-validating normalized values turned options=["raw","sella"] into the string
-"['raw', 'sella']" and produced false blocking errors. Preview and execution now
-run the IDENTICAL validate_row path over the same raw input.
+P25-16: the row payload is stored as ORDERED ARRAYS {"headers": [...],
+"cells": [...]}. PostgreSQL JSONB does NOT preserve object key order, so a
+{header: value} object would silently misalign fields on re-read.
+P25-17: persisted cells are the RAW trimmed strings, so preview and execution
+run the IDENTICAL validate_row path.
+P25-28: the broad exception handler uses `current`, never rebinding the
+non-optional `job`.
+P25-31: preview AND execution both call adapters.require_entity_capability, so
+a preview can never approve work the actor is not authorized to perform.
 
 Execution holds a SESSION-scoped advisory lock across the per-row commits
-(P25-03); a transaction-scoped lock would be released by the first handler
-commit. Row state makes resume idempotent.
+(P25-03). Row state makes resume idempotent.
 """
 
 from __future__ import annotations
@@ -165,6 +164,8 @@ def handle_preview_import(
     if job.status != "uploaded":
         raise ImportStateError()
     spec = queries.require_spec(job.entity_type)
+    # P25-31: identical authorization requirement to execution.
+    adapters.require_entity_capability(context, spec)
     rows = ImportRowRepository(session)
     declared: dict[str, set[str]] = {}
     blocked = 0
@@ -312,9 +313,11 @@ def handle_execute_import(
         raise ImportBusyError()
     try:
         job = _locked_job(session, context, job_id)
+        spec = queries.require_spec(job.entity_type)
+        # P25-31: same requirement as preview; an import cannot escalate privilege.
+        adapters.require_entity_capability(context, spec)
         if job.status not in EXECUTABLE_FROM:
             raise ImportStateError()
-        spec = queries.require_spec(job.entity_type)
         rows = ImportRowRepository(session)
         if rows.counts_by_status(job.id).get("blocked", 0):
             raise ImportBlockedError()

@@ -2,19 +2,28 @@
 rules, because every write is delegated to the existing command handler that
 already enforces authorization, tenancy, validation, audit and constraints.
 
-P25-18: normal module imports. An earlier version used __import__() to reach
-infrastructure, which the AST module-boundary gate cannot see. That is gate
-evasion, not a style choice.
+P25-18: normal module imports (no __import__ gate evasion).
+P25-27: the party and product handlers return DIFFERENT warning-list types, so
+their throwaway bindings have distinct names.
+P25-31: executing an import requires the TARGET ENTITY's create capability in
+addition to mdm:imports.execute. The delegated handlers re-check it (AC-02), so
+an import can never escalate privilege. require_entity_capability is called by
+BOTH preview and execution: a preview that ignored it would report success while
+execution failed every row for a predictable reason, which the specification
+forbids (no weak validation path).
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.iam import AuthorizationContext
+from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
+from pyrb.modules.mdm.application import permissions as party_perms
+from pyrb.modules.mdm.application import product_permissions as product_perms
+from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import (
     attributes,
     categories,
@@ -28,7 +37,7 @@ from pyrb.modules.mdm.application.import_registry import KIND_REF, EntitySpec
 from pyrb.modules.mdm.infrastructure.governance_repositories import GovernanceRepository
 
 # Domain conflict codes meaning "this record already exists" -> idempotent skip.
-ALREADY_EXISTS_CODES = frozenset(
+ALREADY_EXISTS_CODES: Final[frozenset[str]] = frozenset(
     {
         "mdm.party_conflict",
         "mdm.category_conflict",
@@ -40,6 +49,18 @@ ALREADY_EXISTS_CODES = frozenset(
     }
 )
 
+# The capability the delegated handler will demand. Preview AND execution both
+# check this, so they agree on every predictable outcome.
+REQUIRED_CAPABILITY: Final[dict[str, str]] = {
+    "party": party_perms.PARTIES_CREATE,
+    "product_category": product_perms.PRODUCT_CATEGORIES_MANAGE,
+    "product": product_perms.PRODUCTS_CREATE,
+    "product_attribute": product_perms.PRODUCT_ATTRIBUTES_MANAGE,
+    "unit": uom_perms.UNITS_MANAGE,
+    "product_unit": uom_perms.PRODUCT_UNITS_MANAGE,
+    "product_conversion": uom_perms.PRODUCT_CONVERSIONS_MANAGE,
+}
+
 
 class UnresolvedReferenceError(Exception):
     """Internal signal: a referenced code does not exist in this organization."""
@@ -48,6 +69,17 @@ class UnresolvedReferenceError(Exception):
         super().__init__(f"{field}={code}")
         self.field = field
         self.code = code
+
+
+def require_entity_capability(context: AuthorizationContext, spec: EntitySpec) -> None:
+    """Fail fast when the actor cannot create this entity through the normal API.
+
+    An import is not a privilege escalation path: holding mdm:imports.execute
+    alone is deliberately insufficient.
+    """
+    required = REQUIRED_CAPABILITY[spec.entity_type]
+    if not context.has(required):
+        raise AuthorizationDeniedError()
 
 
 def resolve_references(
@@ -126,8 +158,8 @@ def create_record(
 ) -> uuid.UUID:
     """Delegate to the existing handler and return the created record id.
 
-    party and product handlers return (record, warnings) TUPLES; the others
-    return the record directly (the P2.2 RC5 defect class).
+    party and product handlers return (record, warnings) TUPLES with DIFFERENT
+    warning types; the others return the record directly (P2.2 RC5 / P25-27).
     """
     kind = spec.entity_type
     if kind == "party":

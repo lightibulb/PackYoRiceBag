@@ -62,3 +62,12 @@ production typing defects in P2.5 (P25-27 reused `_warnings` across two return
 types; P25-28 rebound a non-optional `job` to an optional in the broad except
 handler). Fixed with AST-scoped edits. Re-run result: PENDING (record it here).
 PostgreSQL integration and concurrency for head 0029 remain NOT RUN.
+
+## P2.5 integration run (operator, 2026-12-14)
+Reported **279 passed, 8 failed**. Single root cause: the delegated handlers
+re-check the target entity's create capability, and (a) preview did not check it
+(P25-31, production gap) while (b) two test contexts omitted uom_permissions
+(P25-32, 8 failures). Fixed: preview and execution now enforce the same
+requirement; contexts corrected; a privilege-escalation regression added.
+Re-run result: PENDING. Concurrency for head 0029 and the full CI matrix remain
+to be confirmed.

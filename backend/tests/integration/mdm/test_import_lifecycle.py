@@ -1,4 +1,10 @@
 # P2.5 import lifecycle. Real PostgreSQL.
+#
+# P25-32: the context must hold the TARGET ENTITY's create capability as well as
+# the import capabilities. Executing a unit import delegates to
+# units.handle_create_unit, which re-checks mdm:units.manage (AC-02). Without it
+# every row failed with iam.forbidden and the job ended completed_with_errors.
+# The authorization behaviour is correct; the fixture was under-privileged.
 from __future__ import annotations
 
 import pytest
@@ -10,6 +16,7 @@ from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.infrastructure.models import User
 from pyrb.modules.mdm.application import import_permissions as perms
 from pyrb.modules.mdm.application import product_permissions as product_perms
+from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import categories, imports
 from pyrb.modules.mdm.application.import_errors import ImportStateError
 from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
@@ -27,8 +34,10 @@ from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
 
 pytestmark = pytest.mark.db
-ALL = frozenset(code for code, _ in perms.PERMISSIONS) | frozenset(
-    code for code, _ in product_perms.PERMISSIONS
+ALL = (
+    frozenset(code for code, _ in perms.PERMISSIONS)
+    | frozenset(code for code, _ in product_perms.PERMISSIONS)
+    | frozenset(code for code, _ in uom_perms.PERMISSIONS)
 )
 UNIT_CSV = (
     b"code,name,dimension_code,factor_to_canonical\n"
@@ -136,7 +145,7 @@ def test_preview_does_not_create_master_data_then_execute_creates(db_engine) -> 
         session.rollback()
         imports.handle_approve_import(session, ctx, job_id=job.id)
         done = imports.handle_execute_import(session, ctx, job_id=job.id)
-        assert done.status == "completed"
+        assert done.status == "completed", done.failed_count
         assert done.created_count == 2
         assert done.failed_count == 0
         assert _count(session, org_id, MDM_IMPORT_FINISHED) == 1

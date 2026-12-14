@@ -1,36 +1,49 @@
 # P2.5 security: tenant isolation, protected fields, file attacks, authz.
+#
+# P25-32: the seed context must hold mdm:units.manage because _seed creates a
+# unit through the normal handler. Without it every test failed at seed.
+# P25-31 regression: an actor holding ALL import capabilities but NOT the target
+# entity's create capability is denied at BOTH preview and execution, and no
+# master data is created. An import is never a privilege-escalation path.
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from pyrb.modules.iam import AuthorizationDeniedError
 from pyrb.modules.iam.application.auth_service import hash_password
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.infrastructure.models import User
+from pyrb.modules.mdm.application import import_adapters as adapters
 from pyrb.modules.mdm.application import import_permissions as perms
 from pyrb.modules.mdm.application import import_queries as queries
 from pyrb.modules.mdm.application import product_permissions as product_perms
+from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import imports, units
 from pyrb.modules.mdm.application.import_errors import (
     ImportFileInvalidError,
     ImportHeaderInvalidError,
     ImportJobNotFoundError,
 )
+from pyrb.modules.mdm.application.import_registry import ENTITY_TYPES
 from pyrb.modules.mdm.infrastructure.import_models import ImportRow
+from pyrb.modules.mdm.infrastructure.uom_models import UnitOfMeasure
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 pytestmark = [pytest.mark.db, pytest.mark.security]
-ALL = frozenset(code for code, _ in perms.PERMISSIONS) | frozenset(
-    code for code, _ in product_perms.PERMISSIONS
+ALL = (
+    frozenset(code for code, _ in perms.PERMISSIONS)
+    | frozenset(code for code, _ in product_perms.PERMISSIONS)
+    | frozenset(code for code, _ in uom_perms.PERMISSIONS)
 )
+UNIT_CSV = b"code,name,dimension_code,factor_to_canonical\nSEER,Seer,mass,1\n"
 
 
 @dataclass(frozen=True)
@@ -113,15 +126,15 @@ def _seed(db_engine) -> Seed:
             factor_to_canonical="37.32417216",
         )
         job_a = imports.handle_create_import(
-            session,
-            ctx_a,
-            entity_type="unit",
-            file_name="a.csv",
-            content=b"code,name,dimension_code,factor_to_canonical\nSEER,Seer,mass,1\n",
+            session, ctx_a, entity_type="unit", file_name="a.csv", content=UNIT_CSV
         )
         return Seed(factory, org_a, org_b, ctx_a, ctx_b, unit_a.id, job_a.id)
     finally:
         session.close()
+
+
+def test_capability_map_covers_every_importable_entity() -> None:
+    assert set(adapters.REQUIRED_CAPABILITY) == ENTITY_TYPES
 
 
 def test_cross_tenant_job_access_denied(db_engine) -> None:
@@ -159,7 +172,6 @@ def test_cross_tenant_reference_is_unresolved_not_leaked(db_engine) -> None:
         rows = session.execute(select(ImportRow).where(ImportRow.job_id == job.id)).scalars().all()
         assert rows[0].error_code == "mdm.import_row_unresolved_reference"
         assert rows[0].error_field in {"product_code", "unit_code"}
-        # No foreign identifier is disclosed in the message.
         assert str(seed.unit_a) not in (rows[0].error_detail or "")
         assert str(seed.org_a) not in (rows[0].error_detail or "")
     finally:
@@ -228,16 +240,55 @@ def test_read_only_actor_cannot_upload_or_execute(db_engine) -> None:
         )
         with pytest.raises(AuthorizationDeniedError):
             imports.handle_create_import(
-                session,
-                reader,
-                entity_type="unit",
-                file_name="r.csv",
-                content=b"code,name,dimension_code,factor_to_canonical\nX,X,mass,1\n",
+                session, reader, entity_type="unit", file_name="r.csv", content=UNIT_CSV
             )
         session.rollback()
         with pytest.raises(AuthorizationDeniedError):
             imports.handle_execute_import(session, reader, job_id=seed.job_a)
         session.rollback()
+    finally:
+        session.close()
+
+
+def test_import_cannot_escalate_entity_privileges(db_engine) -> None:
+    """P25-31: ALL import capabilities WITHOUT mdm:units.manage is insufficient.
+
+    Preview and execution must agree: both deny, and no unit is created. Before
+    this guard, preview reported preview_ready and execution failed every row,
+    which is the weak-preview path the specification forbids.
+    """
+    seed = _seed(db_engine)
+    session = seed.factory()
+    try:
+        importer_only = AuthorizationContext(
+            user_id=seed.ctx_a.user_id,
+            org_id=seed.org_a,
+            permissions=frozenset(code for code, _ in perms.PERMISSIONS),
+        )
+        job = imports.handle_create_import(
+            session,
+            importer_only,
+            entity_type="unit",
+            file_name="esc.csv",
+            content=b"code,name,dimension_code,factor_to_canonical\nESCALATE,E,mass,1\n",
+        )
+        with pytest.raises(AuthorizationDeniedError):
+            imports.handle_preview_import(session, importer_only, job_id=job.id)
+        session.rollback()
+        with pytest.raises(AuthorizationDeniedError):
+            imports.handle_execute_import(session, importer_only, job_id=job.id)
+        session.rollback()
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(UnitOfMeasure)
+                .where(
+                    UnitOfMeasure.organization_id == seed.org_a,
+                    UnitOfMeasure.code == "ESCALATE",
+                )
+            ).scalar_one()
+            == 0
+        )
     finally:
         session.close()
 

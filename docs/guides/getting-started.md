@@ -190,3 +190,8 @@ reported as already_exists, never duplicated.
 
 Configure a hard request-body limit in the reverse proxy (Caddy) as defence in
 depth; the application cap is 1 MiB.
+
+Import authorization (P2.5): executing an import requires the target entity's
+create capability IN ADDITION to mdm:imports.execute — e.g. a unit import also
+needs mdm:units.manage, a product import also needs mdm:products.create. Preview
+enforces the same requirement, so it will not approve work you cannot perform.

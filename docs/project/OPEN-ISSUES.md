@@ -922,3 +922,22 @@ with a clear error rather than silently inventing roles.
   before patching. The patcher now selects the handler by EXCEPTION TYPE and
   proves the two per-row handlers remain byte-identical. No production behaviour
   changed by this correction.
+
+- P25-31 FIXED (CI run, PRODUCTION GAP). Executing an import delegates to the
+  existing handler, which re-checks the TARGET ENTITY's create capability (AC-02).
+  Preview did NOT check it, so a unit import previewed as preview_ready and then
+  failed every row with iam.forbidden, ending completed_with_errors. That is the
+  weak-preview path the specification forbids. adapters.REQUIRED_CAPABILITY maps
+  each entity type to its capability and adapters.require_entity_capability is now
+  called by BOTH preview and execution. Authorization was NOT weakened: an import
+  remains unable to escalate privilege. Regression:
+  test_import_cannot_escalate_entity_privileges.
+- P25-32 FIXED (CI run, TEST DEFECT x8). test_import_lifecycle.py and
+  test_import_security.py built ALL from import + product permissions only,
+  omitting uom_permissions. The security seeds create a unit through the normal
+  handler, so all six failed at seed with AuthorizationDeniedError; the lifecycle
+  jobs failed every delegated row (failure 1) and therefore found nothing to
+  report as already_exists (failure 2). Both contexts now include uom_permissions.
+- P25-33 DOCUMENTED: the dual-capability requirement is now stated in the mdm
+  charter and the getting-started guide, so operators grant it deliberately rather
+  than discovering it through failed rows.
