@@ -798,3 +798,25 @@ with a clear error rather than silently inventing roles.
   NON-LEAF at every level and the 9th level is attempted under the DEEPEST node,
   exercising the depth rule rather than the leaf-parent rule. Reparent overflow
   is asserted too.
+
+- P24-15 FIXED (CI run). test_self_parent_cycle_leaf_and_cross_warehouse_rejected
+  expected LocationCycleError when reparenting a node to ITSELF, but
+  handle_reparent_location checks has_children BEFORE the self-parent guard, so a
+  node WITH children correctly reports LocationHasChildrenError for any target.
+  The engine was right; the premise was wrong. Self-parent is now asserted on a
+  CHILDLESS node, and test_reparent_guard_order_reports_children_before_self_parent
+  PINS the order so it cannot drift silently. No production change.
+- P24-16 FIXED (CI run). test_inactive_warehouse_and_inactive_org_policies issued
+  UPDATE org.organization SET status='inactive' while the branch was still active.
+  Migration 0016's fn_organization_status() correctly raised
+  org.organization_has_active_branches. The scenario now walks the documented
+  lifecycle order warehouse -> branch -> org, matching the accepted P1 suite
+  tests/integration/test_inactive_org_policy.py, and no longer re-activates the
+  warehouse mid-test. Also asserts ADR-028 read availability for ancestors.
+
+- P24-17 FIXED (operator local run). The audit-atomicity fixture built
+  UPDATE org.{table} ... with an f-string, which ruff S608 correctly flags as a
+  SQL-construction hazard even though the table name came from test literals.
+  Replaced with THREE module-level literal statements and explicit per-table
+  helpers. S608 was NOT suppressed and no per-file ignore was added; ruff itself
+  is the permanent gate for this hazard. No production or migration change.

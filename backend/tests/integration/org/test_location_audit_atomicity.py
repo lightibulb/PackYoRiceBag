@@ -1,9 +1,21 @@
 # P2.4 audit atomicity + P7 precision + ADR-028 inactive-org policy.
+#
+# P24-16: migration 0016's fn_organization_status() refuses org deactivation
+# while an ACTIVE branch exists, and fn_branch_status() refuses branch
+# deactivation while an ACTIVE warehouse exists. The inactive-org scenario must
+# therefore walk warehouse -> branch -> org, exactly as the accepted P1 suite
+# (tests/integration/test_inactive_org_policy.py) does.
+#
+# P24-17: the status helpers use THREE LITERAL statements. An earlier version
+# interpolated the table name into an f-string, which ruff S608 correctly
+# rejects as a SQL-construction hazard. The rule was not suppressed; the dynamic
+# construction was removed.
 from __future__ import annotations
 
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.application.auth_service import hash_password
 from pyrb.modules.iam.application.authorization import AuthorizationContext
@@ -11,7 +23,10 @@ from pyrb.modules.iam.infrastructure.models import User
 from pyrb.modules.org.application import location_permissions as perms
 from pyrb.modules.org.application import location_queries as queries
 from pyrb.modules.org.application.commands import locations
-from pyrb.modules.org.application.errors import LocationWarehouseInactiveError
+from pyrb.modules.org.application.errors import (
+    LocationWarehouseInactiveError,
+    OrganizationInactiveError,
+)
 from pyrb.modules.org.infrastructure.location_models import StorageLocation
 from pyrb.modules.org.infrastructure.models import Branch, Organization, Warehouse
 from pyrb.platform.audit.models import AuditEvent
@@ -21,6 +36,16 @@ from pyrb.platform.ids import uuid7
 
 pytestmark = pytest.mark.db
 ALL = frozenset(code for code, _ in perms.PERMISSIONS)
+
+# Literal SQL only. No identifier is ever interpolated into a statement.
+_WAREHOUSE_STATUS = text("UPDATE org.warehouse SET status = :s WHERE id = :i")
+_BRANCH_STATUS = text("UPDATE org.branch SET status = :s WHERE id = :i")
+_ORGANIZATION_STATUS = text("UPDATE org.organization SET status = :s WHERE id = :i")
+
+
+def _uniq(prefix: str) -> str:
+    """Random tail of UUIDv7, never the timestamp prefix (P24-13)."""
+    return f"{prefix}{uuid7().hex[-16:].upper()}"
 
 
 def _insert(session, model, actor_id, **provided):
@@ -42,7 +67,7 @@ def _insert(session, model, actor_id, **provided):
         elif name == "status":
             kwargs[name] = "active"
         elif name == "code":
-            kwargs[name] = f"C{uuid7().hex[-16:].upper()}"
+            kwargs[name] = _uniq("C")
         elif name == "name":
             kwargs[name] = "Auto"
         else:
@@ -71,7 +96,7 @@ def _seed(db_engine):
             Organization,
             actor.id,
             id=uuid7(),
-            code=f"O{uuid7().hex[-16:].upper()}",
+            code=_uniq("O"),
             name="A24",
             status="active",
         )
@@ -81,7 +106,7 @@ def _seed(db_engine):
             actor.id,
             id=uuid7(),
             organization_id=org.id,
-            code=f"B{uuid7().hex[-16:].upper()}",
+            code=_uniq("B"),
             name="Main",
             status="active",
         )
@@ -92,12 +117,12 @@ def _seed(db_engine):
             id=uuid7(),
             organization_id=org.id,
             branch_id=branch.id,
-            code="WH01",
+            code=_uniq("W"),
             name="WH01",
             status="active",
         )
         ctx = AuthorizationContext(user_id=actor.id, org_id=org.id, permissions=ALL)
-        return factory, org.id, warehouse.id, ctx
+        return factory, org.id, branch.id, warehouse.id, ctx
     finally:
         session.close()
 
@@ -115,8 +140,23 @@ def _counts(session, org_id):
     )
 
 
+def _set_warehouse_status(session: SASession, warehouse_id, status: str) -> None:
+    session.execute(_WAREHOUSE_STATUS, {"s": status, "i": warehouse_id})
+    session.commit()
+
+
+def _set_branch_status(session: SASession, branch_id, status: str) -> None:
+    session.execute(_BRANCH_STATUS, {"s": status, "i": branch_id})
+    session.commit()
+
+
+def _set_organization_status(session: SASession, org_id, status: str) -> None:
+    session.execute(_ORGANIZATION_STATUS, {"s": status, "i": org_id})
+    session.commit()
+
+
 def test_audit_failure_rolls_back_and_unknown_integrity_observable(db_engine, monkeypatch) -> None:
-    factory, org_id, warehouse_id, ctx = _seed(db_engine)
+    factory, org_id, _branch_id, warehouse_id, ctx = _seed(db_engine)
     session = factory()
     try:
 
@@ -172,9 +212,14 @@ def test_audit_failure_rolls_back_and_unknown_integrity_observable(db_engine, mo
 
 
 def test_inactive_warehouse_and_inactive_org_policies(db_engine) -> None:
-    from pyrb.modules.org.application.errors import OrganizationInactiveError
+    """Reads survive both deactivations; writes are refused.
 
-    factory, org_id, warehouse_id, ctx = _seed(db_engine)
+    P24-16: the deactivation order is warehouse -> branch -> org because the
+    0016 lifecycle triggers block a parent while an active child exists.
+    Locations are NOT cascaded: effective usability = warehouse active AND every
+    ancestor active AND the location active.
+    """
+    factory, org_id, branch_id, warehouse_id, ctx = _seed(db_engine)
     session = factory()
     try:
         root = locations.handle_create_location(
@@ -186,11 +231,8 @@ def test_inactive_warehouse_and_inactive_org_policies(db_engine) -> None:
             location_type="zone",
             purpose="storage",
         )
-        session.execute(
-            text("UPDATE org.warehouse SET status = 'inactive' WHERE id = :i"),
-            {"i": warehouse_id},
-        )
-        session.commit()
+        # 1. Warehouse inactive: new locations refused, existing ones readable.
+        _set_warehouse_status(session, warehouse_id, "inactive")
         with pytest.raises(LocationWarehouseInactiveError):
             locations.handle_create_location(
                 session,
@@ -202,17 +244,11 @@ def test_inactive_warehouse_and_inactive_org_policies(db_engine) -> None:
                 purpose="storage",
             )
         session.rollback()
-        # Existing locations stay readable (no cascade; effective usability rule).
         assert queries.get_location(session, root.id, org_id) is not None
-        session.execute(
-            text("UPDATE org.warehouse SET status = 'active' WHERE id = :i"),
-            {"i": warehouse_id},
-        )
-        session.execute(
-            text("UPDATE org.organization SET status = 'inactive' WHERE id = :i"),
-            {"i": org_id},
-        )
-        session.commit()
+        # 2. Branch inactive (permitted: no active warehouse remains).
+        _set_branch_status(session, branch_id, "inactive")
+        # 3. Organization inactive (permitted: no active branch remains).
+        _set_organization_status(session, org_id, "inactive")
         with pytest.raises(OrganizationInactiveError):
             locations.handle_create_location(
                 session,
@@ -224,7 +260,12 @@ def test_inactive_warehouse_and_inactive_org_policies(db_engine) -> None:
                 purpose="storage",
             )
         session.rollback()
+        with pytest.raises(OrganizationInactiveError):
+            locations.handle_set_location_active(session, ctx, location_id=root.id, active=False)
+        session.rollback()
+        # ADR-028: reads remain available on an inactive organization.
         assert queries.get_location(session, root.id, org_id) is not None
         assert len(queries.list_locations(session, org_id, warehouse_id)) == 1
+        assert queries.get_ancestors(session, org_id, root.id) == []
     finally:
         session.close()

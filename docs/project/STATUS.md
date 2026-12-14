@@ -57,3 +57,9 @@ Reported **258 passed, 10 failed** — all failures were fixture code collisions
 (P24-13), not schema or command defects. Fixed, plus the depth-cap test premise
 (P24-14). Re-run result: PENDING (record it here). Concurrency and the full CI
 matrix for head 0028 remain to be confirmed.
+
+## P2.4 integration re-run (operator, 2026-12-11)
+After the fixture-code fix: **267 passed, 2 failed** — both wrong TEST premises
+(P24-15 reparent guard order, P24-16 org-deactivation order), not engine defects.
+Fixed. Re-run result: PENDING (record it here). P2.4 concurrency and the full CI
+matrix for head 0028 remain to be confirmed.

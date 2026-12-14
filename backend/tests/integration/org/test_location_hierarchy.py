@@ -2,13 +2,16 @@
 # deterministic traversal. Real PostgreSQL.
 #
 # P24-13: fixture codes MUST use UUIDv7's RANDOM TAIL. hex[:10] is the top 40
-# bits of the millisecond TIMESTAMP, so every code generated inside the same
-# 256ms window was identical and collided on uq_organization_code /
-# uq_warehouse_org_code. hex[-16:] is the random portion (~62 bits).
+# bits of the millisecond TIMESTAMP, so codes generated inside one 256ms window
+# were identical and collided on uq_organization_code / uq_warehouse_org_code.
 #
-# P24-14: the depth chain must be NON-LEAF at every level. A bin at level 7
-# would make the 9th-level attempt fail the leaf-parent rule instead of the
-# depth rule, and adding under level 6 (6 ancestors) is legal.
+# P24-14: the depth chain must be NON-LEAF at every level, and the 9th level must
+# be attempted under the DEEPEST node, or the leaf-parent rule fires instead.
+#
+# P24-15: handle_reparent_location checks has_children BEFORE the self-parent
+# guard, so a node WITH children reports LocationHasChildrenError even when the
+# requested parent is itself. Self-parent must be asserted on a CHILDLESS node.
+# The guard order is pinned below rather than left accidental.
 from __future__ import annotations
 
 import pytest
@@ -172,6 +175,8 @@ def test_optional_levels_and_deterministic_traversal(db_engine) -> None:
 
 
 def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
+    """P24-15: self-parent is asserted on a CHILDLESS node, because the
+    has_children guard runs first and would otherwise mask the cycle guard."""
     factory, _org_id, wh1, wh2, ctx = _seed(db_engine)
     session = factory()
     try:
@@ -179,9 +184,13 @@ def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
         rack = _make(session, ctx, wh1, "R01", "rack", zone.id)
         bin_loc = _make(session, ctx, wh1, "B01", "bin", rack.id)
         other = _make(session, ctx, wh2, "Z01", "zone")
+        # Childless node: the self-parent guard IS reachable here.
         with pytest.raises(LocationCycleError):
-            locations.handle_reparent_location(session, ctx, location_id=zone.id, parent_id=zone.id)
+            locations.handle_reparent_location(
+                session, ctx, location_id=bin_loc.id, parent_id=bin_loc.id
+            )
         session.rollback()
+        # A node WITH children cannot move at all, whatever the target.
         with pytest.raises(LocationHasChildrenError):
             locations.handle_reparent_location(session, ctx, location_id=zone.id, parent_id=rack.id)
         session.rollback()
@@ -205,6 +214,27 @@ def test_self_parent_cycle_leaf_and_cross_warehouse_rejected(db_engine) -> None:
         session.close()
 
 
+def test_reparent_guard_order_reports_children_before_self_parent(db_engine) -> None:
+    """Pin the documented order (P24-05 / P24-15) so it cannot drift silently.
+
+    A node with children is refused for ANY target, including itself. This is a
+    deliberate, deterministic refusal, not a missing cycle check: the cycle guard
+    is proven separately on a childless node and by the DB trigger.
+    """
+    factory, _org_id, wh1, _wh2, ctx = _seed(db_engine)
+    session = factory()
+    try:
+        parent = _make(session, ctx, wh1, "Z01", "zone")
+        _make(session, ctx, wh1, "R01", "rack", parent.id)
+        with pytest.raises(LocationHasChildrenError):
+            locations.handle_reparent_location(
+                session, ctx, location_id=parent.id, parent_id=parent.id
+            )
+        session.rollback()
+    finally:
+        session.close()
+
+
 def test_inactive_parent_rejects_children(db_engine) -> None:
     factory, _org_id, wh1, _wh2, ctx = _seed(db_engine)
     session = factory()
@@ -224,9 +254,8 @@ def test_depth_cap_allows_eight_levels_and_rejects_the_ninth(db_engine) -> None:
     """P24-14: every chain node is NON-LEAF, so the 9th level exercises the
     DEPTH rule rather than the leaf-parent rule.
 
-    L0 has 0 ancestors ... L7 has 7 ancestors (the maximum). A child of L7
-    would have 8 ancestors, which both the app check (7 + 1 > 7) and the DB
-    trigger (depth > 7) reject.
+    L0 has 0 ancestors ... L7 has 7 (the maximum). A child of L7 would have 8,
+    which both the app check (7 + 1 > 7) and the trigger (depth > 7) reject.
     """
     factory, org_id, wh1, _wh2, ctx = _seed(db_engine)
     session = factory()
@@ -239,7 +268,6 @@ def test_depth_cap_allows_eight_levels_and_rejects_the_ninth(db_engine) -> None:
         with pytest.raises(LocationDepthError):
             _make(session, ctx, wh1, "L8", "section", chain[-1].id)
         session.rollback()
-        # Reparenting a childless node under the deepest node also overflows.
         stray = _make(session, ctx, wh1, "STRAY", "rack")
         with pytest.raises(LocationDepthError):
             locations.handle_reparent_location(
