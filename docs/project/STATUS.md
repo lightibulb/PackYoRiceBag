@@ -71,3 +71,11 @@ re-check the target entity's create capability, and (a) preview did not check it
 requirement; contexts corrected; a privilege-escalation regression added.
 Re-run result: PENDING. Concurrency for head 0029 and the full CI matrix remain
 to be confirmed.
+
+## P2.5 FK-proof run (operator, 2026-12-14)
+Reported **288 passed, 1 failed**. The 8 earlier capability failures cleared and
+the privilege-escalation regression passes. The remaining failure was a TEST
+defect (P25-34): the composite-FK proof collided with uq_import_row_job_number
+before the FK could fire. Fixed by using an unused row number. Re-run result:
+PENDING. P2.5 concurrency and the full CI matrix for head 0029 remain to be
+confirmed.

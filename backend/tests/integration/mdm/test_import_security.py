@@ -294,17 +294,36 @@ def test_import_cannot_escalate_entity_privileges(db_engine) -> None:
 
 
 def test_cross_tenant_row_insert_rejected_by_composite_fk(db_engine) -> None:
-    """FK proof via INSERT with the EXACT constraint name (P22-15)."""
+    """Composite-FK proof via INSERT with the EXACT constraint name.
+
+    P25-34 (repeat of the P22-15 / P24 class): the first version inserted
+    row_number=1, which the seeded job ALREADY owns. A unique index is enforced
+    during the heap insert, while foreign-key RI triggers run AFTER INSERT ROW,
+    so uq_import_row_job_number fired first and the composite FK was never
+    reached. The test was proving the wrong mechanism.
+
+    An UNUSED row number isolates the FK: status is valid, the number is
+    positive, payload is nullable, and organization B exists. The only violated
+    invariant is the foreign (organization_id, job_id) pair.
+    """
     seed = _seed(db_engine)
     session = seed.factory()
     try:
         stmt = text(
             "INSERT INTO mdm.import_row "
             "(id, organization_id, job_id, row_number, natural_key, status) "
-            "VALUES (:id, :org, :job, 1, 'X', 'pending')"
+            "VALUES (:id, :org, :job, :row_number, 'X', 'pending')"
         )
         with pytest.raises((IntegrityError, ProgrammingError)) as caught:
-            session.execute(stmt, {"id": uuid7(), "org": seed.org_b, "job": seed.job_a})
+            session.execute(
+                stmt,
+                {
+                    "id": uuid7(),
+                    "org": seed.org_b,
+                    "job": seed.job_a,
+                    "row_number": 999,
+                },
+            )
             session.flush()
         name = integrity_constraint_name(caught.value)
         session.rollback()

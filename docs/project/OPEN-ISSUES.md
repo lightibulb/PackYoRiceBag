@@ -941,3 +941,16 @@ with a clear error rather than silently inventing roles.
 - P25-33 DOCUMENTED: the dual-capability requirement is now stated in the mdm
   charter and the getting-started guide, so operators grant it deliberately rather
   than discovering it through failed rows.
+
+- P25-34 FIXED (CI run, TEST DEFECT; repeat of the P22-15 / P24 class).
+  test_cross_tenant_row_insert_rejected_by_composite_fk inserted row_number=1,
+  which the seeded import job already owns. A unique index is enforced during
+  the heap insert while foreign-key RI triggers run AFTER INSERT ROW, so
+  uq_import_row_job_number fired first and the composite FK was never reached.
+  The assertion therefore proved the wrong mechanism. The INSERT now uses an
+  UNUSED row number (999) so every other invariant holds and the foreign
+  (organization_id, job_id) pair is the only violation. Production constraints
+  were CORRECT; no constraint was weakened and no migration changed.
+  LESSON: an FK proof must isolate the FK from every other constraint that can
+  fire earlier (unique indexes, CHECKs, BEFORE triggers). This is the third
+  occurrence of the class; review any remaining INSERT-based FK proofs.
