@@ -1,0 +1,6 @@
+src/pyrb/modules/iam/application/auth_service.py:38: error: Cannot find implementation or library stub for module named "argon2"  [import-not-found]
+src/pyrb/modules/iam/application/auth_service.py:39: error: Cannot find implementation or library stub for module named "argon2.exceptions"  [import-not-found]
+src/pyrb/modules/iam/application/auth_service.py:39: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+src/pyrb/modules/iam/application/auth_service.py:85: error: Returning Any from function declared to return "str"  [no-any-return]
+src/pyrb/modules/iam/application/auth_service.py:90: error: Returning Any from function declared to return "str"  [no-any-return]
+Found 4 errors in 1 file (checked 179 source files)

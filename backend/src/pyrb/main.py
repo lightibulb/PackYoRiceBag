@@ -28,6 +28,7 @@ from pyrb.modules.org.api.location_routes import router as org_location_router
 from pyrb.modules.org.api.routes import router as org_router
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
+from pyrb.platform.web.body_limit import RequestBodyLimitMiddleware
 from pyrb.platform.web.errors import register_exception_handlers
 from pyrb.platform.web.health import router as health_router
 from pyrb.platform.web.middleware import RequestContextMiddleware
@@ -77,6 +78,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved
     application.add_middleware(RequestContextMiddleware)
+
+    # F6: hard body limit BEFORE route buffering (1 MiB, matches the CSV cap).
+    application.add_middleware(RequestBodyLimitMiddleware, max_bytes=1_048_576)
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(iam_router)

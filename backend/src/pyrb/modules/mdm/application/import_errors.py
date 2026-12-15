@@ -1,9 +1,7 @@
 """P2.5 governance/import error taxonomy. Pure AppError subclasses.
 
-P25-13: ImportFileTooLargeError uses 422, NOT 413. The architecture gate
-test_error_taxonomy defines an approved status set and 413 is not in it. The
-gate was not widened; oversize files are still rejected, with the established
-validation status. A foreign job is indistinguishable from a missing one.
+Only statuses in the approved architecture set are used (test_error_taxonomy).
+A foreign job is indistinguishable from a missing one.
 """
 
 from __future__ import annotations
@@ -65,6 +63,13 @@ class ImportBusyError(AppError):
     code = "mdm.import_busy"
     title = "Import Already Running"
     safe_detail = "Another execution holds this job; retry after it finishes."
+
+
+class ImportLockOwnershipError(AppError):
+    status_code = 409
+    code = "mdm.import_lock_ownership"
+    title = "Import Lock Ownership Inconsistent"
+    safe_detail = "The execution lock could not be released safely; retry the job."
 
 
 class GovernanceEntityTypeInvalidError(AppError):

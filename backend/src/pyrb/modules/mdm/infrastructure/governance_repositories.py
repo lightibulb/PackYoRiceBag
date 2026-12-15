@@ -3,21 +3,20 @@
 Code lookups are the ONLY way an import resolves a reference, so a file can
 never name another tenant's UUID.
 
-P25-15: func is imported. P25-20: parent-code subqueries use an ALIAS;
-correlating the same entity made the predicate id == parent_id (never true),
-so the column was always NULL. Duplicate scans use GROUP BY / HAVING rather
-than filtering an arbitrary page in Python.
-P25-23: no line exceeds 100 characters.
-mypy: export_rows builds different tuple shapes per branch, so stmt is
-explicitly Select[Any] (the same pattern the other repositories use).
+F3: reference resolution uses the active_* lookups; the status-agnostic lookups
+are IDENTITY probes for already_exists classification. Collapsing them would
+make preview report 'new' while execution reported 'already exists'.
+
+P2R-14: export_rows gives each branch its OWN statement variable. The SQLAlchemy
+mypy plugin types Select over the selected column types, so a single annotated
+shared variable cannot hold different arities. No Any escape hatch is used.
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as SASession
 from sqlalchemy.orm import aliased
 
@@ -55,6 +54,33 @@ class GovernanceRepository:
         stmt = select(UnitOfMeasure.id).where(
             UnitOfMeasure.organization_id == org_id,
             UnitOfMeasure.code == code.strip().upper(),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_category_id_by_code(self, org_id: uuid.UUID, code: str) -> uuid.UUID | None:
+        """Reference resolution: ACTIVE categories only (F3)."""
+        stmt = select(ProductCategory.id).where(
+            ProductCategory.organization_id == org_id,
+            ProductCategory.code == code.strip().upper(),
+            ProductCategory.status == "active",
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_product_id_by_code(self, org_id: uuid.UUID, code: str) -> uuid.UUID | None:
+        """Reference resolution: ACTIVE products only (F3)."""
+        stmt = select(Product.id).where(
+            Product.organization_id == org_id,
+            Product.code == code.strip().upper(),
+            Product.status == "active",
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_unit_id_by_code(self, org_id: uuid.UUID, code: str) -> uuid.UUID | None:
+        """Reference resolution: ACTIVE units only (F3)."""
+        stmt = select(UnitOfMeasure.id).where(
+            UnitOfMeasure.organization_id == org_id,
+            UnitOfMeasure.code == code.strip().upper(),
+            UnitOfMeasure.is_active.is_(True),
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
@@ -201,10 +227,13 @@ class GovernanceRepository:
     def export_rows(
         self, org_id: uuid.UUID, entity_type: str, limit: int, offset: int
     ) -> list[tuple[object, ...]]:
-        """Emits the SAME columns, in the SAME order, as the import template."""
-        stmt: Select[Any]
+        """Emits the SAME columns, in the SAME order, as the import template.
+
+        Each branch owns its statement variable (P2R-14): the mypy plugin types
+        Select over the selected column types, so arities differ per branch.
+        """
         if entity_type == "party":
-            stmt = (
+            party_stmt = (
                 select(
                     Party.party_type,
                     Party.display_name,
@@ -215,19 +244,27 @@ class GovernanceRepository:
                 )
                 .where(Party.organization_id == org_id, Party.external_ref.is_not(None))
                 .order_by(Party.external_ref, Party.id)
+                .limit(limit)
+                .offset(offset)
             )
-        elif entity_type == "product_category":
+            return [tuple(row) for row in self._session.execute(party_stmt).all()]
+
+        if entity_type == "product_category":
             parent = aliased(ProductCategory)
             parent_code = (
                 select(parent.code).where(parent.id == ProductCategory.parent_id).scalar_subquery()
             )
-            stmt = (
+            category_stmt = (
                 select(ProductCategory.code, ProductCategory.name, parent_code)
                 .where(ProductCategory.organization_id == org_id)
                 .order_by(ProductCategory.code, ProductCategory.id)
+                .limit(limit)
+                .offset(offset)
             )
-        elif entity_type == "product_attribute":
-            stmt = (
+            return [tuple(row) for row in self._session.execute(category_stmt).all()]
+
+        if entity_type == "product_attribute":
+            attribute_stmt = (
                 select(
                     ProductAttribute.code,
                     ProductAttribute.name,
@@ -239,9 +276,13 @@ class GovernanceRepository:
                 )
                 .where(ProductAttribute.organization_id == org_id)
                 .order_by(ProductAttribute.code, ProductAttribute.id)
+                .limit(limit)
+                .offset(offset)
             )
-        elif entity_type == "unit":
-            stmt = (
+            return [tuple(row) for row in self._session.execute(attribute_stmt).all()]
+
+        if entity_type == "unit":
+            unit_stmt = (
                 select(
                     UnitOfMeasure.code,
                     UnitOfMeasure.name,
@@ -254,13 +295,17 @@ class GovernanceRepository:
                     UnitOfMeasure.is_system_defined.is_(False),
                 )
                 .order_by(UnitOfMeasure.code, UnitOfMeasure.id)
+                .limit(limit)
+                .offset(offset)
             )
-        elif entity_type == "product":
+            return [tuple(row) for row in self._session.execute(unit_stmt).all()]
+
+        if entity_type == "product":
             category = aliased(ProductCategory)
             category_code = (
                 select(category.code).where(category.id == Product.category_id).scalar_subquery()
             )
-            stmt = (
+            product_stmt = (
                 select(
                     Product.code,
                     Product.name,
@@ -273,35 +318,43 @@ class GovernanceRepository:
                 )
                 .where(Product.organization_id == org_id)
                 .order_by(Product.code, Product.id)
+                .limit(limit)
+                .offset(offset)
             )
-        elif entity_type == "product_unit":
-            stmt = (
+            return [tuple(row) for row in self._session.execute(product_stmt).all()]
+
+        if entity_type == "product_unit":
+            assignment_stmt = (
                 select(Product.code, UnitOfMeasure.code)
                 .join(ProductUnit, ProductUnit.product_id == Product.id)
                 .join(UnitOfMeasure, UnitOfMeasure.id == ProductUnit.unit_id)
                 .where(ProductUnit.organization_id == org_id)
                 .order_by(Product.code, UnitOfMeasure.code, ProductUnit.id)
+                .limit(limit)
+                .offset(offset)
             )
-        else:
-            source_unit = aliased(UnitOfMeasure)
-            target_unit = aliased(UnitOfMeasure)
-            stmt = (
-                select(
-                    Product.code,
-                    source_unit.code,
-                    target_unit.code,
-                    ProductUnitConversion.factor,
-                )
-                .join(Product, Product.id == ProductUnitConversion.product_id)
-                .join(source_unit, source_unit.id == ProductUnitConversion.from_unit_id)
-                .join(target_unit, target_unit.id == ProductUnitConversion.to_unit_id)
-                .where(ProductUnitConversion.organization_id == org_id)
-                .order_by(
-                    Product.code,
-                    source_unit.code,
-                    target_unit.code,
-                    ProductUnitConversion.id,
-                )
+            return [tuple(row) for row in self._session.execute(assignment_stmt).all()]
+
+        source_unit = aliased(UnitOfMeasure)
+        target_unit = aliased(UnitOfMeasure)
+        conversion_stmt = (
+            select(
+                Product.code,
+                source_unit.code,
+                target_unit.code,
+                ProductUnitConversion.factor,
             )
-        stmt = stmt.limit(limit).offset(offset)
-        return [tuple(row) for row in self._session.execute(stmt).all()]
+            .join(Product, Product.id == ProductUnitConversion.product_id)
+            .join(source_unit, source_unit.id == ProductUnitConversion.from_unit_id)
+            .join(target_unit, target_unit.id == ProductUnitConversion.to_unit_id)
+            .where(ProductUnitConversion.organization_id == org_id)
+            .order_by(
+                Product.code,
+                source_unit.code,
+                target_unit.code,
+                ProductUnitConversion.id,
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+        return [tuple(row) for row in self._session.execute(conversion_stmt).all()]

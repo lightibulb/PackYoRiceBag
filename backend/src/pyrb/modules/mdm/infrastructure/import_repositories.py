@@ -9,27 +9,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 
 PENDING_STATUSES = ("pending", "failed")
-
-
-def try_lock_job(session: SASession, job_id: uuid.UUID) -> bool:
-    row = session.execute(
-        text("SELECT pg_try_advisory_lock(hashtext(:lock_key)::bigint)"),
-        {"lock_key": f"mdm.import_job:{job_id}"},
-    ).scalar_one()
-    return bool(row)
-
-
-def unlock_job(session: SASession, job_id: uuid.UUID) -> None:
-    session.execute(
-        text("SELECT pg_advisory_unlock(hashtext(:lock_key)::bigint)"),
-        {"lock_key": f"mdm.import_job:{job_id}"},
-    )
 
 
 class ImportJobRepository:

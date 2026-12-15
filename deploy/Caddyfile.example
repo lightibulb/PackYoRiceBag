@@ -1,0 +1,35 @@
+# PackYoRiceBag — REQUIRED production ingress configuration (F6).
+#
+# The application middleware bounds buffering at 1 MiB, but a hard ingress
+# limit is the outer defence and is NOT optional. Until this (or an equivalent
+# nginx/ingress rule) is deployed and verified, production body-size protection
+# is INCOMPLETE. Do not report it as production-verified without evidence.
+#
+# Caddy: request_body max_size rejects before the body is proxied.
+
+erp.example.com {
+	encode zstd gzip
+
+	# Hard ceiling for the whole API. The CSV import cap is 1 MiB.
+	request_body {
+		max_size 1MiB
+	}
+
+	reverse_proxy 127.0.0.1:8000 {
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
+
+# nginx equivalent:
+#   client_max_body_size 1m;
+# Kubernetes ingress-nginx equivalent:
+#   nginx.ingress.kubernetes.io/proxy-body-size: "1m"

@@ -954,3 +954,72 @@ with a clear error rather than silently inventing roles.
   LESSON: an FK proof must isolate the FK from every other constraint that can
   fire earlier (unique indexes, CHECKs, BEFORE triggers). This is the third
   occurrence of the class; review any remaining INSERT-based FK proofs.
+
+## Phase 2 remediation (authored; execution evidence pending)
+- P2R-01 FIXED (F1, CRITICAL). The import mutex used a SESSION-level advisory lock
+  acquired through the work Session. Delegated handlers commit, returning the
+  Connection to the pool; the lock stayed on the physical connection, unlock ran
+  elsewhere and returned False, and a Session reusing that pooled connection could
+  RE-ACQUIRE the same key (advisory locks are re-entrant per physical session) and
+  bypass the mutex. Replaced with a DEDICATED pinned AUTOCOMMIT connection held for
+  the whole execution; unlock is checked and a failed unlock INVALIDATES the
+  connection so it is discarded, not pooled. Key is a stable SHA-256 derivation into
+  the signed 64-bit space; 128->64 bits cannot be injective, so collisions remain
+  possible and produce a spurious ImportBusy (fail-closed), never a bypass.
+  Regression: tests/integration/mdm/test_import_lock_ownership.py asserts backend
+  PIDs across commits and forced pool turnover.
+- P2R-02 FIXED (F2). validate_row is now the SINGLE path for preview and execution
+  and calls the existing pure domain validators (uom_rules, product_rules, party
+  rules), translating AppError into RowIssue. Codes are normalized and format
+  checked; factors use validate_factor (positive, scale, envelope); reserved UoM
+  codes, attribute range order and party registration/type are enforced at preview.
+- P2R-03 FIXED (F3). Reference resolution uses NEW active_* lookups. Identity
+  probes stay status-agnostic on purpose: collapsing them would make preview say
+  'new' while execution said 'already exists'.
+- P2R-04 FIXED (F4). mdm.import.approved is recorded in the SAME transaction as the
+  approval transition; audit failure rolls the approval back. No CSV content logged.
+- P2R-05 FIXED (F7). Duplicate natural keys inside one file are detected at preview
+  using entity-specific normalized tokens; the later row is blocked and names the
+  first row. Only non-blocked declarations feed same-file reference resolution, so
+  references stay unambiguous.
+- P2R-06 FIXED (F8). Export detection uses NFKC plus full whitespace stripping, so
+  LF and full-width prefixes are covered. Tests assert the GENERATED CSV, not only
+  the helper. Limitation: quoting plus a leading quote is a mitigation, not a
+  universal guarantee across every spreadsheet application.
+- P2R-07 PARTIAL (F6). ASGI middleware bounds buffering at 1 MiB and rejects before
+  the route runs, covering absent/incorrect Content-Length and chunked bodies.
+  deploy/Caddyfile.example added. PRODUCTION PROTECTION IS INCOMPLETE until the
+  ingress limit is actually deployed and verified. Do not report it as verified.
+- P2R-08 DEFERRED (F5). Payload retention window is a BUSINESS/OWNER decision
+  (data minimisation vs retry window). No value invented. Owner must ratify the
+  window and the terminal-state clearing policy before implementation.
+- P2R-09 DEFERRED (F9). ImportRow state-transition enforcement needs migration 0030
+  AND inspection/reconciliation of existing rows. No database access was available,
+  so writing the guard would violate the requirement to reconcile data first.
+- P2R-10 DEFERRED (F10). Storage-location effective usability changes the accepted
+  org public API contract (LocationResponse). Option A (block warehouse
+  deactivation) vs Option B (derived effective status) requires owner ratification.
+
+- P2R-11 FIXED (operator run). ruff RUF001/RUF002 flagged INTENTIONAL full-width
+  formula prefixes written as literal glyphs in a docstring and test strings.
+  The docstring now names the code points (U+FF1D etc.); the tests construct the
+  same runtime characters with chr(0xFF1D)... so the SOURCE is ASCII while the
+  tested behaviour is unchanged. No gate weakened, no coverage removed.
+- P2R-12 FIXED (operator run, FALSE-GREEN HARNESS). Termux has no /tmp, so
+  `python -m mypy > /tmp/...` never ran and the else-branch grepped a missing file
+  and printed 'only the argon2 cascade'. Gate logs now live in repo-local
+  .gate-logs/, and a missing/empty mypy log is a FAILED gate, never an argon2 pass.
+  mypy had NOT actually been verified before this fix.
+
+- P2R-13 FIXED (mypy, PRODUCTION). import_rules passed lambdas with DEFAULTED
+  parameters into a slot typed Callable[[], Any]; mypy cannot infer lambda
+  parameter types against a zero-parameter expected signature ("Cannot infer type
+  of lambda", 5 sites). All such lambdas are now functools.partial, which is
+  properly typed and genuinely zero-arg. Also replaced error=AppError with the
+  concrete ProductInvalidError, removing a latent abstract-base instantiation risk.
+- P2R-14 FIXED (mypy, PRODUCTION). governance_repositories.export_rows assigned
+  heterogeneous multi-column selects to one `stmt: Select[Any]`. The SQLAlchemy
+  mypy plugin types Select over the SELECTED COLUMN TYPES, so a 6-column select is
+  Select[str, str, str | None, ...] and is NOT assignable to Select[Any]. Each
+  branch now owns its own statement variable and executes in-branch. Fully typed;
+  no Any escape hatch and no type: ignore.

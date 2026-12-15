@@ -101,12 +101,14 @@ def resolve_references(
         if field.kind != KIND_REF or field.name not in values:
             continue
         code = str(values[field.name]).strip().upper()
+        # F3: references must resolve to ACTIVE records, exactly as the
+        # delegated handlers require. Identity probes stay status-agnostic.
         if field.ref_entity == "product_category":
-            found = repo.category_id_by_code(org_id, code)
+            found = repo.active_category_id_by_code(org_id, code)
         elif field.ref_entity == "product":
-            found = repo.product_id_by_code(org_id, code)
+            found = repo.active_product_id_by_code(org_id, code)
         else:
-            found = repo.unit_id_by_code(org_id, code)
+            found = repo.active_unit_id_by_code(org_id, code)
         if found is not None:
             resolved[field.name] = found
             continue

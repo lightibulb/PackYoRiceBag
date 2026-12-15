@@ -1,10 +1,21 @@
-"""Pure CSV, validation and export-safety rules (P2.5). No ORM, no HTTP.
+"""Pure CSV, validation and export-safety rules (P2.5, remediated).
 
-Limits are hard and enforced BEFORE parsing work is done. Uploaded files are
-never written to disk, so there is no path, temp-file or retention surface.
+F2: preview and execution run THIS function over the SAME raw cells. Domain
+rules are not re-implemented here: the existing pure validators from uom_rules,
+product_rules and the party rules are called and their AppError failures are
+translated into RowIssue. That is what makes preview and execution agree.
 
-Export neutralization never changes stored values: it only prefixes a quote in
-the generated CSV so a spreadsheet cannot execute a cell as a formula.
+F7: natural keys are entity-specific and normalized before comparison, so a
+duplicate inside one file is knowable at preview time.
+
+F8: export neutralization uses NFKC plus full whitespace stripping so LF and
+full-width Unicode prefixes are covered. Stored values are never altered.
+
+P2R-13: domain validators are bound with functools.partial, NOT with defaulted
+lambdas. mypy cannot infer parameter types for a lambda passed where a zero-arg
+Callable is expected ("Cannot infer type of lambda").
+
+Limits are enforced BEFORE parsing work. Uploaded files are never written to disk.
 """
 
 from __future__ import annotations
@@ -13,10 +24,14 @@ import csv
 import hashlib
 import io
 import re
+import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from functools import partial
 from typing import Any, Final
 
+from pyrb.modules.mdm.application import product_rules, uom_rules
+from pyrb.modules.mdm.application import rules as party_rules
 from pyrb.modules.mdm.application.import_errors import (
     ImportFileInvalidError,
     ImportFileTooLargeError,
@@ -33,6 +48,9 @@ from pyrb.modules.mdm.application.import_registry import (
     PROTECTED_HEADERS,
     EntitySpec,
 )
+from pyrb.modules.mdm.application.product_errors import ProductInvalidError
+from pyrb.modules.mdm.application.uom_catalogue import RESERVED_CODES
+from pyrb.platform.errors import AppError
 
 MAX_FILE_BYTES: Final = 1_048_576  # 1 MiB
 MAX_ROWS: Final = 1000
@@ -42,9 +60,14 @@ MAX_DETAIL_LENGTH: Final = 500
 
 _BOOL_TRUE: Final = frozenset({"true", "1", "yes", "y"})
 _BOOL_FALSE: Final = frozenset({"false", "0", "no", "n"})
-_FORMULA_PREFIXES: Final = ("=", "+", "-", "@", "\t", "\r")
+# Detection set AFTER NFKC normalization (full-width forms fold to ASCII).
+_FORMULA_CHARS: Final = frozenset("=+-@\t\r\n")
 _SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 _FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,254}$")
+# Fields whose decimal must be STRICTLY POSITIVE (conversion factors).
+_POSITIVE_DECIMAL_FIELDS: Final = frozenset({"factor_to_canonical", "factor"})
+# Attribute codes are lowercase identifiers; every other code is uppercase.
+_LOWERCASE_CODE_ENTITIES: Final = frozenset({"product_attribute"})
 
 
 @dataclass(frozen=True)
@@ -84,11 +107,11 @@ def parse_csv(raw: bytes) -> ParsedCsv:
     if b"\x00" in raw:
         raise ImportFileInvalidError("The file contains NUL bytes.")
     try:
-        text = raw.decode("utf-8-sig")
+        text_value = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise ImportFileInvalidError("The file must be UTF-8 encoded.") from exc
     try:
-        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        reader = csv.reader(io.StringIO(text_value, newline=""), strict=True)
         table = [tuple(row) for row in reader]
     except csv.Error as exc:
         raise ImportFileInvalidError("The CSV is malformed.") from exc
@@ -134,26 +157,60 @@ def validate_headers(spec: EntitySpec, headers: tuple[str, ...]) -> None:
         raise ImportHeaderInvalidError(f"Missing required columns: {missing}.")
 
 
-def _to_decimal(raw: str) -> Decimal:
+def _domain_call(
+    field: str, issues: list[RowIssue], suggestion: str, fn: Callable[[], Any]
+) -> Any | None:
+    """Run an EXISTING domain validator; translate AppError into a RowIssue."""
     try:
-        value = Decimal(raw)
-    except InvalidOperation as exc:
-        raise ValueError("not a decimal") from exc
-    if not value.is_finite():
-        raise ValueError("not finite")
-    return value
+        return fn()
+    except AppError as exc:
+        issues.append(RowIssue(field, "domain_invalid", exc.safe_detail, suggestion, True))
+        return None
+
+
+def natural_key_parts(spec: EntitySpec, values: dict[str, Any]) -> tuple[str, ...]:
+    """Entity-specific identity, using the ACTUAL domain uniqueness semantics."""
+    kind = spec.entity_type
+    if kind == "product_unit":
+        return (
+            str(values.get("product_code", "")).strip().upper(),
+            str(values.get("unit_code", "")).strip().upper(),
+        )
+    if kind == "product_conversion":
+        return (
+            str(values.get("product_code", "")).strip().upper(),
+            str(values.get("from_unit_code", "")).strip().upper(),
+            str(values.get("to_unit_code", "")).strip().upper(),
+        )
+    raw = str(values.get(spec.natural_key_field, "")).strip()
+    if kind == "party":
+        return (raw,)  # external_ref is case-preserving
+    if kind in _LOWERCASE_CODE_ENTITIES:
+        return (raw.lower(),)
+    return (raw.upper(),)
+
+
+def natural_key_token(spec: EntitySpec, values: dict[str, Any]) -> str:
+    return "|".join(natural_key_parts(spec, values))
+
+
+def natural_key_display(spec: EntitySpec, values: dict[str, Any]) -> str:
+    joined = ":".join(part for part in natural_key_parts(spec, values) if part)
+    return joined[:255] or "(unknown)"
 
 
 def validate_row(
     spec: EntitySpec, headers: tuple[str, ...], cells: tuple[str, ...]
 ) -> tuple[dict[str, Any], list[RowIssue]]:
-    """Field-level validation. Identical at preview AND execution."""
+    """THE single validation path. Identical at preview AND execution."""
     raw = {header: cell.strip() for header, cell in zip(headers, cells, strict=True)}
     values: dict[str, Any] = {}
     issues: list[RowIssue] = []
+    lowercase_codes = spec.entity_type in _LOWERCASE_CODE_ENTITIES
+
     for field in spec.fields:
-        text = raw.get(field.name, "")
-        if not text:
+        text_value = raw.get(field.name, "")
+        if not text_value:
             if field.required:
                 issues.append(
                     RowIssue(
@@ -165,7 +222,7 @@ def validate_row(
                     )
                 )
             continue
-        if len(text) > field.max_length:
+        if len(text_value) > field.max_length:
             issues.append(
                 RowIssue(
                     field.name,
@@ -176,10 +233,53 @@ def validate_row(
                 )
             )
             continue
-        if field.kind in (KIND_TEXT, KIND_CODE, KIND_REF):
-            values[field.name] = text
+
+        if field.kind == KIND_TEXT:
+            values[field.name] = text_value
+        elif field.kind in (KIND_CODE, KIND_REF):
+            if field.kind == KIND_REF:
+                values[field.name] = text_value.upper()
+            elif lowercase_codes:
+                normalized = _domain_call(
+                    field.name,
+                    issues,
+                    "Use lowercase letters, digits and underscores.",
+                    partial(
+                        product_rules.normalize_identifier,
+                        text_value,
+                        field=field.name,
+                    ),
+                )
+                if normalized is not None:
+                    values[field.name] = normalized
+            else:
+                normalized = _domain_call(
+                    field.name,
+                    issues,
+                    "Use A-Z, 0-9 and '.', '_', '/', '-' without spaces.",
+                    partial(
+                        product_rules.normalize_code,
+                        text_value,
+                        field=field.name,
+                        max_length=field.max_length,
+                        error=ProductInvalidError,
+                    ),
+                )
+                if normalized is not None:
+                    if spec.entity_type == "unit" and normalized in RESERVED_CODES:
+                        issues.append(
+                            RowIssue(
+                                field.name,
+                                "reserved_code",
+                                f"{normalized} is reserved for the standard catalogue.",
+                                "Provision the standard catalogue instead.",
+                                True,
+                            )
+                        )
+                    else:
+                        values[field.name] = normalized
         elif field.kind == KIND_ENUM:
-            lowered = text.lower()
+            lowered = text_value.lower()
             if lowered not in field.choices:
                 issues.append(
                     RowIssue(
@@ -193,7 +293,7 @@ def validate_row(
             else:
                 values[field.name] = lowered
         elif field.kind == KIND_BOOL:
-            lowered = text.lower()
+            lowered = text_value.lower()
             if lowered in _BOOL_TRUE:
                 values[field.name] = True
             elif lowered in _BOOL_FALSE:
@@ -209,46 +309,41 @@ def validate_row(
                     )
                 )
         elif field.kind == KIND_DECIMAL:
-            try:
-                _to_decimal(text)
-            except ValueError:
-                issues.append(
-                    RowIssue(
-                        field.name,
-                        "invalid_decimal",
-                        f"{field.name} must be a finite decimal string.",
-                        "Use an exact decimal such as 37.32417216.",
-                        True,
-                    )
+            if field.name in _POSITIVE_DECIMAL_FIELDS:
+                parsed = _domain_call(
+                    field.name,
+                    issues,
+                    "Use a positive exact decimal such as 37.32417216.",
+                    partial(uom_rules.validate_factor, text_value),
                 )
             else:
-                values[field.name] = text
+                parsed = _domain_call(
+                    field.name,
+                    issues,
+                    "Use a finite exact decimal within 12 decimal places.",
+                    partial(uom_rules.validate_quantity, text_value),
+                )
+            if parsed is not None:
+                values[field.name] = str(parsed)
         elif field.kind == KIND_CODE_LIST:
-            parts = [part.strip().lower() for part in text.split("|") if part.strip()]
-            if not parts or any(not _SNAKE.match(part) for part in parts):
-                issues.append(
-                    RowIssue(
-                        field.name,
-                        "invalid_code_list",
-                        f"{field.name} must be pipe-separated lowercase codes.",
-                        "Use values such as raw|steam|sella.",
-                        True,
-                    )
-                )
-            elif len(parts) != len(set(parts)):
-                issues.append(
-                    RowIssue(
-                        field.name,
-                        "duplicate_code",
-                        f"{field.name} contains duplicate codes.",
-                        "Remove the duplicate option code.",
-                        True,
-                    )
-                )
-            else:
-                values[field.name] = parts
+            parts = [p.strip() for p in text_value.split("|") if p.strip()]
+            normalized_options = _domain_call(
+                field.name,
+                issues,
+                "Use pipe-separated lowercase codes, e.g. raw|sella.",
+                partial(
+                    product_rules.normalize_options,
+                    "enum",
+                    [{"code": code} for code in parts],
+                ),
+            )
+            if normalized_options is not None:
+                values[field.name] = [item["code"] for item in normalized_options]
+
+    # Cross-field domain rules, delegated to the SAME validators the handlers use.
     if "value_type" in values:
-        if values["value_type"] == "enum" and "options" not in values:
+        value_type = values["value_type"]
+        if value_type == "enum" and "options" not in values:
             issues.append(
                 RowIssue(
                     "options",
@@ -258,7 +353,7 @@ def validate_row(
                     True,
                 )
             )
-        if values["value_type"] != "enum" and "options" in values:
+        if value_type != "enum" and "options" in values:
             issues.append(
                 RowIssue(
                     "options",
@@ -268,33 +363,47 @@ def validate_row(
                     True,
                 )
             )
-    natural = values.get(spec.natural_key_field, "")
-    if not isinstance(natural, str):
-        natural = ""
+        _domain_call(
+            "min_value",
+            issues,
+            "min_value must not exceed max_value.",
+            partial(
+                product_rules.validate_range,
+                value_type,
+                values.get("min_value"),
+                values.get("max_value"),
+            ),
+        )
+    if "party_type" in values:
+        _domain_call(
+            "registration_number",
+            issues,
+            "registration_number is only valid for organization parties.",
+            partial(
+                party_rules.validate_registration_for_type,
+                values["party_type"],
+                values.get("registration_number"),
+            ),
+        )
     return values, issues
-
-
-def natural_key_display(spec: EntitySpec, values: dict[str, Any]) -> str:
-    parts = [str(values.get(spec.natural_key_field, ""))]
-    if spec.entity_type in ("product_unit", "product_conversion"):
-        parts.append(str(values.get("unit_code", values.get("from_unit_code", ""))))
-    if spec.entity_type == "product_conversion":
-        parts.append(str(values.get("to_unit_code", "")))
-    return ":".join(part for part in parts if part)[:255] or "(unknown)"
 
 
 def sanitize_export_cell(value: Any) -> str:
     """Neutralize spreadsheet formula injection WITHOUT changing stored data.
 
-    A leading quote makes the cell text. Values that merely contain a dangerous
-    character later are left alone. Leading whitespace is ignored when detecting
-    the prefix, because spreadsheets trim it before evaluating.
+    F8: detection normalizes with NFKC (folding the full-width forms U+FF0B,
+    U+FF0D, U+FF1D and U+FF20 to ASCII) and strips ALL leading whitespace, so
+    tab, CR, LF and Unicode spaces are covered. The ORIGINAL text is preserved
+    after the neutralizing quote.
+
+    LIMITATION: quoting plus a leading quote is a mitigation, not a universal
+    guarantee across every spreadsheet application. See the module charter.
     """
-    text = "" if value is None else str(value)
-    probe = text.lstrip(" ")
-    if probe.startswith(_FORMULA_PREFIXES):
-        return "'" + text
-    return text
+    text_value = "" if value is None else str(value)
+    probe = unicodedata.normalize("NFKC", text_value).lstrip()
+    if probe and probe[0] in _FORMULA_CHARS:
+        return "'" + text_value
+    return text_value
 
 
 def render_csv(headers: tuple[str, ...], rows: list[tuple[Any, ...]]) -> str:

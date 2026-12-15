@@ -149,3 +149,6 @@ MDM_IMPORT_EXECUTED: Final = "mdm.import.executed"
 MDM_IMPORT_FINISHED: Final = "mdm.import.finished"
 MDM_IMPORT_FAILED: Final = "mdm.import.failed"
 MDM_MASTER_DATA_EXPORTED: Final = "mdm.master_data.exported"
+
+# --- Phase 2 remediation F4: approval is a distinct governance decision ---
+MDM_IMPORT_APPROVED: Final = "mdm.import.approved"

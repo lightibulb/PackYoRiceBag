@@ -33,20 +33,19 @@ from pyrb.modules.mdm.application import import_queries as queries
 from pyrb.modules.mdm.application import import_rules as rules
 from pyrb.modules.mdm.application.import_errors import (
     ImportBlockedError,
-    ImportBusyError,
     ImportFileInvalidError,
     ImportJobNotFoundError,
     ImportStateError,
 )
+from pyrb.modules.mdm.application.import_locks import import_job_lock
 from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.mdm.infrastructure.import_repositories import (
     ImportJobRepository,
     ImportRowRepository,
-    try_lock_job,
-    unlock_job,
 )
 from pyrb.platform.audit.catalogue import (
     CATEGORY_BUSINESS,
+    MDM_IMPORT_APPROVED,
     MDM_IMPORT_CREATED,
     MDM_IMPORT_EXECUTED,
     MDM_IMPORT_FAILED,
@@ -168,6 +167,8 @@ def handle_preview_import(
     adapters.require_entity_capability(context, spec)
     rows = ImportRowRepository(session)
     declared: dict[str, set[str]] = {}
+    # F7: token -> first row number that declared it.
+    seen_keys: dict[str, int] = {}
     blocked = 0
     exists = 0
     warnings = 0
@@ -177,6 +178,18 @@ def handle_preview_import(
         headers, cells = _row_input(row.payload)
         values, issues = rules.validate_row(spec, headers, cells)
         blocking = [issue for issue in issues if issue.blocking]
+        token = rules.natural_key_token(spec, values)
+        if not blocking and token and token in seen_keys:
+            first = seen_keys[token]
+            blocking = [
+                rules.RowIssue(
+                    spec.natural_key_field,
+                    "duplicate_in_file",
+                    f"Duplicate of row {first} in this file.",
+                    f"Remove this row or change its key; row {first} declares it.",
+                    True,
+                )
+            ]
         error_code: str | None = None
         error_field: str | None = None
         detail: str | None = None
@@ -204,9 +217,11 @@ def handle_preview_import(
                     row.status = "already_exists"
                     row.entity_id = found
                     warning = "Record already exists; execution will skip it."
-                key = str(values.get(spec.natural_key_field, "")).strip().upper()
-                if key:
-                    declared.setdefault(spec.entity_type, set()).add(key)
+                if token and token not in seen_keys:
+                    seen_keys[token] = row.row_number
+                    key = rules.natural_key_parts(spec, values)[0]
+                    if key:
+                        declared.setdefault(spec.entity_type, set()).add(key)
         if error_code is not None:
             blocked += 1
             row.status = "blocked"
@@ -260,6 +275,23 @@ def handle_approve_import(
     job.status = "approved"
     job.approved_at = datetime.now(UTC)
     job.approved_by_id = context.user_id
+    # F4: approval is a distinct governance decision and must be traceable.
+    # Staged in the SAME transaction; if audit persistence fails the approval
+    # rolls back with it. No CSV content is logged.
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=MDM_IMPORT_APPROVED,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=_resource(job.id),
+            metadata={
+                "entity_type": job.entity_type,
+                "row_count": job.row_count,
+                "exists_count": job.exists_count,
+            },
+        )
+    )
     session.commit()
     return job
 
@@ -306,11 +338,18 @@ def _finalize(session: SASession, context: AuthorizationContext, job_id: uuid.UU
 def handle_execute_import(
     session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
 ) -> ImportJob:
+    """F1: the mutex is held on a DEDICATED pinned physical connection for the
+    whole execution, so delegated per-row commits cannot release or orphan it."""
     if not context.has(perms.IMPORTS_EXECUTE):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
-    if not try_lock_job(session, job_id):
-        raise ImportBusyError()
+    with import_job_lock(session, job_id):
+        return _execute_locked(session, context, job_id=job_id)
+
+
+def _execute_locked(
+    session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
+) -> ImportJob:
     try:
         job = _locked_job(session, context, job_id)
         spec = queries.require_spec(job.entity_type)
@@ -413,8 +452,6 @@ def handle_execute_import(
             )
             session.commit()
         raise
-    finally:
-        unlock_job(session, job_id)
 
 
 def handle_record_export(

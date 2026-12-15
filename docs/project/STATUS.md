@@ -79,3 +79,29 @@ defect (P25-34): the composite-FK proof collided with uq_import_row_job_number
 before the FK could fire. Fixed by using an unused row number. Re-run result:
 PENDING. P2.5 concurrency and the full CI matrix for head 0029 remain to be
 confirmed.
+
+## Phase 2 remediation run (authored, NOT EXECUTED)
+Implemented: F1 advisory-lock ownership (pinned connection), F2 preview/execution
+validation parity, F3 active-reference resolution, F4 approval audit, F6 body-limit
+middleware + ingress template, F7 duplicate natural keys, F8 formula hardening.
+Deferred with rationale: F5 retention window (owner decision), F9 ImportRow state
+migration (needs data reconciliation), F10 storage effective usability (API
+contract decision).
+
+Evidence status: the authoring agent had no shell, PostgreSQL, Git or GitHub
+access. NO baseline run, NO test execution, NO CI verification was performed here.
+Historical baseline 3bbe7a2e / run 49214046001 is OWNER-REPORTED and was not
+re-verified. Phase 2 remains NOT READY FOR CLOSURE until the full suite and CI
+pass on the remediation commit and the deferrals are resolved.
+
+## P2R ASCII/harness run (operator, 2026-12-15)
+Observed: unit + architecture **477 passed**. ruff failed on intentional
+full-width glyphs (P2R-11); the mypy harness silently skipped mypy because /tmp
+does not exist on Termux (P2R-12, false-green). Both fixed. Re-run result:
+PENDING. mypy and DB gates remain to be confirmed on the remediation commit.
+
+## P2R typing run (operator, 2026-12-15)
+First genuine mypy run on the remediation batch: 14 errors — 5 lambda-inference
+(P2R-13), 5 Select-arity (P2R-14), and the 4 documented argon2-absence errors.
+Both production typing defects fixed. Re-run result: PENDING. DB/concurrency and
+CI for the remediation commit remain NOT VERIFIED.
