@@ -1,13 +1,14 @@
 """P2.5 repositories. Org-scoped, NEVER committing.
 
-Execution uses a SESSION-scoped advisory lock, not a transaction-scoped one:
-the delegated master-data handlers commit per row, which would release any
-transaction-scoped lock (declared deviation P25-03, ADR-009).
+Import execution holds a session-level advisory lock on a DEDICATED PHYSICAL
+connection (see application/import_locks.py), not on the work Session. A
+transaction-scoped lock would be released by the delegated per-row commits.
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
@@ -119,22 +120,19 @@ class ImportRowRepository:
         self._session.add(row)
 
 
-# --- P2R-F5 / P2R-25 / P2R-27: payload retention ------------------------------
-# Rows in these states can NEVER need their raw input again:
-#   created        -> the record exists; entity_id is retained
-#   already_exists -> execution skips it; entity_id is retained
-#   blocked        -> the job is validation_failed, which has NO outgoing
-#                     transition in fn_import_job_guard, so it can never execute
-# Validation metadata (error_code / error_field / error_detail / natural_key) is
-# always retained. ImportRowView never exposes payload, so nothing visible is lost.
+# --- P2RES: payload retention -------------------------------------------------
+# Rows in these states can NEVER need their raw input again.
 TERMINAL_ROW_STATUSES = ("created", "already_exists", "blocked")
 
-# 'approved' and 'processing' are DELIBERATELY EXCLUDED: they are committed to
-# execute, and purging them would destroy legitimate pending work. An existing
-# regression (test_purge_is_org_scoped_and_spares_active_jobs) encodes that.
+# P2RES §3: 'uploaded' and 'preview_ready' are EXCLUDED.
+#   uploaded      -> preview still parses the payload; clearing it left the job
+#                    permanently unusable while still advertising preview.
+#   preview_ready -> approve/execute still advertised; clearing destroyed the
+#                    data those operations require.
+#   approved / processing -> committed to execute.
+# Abandoned pre-approval jobs therefore retain payloads. Deleting them requires an
+# EXPLICIT expiration transition and an owner-approved policy, not a silent clear.
 PURGEABLE_JOB_STATUSES = (
-    "uploaded",
-    "preview_ready",
     "validation_failed",
     "completed",
     "completed_with_errors",
@@ -147,18 +145,23 @@ _EXPIRED_DETAIL = (
 )
 
 
+@dataclass(frozen=True)
+class PurgeOutcome:
+    """Observable result. No payload content is ever included."""
+
+    jobs_examined: int
+    jobs_skipped: int
+    jobs_affected: int
+    rows_purged: int
+
+
 def clear_terminal_payloads(session: SASession, job_id: uuid.UUID) -> int:
     """Clear raw input for rows that can never be retried. Never commits.
 
-    P2R-27 (two real defects, both from P0.3 D11):
-      * autoflush=False means status changes made earlier in the SAME session are
-        invisible to a SELECT until flushed. Without the flush this matched ZERO
-        rows and silently cleared nothing.
-      * expire_on_commit=False means a plain SELECT returns the identity-map
-        instance WITHOUT refreshing it. Assigning the value it already holds is
-        a no-op for the unit of work, so no UPDATE is emitted.
-        populate_existing=True forces the refresh.
-    Terminal row STATUS is never changed: migration 0030 forbids it.
+    flush() is required: autoflush=False hides in-session status changes from a
+    SELECT. populate_existing=True is required: expire_on_commit=False otherwise
+    returns a stale identity-map instance whose assignment becomes a no-op.
+    Terminal row STATUS is never changed (0030/0031 forbid it).
     """
     session.flush()
     stmt = (
@@ -176,26 +179,35 @@ def clear_terminal_payloads(session: SASession, job_id: uuid.UUID) -> int:
     return len(rows)
 
 
+def expired_row_count(session: SASession, job_id: uuid.UUID) -> int:
+    """Rows whose payload was irreversibly removed by retention."""
+    stmt = (
+        select(func.count())
+        .select_from(ImportRow)
+        .where(ImportRow.job_id == job_id, ImportRow.error_code == PAYLOAD_EXPIRED_CODE)
+    )
+    return int(session.execute(stmt).scalar_one())
+
+
 def purge_expired_payloads(
     session: SASession, org_id: uuid.UUID, older_than_days: int, limit: int
-) -> int:
-    """Clear raw input older than an EXPLICIT operator-supplied window.
+) -> PurgeOutcome:
+    """Clear expired raw input. Organization-scoped, bounded, idempotent.
 
-    Organization-scoped, bounded, idempotent. Never commits. No default window
-    exists in code: the retention period is a business decision (P0.1 rule 26).
+    P2RES §5 CANONICAL LOCK ORDER (same as preview/approve/execute):
+        org.organization FOR SHARE  (require_active_organization)
+        -> mdm.import_job FOR UPDATE
+        -> mdm.import_row
+    The candidate SELECT is only a filter. Eligibility is RE-CHECKED under the
+    parent row lock, so a job that became approved/processing while we waited is
+    skipped rather than purged. Never commits.
 
-    P2R-27: populate_existing=True is REQUIRED. Without it a stale identity-map
-    instance already holding payload=None makes the assignment a no-op, so the
-    function counted rows while writing nothing.
-
-    An expired PENDING row transitions to 'failed' with an expiry code; that is a
-    LEGAL transition in migration 0030. executable_rows filters payload IS NOT
-    NULL, so retry skips it instead of failing on a malformed payload.
+    No default window exists in code: the period is an owner decision.
     """
     session.flush()
     cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
-    stmt = (
-        select(ImportRow)
+    candidate = (
+        select(ImportRow.job_id)
         .join(ImportJob, ImportJob.id == ImportRow.job_id)
         .where(
             ImportRow.organization_id == org_id,
@@ -203,18 +215,43 @@ def purge_expired_payloads(
             ImportRow.payload.is_not(None),
             ImportRow.updated_at < cutoff,
         )
-        .order_by(ImportRow.updated_at, ImportRow.id)
+        .group_by(ImportRow.job_id)
+        .order_by(ImportRow.job_id)
         .limit(limit)
-        .execution_options(populate_existing=True)
     )
-    rows = list(session.execute(stmt).scalars().all())
-    for row in rows:
-        row.payload = None
-        if row.status == "pending":
-            row.status = "failed"
-            row.error_code = PAYLOAD_EXPIRED_CODE
-            row.error_detail = _EXPIRED_DETAIL
-        elif row.status == "failed":
-            row.error_code = PAYLOAD_EXPIRED_CODE
-            row.error_detail = _EXPIRED_DETAIL
-    return len(rows)
+    job_ids = list(session.execute(candidate).scalars().all())
+    jobs = ImportJobRepository(session)
+    examined = skipped = affected = purged = 0
+    for job_id in job_ids:
+        examined += 1
+        job = jobs.get_for_update(job_id, org_id)
+        if job is None or job.status not in PURGEABLE_JOB_STATUSES:
+            skipped += 1
+            continue
+        stmt = (
+            select(ImportRow)
+            .where(
+                ImportRow.job_id == job_id,
+                ImportRow.organization_id == org_id,
+                ImportRow.payload.is_not(None),
+                ImportRow.updated_at < cutoff,
+            )
+            .order_by(ImportRow.row_number)
+            .execution_options(populate_existing=True)
+        )
+        rows = list(session.execute(stmt).scalars().all())
+        if not rows:
+            skipped += 1
+            continue
+        for row in rows:
+            row.payload = None
+            if row.status == "pending":
+                row.status = "failed"
+                row.error_code = PAYLOAD_EXPIRED_CODE
+                row.error_detail = _EXPIRED_DETAIL
+            elif row.status == "failed":
+                row.error_code = PAYLOAD_EXPIRED_CODE
+                row.error_detail = _EXPIRED_DETAIL
+        affected += 1
+        purged += len(rows)
+    return PurgeOutcome(examined, skipped, affected, purged)

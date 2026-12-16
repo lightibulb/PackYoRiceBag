@@ -201,7 +201,10 @@ Terminal import rows (created / already_exists / blocked) have their raw payload
 cleared automatically. Retryable rows (pending / failed) keep it until an operator
 purges them with an EXPLICIT window; there is no default in code.
 
-Recommended (PROVISIONAL, see docs/project/PHASE2-DECISIONS.md): 30 days, daily.
+Adopted (D1/D2, see docs/project/PHASE2-DECISIONS.md): 30 days, daily.
+This window applies ONLY to retryable rows in terminal jobs. Abandoned
+uploaded/preview_ready jobs are retained indefinitely in Phase 2; the
+approved 90-day abandonment window (D10) is a Phase 3 implementation.
 
     PYRB_BASE_URL=https://erp.example.com PYRB_LOGIN=... PYRB_PASSWORD=... \
       python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
@@ -218,3 +221,17 @@ outer defence and is required in production.
 PASS with HTTP 413 means the ingress rejected it. HTTP 422 with
 platform.request_body_too_large means only the application layer fired: configure
 the ingress and re-run. Anything else is a FAIL.
+
+## Pool capacity for imports (P2RES §10)
+Import execution holds TWO connections: the work Session keeps one after
+organization authorization, and the advisory lock owns a dedicated physical
+connection. Size the pool as `2 x concurrent_imports + ordinary traffic`.
+`pool_size=1, max_overflow=0` is unsupported and fails with a controlled
+SQLAlchemy pool timeout, never an indefinite hang.
+
+## Retention operations (D1/D2/D3)
+Recommended: purge daily with `--older-than-days 30`, using an account that
+holds `mdm:imports.retention.manage` (org_admin by default). `uploaded` and
+`preview_ready` jobs are never purged; `approved` and `processing` are never
+purged. Expired retryable rows become `failed` with
+`mdm.import_payload_expired`; re-upload the file to retry them.

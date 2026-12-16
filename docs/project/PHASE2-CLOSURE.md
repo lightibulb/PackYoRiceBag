@@ -46,3 +46,48 @@ deferrals are ratified.
 ADR-025 branch-level authorization is **not implemented**. Organization-level
 authorization must not be presented as branch-level security. Resolve it before
 procurement, inventory, production, sales or finance become operational.
+
+## Verified CI evidence (49735655554)
+- Commit `249eb17f762648a88e56a5ffa4be2e06c19bab31`, conclusion `success`, verification level **FULL**.
+- Every required suite was found in the run's JUnit artifacts: test_import_lock_ownership, test_import_payload_retention, test_import_payload_expiry, test_import_row_state_machine, test_import_approval_audit, test_import_reference_and_parity, test_import_duplicate_keys, test_import_body_limit, test_location_effective_status, test_import_concurrency, test_location_concurrency.
+- Marker-union gate observed: True.
+
+### Verdict after this evidence: **CONDITIONALLY READY**
+No unresolved critical/high code defect remains and the db-marked suites are now proven to have executed. Closure still requires the retention window, ingress deployment and ratifications.
+
+### Remaining owner actions (not code)
+1. Ratify the retention window and schedule `scripts/purge_import_payloads.py`.
+2. Deploy the ingress limit; `scripts/verify_ingress_limit.py` must PASS.
+3. Ratify `docs/project/PHASE2-DECISIONS.md`.
+4. ADR-025 branch authorization remains the Phase 3 entry gate.
+
+## P2RES residual remediation (authored, execution pending)
+
+Verified baseline: commit `249eb17f762648a88e56a5ffa4be2e06c19bab31`,
+CI run `49735655554` (FULL verification, 879 JUnit testcases, marker-union gate
+observed). That evidence covers the code **before** this batch.
+
+This batch adds migration **0031** (retention capability + `entity_id`
+immutability) and corrects the retention lifecycle, authorization, locking,
+CLI cookie flow, preview parity, observability and stale lock comments.
+**None of it has been executed by the authoring agent.** CI on the new commit is
+the only acceptable evidence.
+
+CI migration tests are NOT a production migration. Production ingress
+configuration, the retention window and production scheduling remain unverified
+owner/deployment actions.
+
+## Owner decisions of 2026-12-16 — effect on the verdict
+
+- **D10** moves from OPEN to **POLICY APPROVED / IMPLEMENTATION DEFERRED**. The
+  90-day value is approved; the implementation is a Phase 3 entry gate. Phase 2
+  behaviour is unchanged and correct: pre-approval payloads are retained.
+- **D11** remains **OPEN**. It is a deployment verification, not a code defect.
+  Production body-size protection is unverified.
+- **D12** remains **OPEN — HARD PHASE 3 GATE**. See docs/project/PHASE3-GATES.md.
+
+**Verdict: CONDITIONALLY READY, pending CI on head 0031.** No known critical or
+high code defect remains open in Phase 2 scope. Closure additionally requires
+the D11 deployment evidence. Phase 3 may not begin until GATE-1 and GATE-2 are
+satisfied. A green pipeline is not evidence that deployment assumptions or
+deferred policy implementations are resolved.

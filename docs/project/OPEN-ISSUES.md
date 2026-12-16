@@ -1157,3 +1157,41 @@ with a clear error rather than silently inventing roles.
   varying"). The CASE was removed; destination values are computed in Python and
   bound one parameter per column. This was the risk flagged when the suite was
   authored.
+
+- P2R-29 TOOLING. scripts/verify_ci_evidence.py proves a CI run belongs to the
+  expected commit AND that the required suites executed, by parsing the run's
+  JUnit artifacts rather than trusting a green job. With pytest -q, passing test
+  names are not printed, so a log glance cannot prove per-suite execution. Exit
+  codes distinguish FULL (0), PARTIAL (2, no artifacts) and FAIL (1); evidence is
+  recorded only on FULL or PARTIAL, never on FAIL. This closes the recurring
+  "green CI on an unknown commit" gap.
+
+## P2RES residual findings (authored; execution pending)
+- P2RES-01 §3 FIXED. 'uploaded' and 'preview_ready' removed from purge
+  eligibility. Purging them destroyed data that preview/approve/execute still
+  required, leaving jobs permanently unusable while advertising functionality.
+  Abandoned pre-approval retention is now an explicit OWNER decision, not a
+  silent clear; no new status was invented.
+- P2RES-02 §4 FIXED. mdm:imports.retention.manage seeded by 0031; route AND
+  handler require it. IMPORTS_EXECUTE no longer confers deletion authority.
+  Migration grants nothing to roles.
+- P2RES-03 §5 FIXED. Purge locks each parent job FOR UPDATE in the SAME order as
+  the lifecycle handlers and re-checks eligibility under the lock. Approve and
+  execute additionally REFUSE any job with expired rows, which is what makes
+  "never executable after payload removal" true without a new status.
+- P2RES-04 §6 FIXED. CLI now uses CookieJar + HTTPCookieProcessor, capturing the
+  real Set-Cookie instead of a nonexistent body field, and refuses redirects so
+  the CSRF header cannot be forwarded to another origin.
+- P2RES-05 §7C ADDED. Purge reports jobs examined/skipped/affected and rows
+  purged, in the response and the audit metadata. No payload content is logged.
+- P2RES-06 §8 FIXED. Preview now rejects identical conversion units, category
+  self-parent, and (via a shared application-level check) product-unit dimension
+  mismatch. Execution still revalidates independently.
+- P2RES-07 §9 PARTIAL. 0031 makes entity_id immutable once set. A polymorphic FK
+  is deliberately NOT simulated; docs/project/PHASE2-INVARIANTS.md records what
+  is DB-enforced versus application-enforced and why.
+- P2RES-08 §10 DOCUMENTED + TESTED. Two connections per active import is a
+  requirement, not a defect. pool_size=1 is unsupported and fails with a
+  controlled pool timeout.
+- P2RES-09 §11 FIXED. Stale "SESSION-scoped" lock comments corrected; closure and
+  decision documents updated.

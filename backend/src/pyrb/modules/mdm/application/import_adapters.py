@@ -34,7 +34,12 @@ from pyrb.modules.mdm.application.commands import (
     units,
 )
 from pyrb.modules.mdm.application.import_registry import KIND_REF, EntitySpec
+from pyrb.modules.mdm.application.import_rules import RowIssue
 from pyrb.modules.mdm.infrastructure.governance_repositories import GovernanceRepository
+from pyrb.modules.mdm.infrastructure.uom_repositories import (
+    ProductUnitRepository,
+    UnitRepository,
+)
 
 # Domain conflict codes meaning "this record already exists" -> idempotent skip.
 ALREADY_EXISTS_CODES: Final[frozenset[str]] = frozenset(
@@ -238,3 +243,42 @@ def create_record(
         factor=values["factor"],
     )
     return conversion.id
+
+
+def state_dependent_issues(
+    session: SASession,
+    org_id: uuid.UUID,
+    spec: EntitySpec,
+    resolved: dict[str, uuid.UUID],
+) -> list[RowIssue]:
+    """P2RES parity §8: rules needing DATABASE reads, shared by preview.
+
+    product_unit dimension compatibility depends on the product's CURRENT base
+    unit, so it cannot be a pure rule. Preview evaluates it here; execution
+    re-checks it inside its own transaction because the base may change.
+    """
+    if spec.entity_type != "product_unit":
+        return []
+    product_id = resolved.get("product_code")
+    unit_id = resolved.get("unit_code")
+    if product_id is None or unit_id is None:
+        return []
+    base = ProductUnitRepository(session).active_base(product_id)
+    if base is None:
+        return []
+    units = UnitRepository(session)
+    base_unit = units.get_in_org(base.unit_id, org_id)
+    new_unit = units.get_in_org(unit_id, org_id)
+    if base_unit is None or new_unit is None:
+        return []
+    if base_unit.dimension_code != new_unit.dimension_code:
+        return [
+            RowIssue(
+                "unit_code",
+                "dimension_mismatch",
+                "Unit dimension differs from the product base dimension.",
+                "Use a unit of the same measurement dimension.",
+                True,
+            )
+        ]
+    return []

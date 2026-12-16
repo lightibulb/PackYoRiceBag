@@ -74,6 +74,7 @@ EXPECTED_ORG_CODES = frozenset(
         "mdm:imports.create",
         "mdm:imports.preview",
         "mdm:imports.execute",
+        "mdm:imports.retention.manage",
         "mdm:master_data.export",
     }
 )

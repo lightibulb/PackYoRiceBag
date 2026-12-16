@@ -112,3 +112,6 @@ class ImportPayloadPurgeResponse(BaseModel):
 
     older_than_days: int
     purged_count: int
+    jobs_examined: int
+    jobs_skipped: int
+    jobs_affected: int

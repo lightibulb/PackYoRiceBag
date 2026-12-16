@@ -189,3 +189,57 @@ Integration reported **352 passed, 9 failed**: 6 ambiguous-parameter test-SQL
 errors (P2R-28) and 3 REAL payload-clearing defects (P2R-27, autoflush=False plus
 stale identity map under expire_on_commit=False). Both fixed. Re-run: PENDING.
 Head remains **0030**; no migration change; no assertion weakened.
+
+## CI evidence 49735655554 (FULL, verified by scripts/verify_ci_evidence.py)
+- Commit SHA: `249eb17f762648a88e56a5ffa4be2e06c19bab31` — matched the local HEAD at verification time.
+- Conclusion: `success` / status `completed`.
+- Run URL: https://github.com/lightibulb/PackYoRiceBag/actions/runs/49735655554
+- JUnit artifacts parsed: True
+- Marker-union gate observed in log: True
+- Missing required suites: none
+- Every required suite was found in the run's JUnit artifacts: test_import_lock_ownership, test_import_payload_retention, test_import_payload_expiry, test_import_row_state_machine, test_import_approval_audit, test_import_reference_and_parity, test_import_duplicate_keys, test_import_body_limit, test_location_effective_status, test_import_concurrency, test_location_concurrency.
+
+This entry was written only after the verifier confirmed the run belongs to the recorded commit. It supersedes earlier PENDING entries for commit `249eb17f762648a88e56a5ffa4be2e06c19bab31` only.
+
+## P2RES residual remediation (authored; CI pending)
+Migration head advances to **0031** (retention capability + ImportRow entity_id
+immutability). Permission registry 77 -> **78**.
+
+Corrected in this batch:
+- 'uploaded' and 'preview_ready' jobs are no longer purged; their payloads are
+  still required by preview/approve/execute.
+- Purge locks each parent ImportJob FOR UPDATE in the same order as the
+  lifecycle handlers and re-checks eligibility under that lock.
+- Approve and execute REFUSE any job with expired rows, so a job can never
+  become executable after its payload was irreversibly removed.
+- Retention requires the dedicated mdm:imports.retention.manage capability at
+  BOTH the route and the application handler.
+- The retention CLI captures the real Set-Cookie via CookieJar and refuses
+  redirects.
+- Preview parity extended to identical conversion units, category self-parent
+  and product-unit dimension compatibility.
+- Purge reports jobs examined/skipped/affected and rows purged.
+
+Local gates observed: ruff clean, mypy argon2-cascade only, unit+architecture
+green. DB / concurrency / legacy_upgrade / full matrix remain CI-authoritative.
+The authoring agent executed nothing against PostgreSQL.
+
+## Owner decisions D10/D11/D12 (2026-12-16)
+Migration head: **0031**. Permission registry: **78**. No code change in this
+batch; documentation and gate lists only.
+
+- **D10 POLICY APPROVED / IMPLEMENTATION DEFERRED.** A 90-day abandonment window
+  is owner-approved as business policy, deferred to Phase 3. Phase 2 retains
+  `uploaded` and `preview_ready` payloads INDEFINITELY. No `expired` job status
+  exists and no abandonment deletion is performed. Verified against
+  PURGEABLE_JOB_STATUSES and the ImportJob status vocabulary.
+- **D11 OPEN — deployment verification.** Production ingress protection is
+  unverified until the example configuration is actually deployed and
+  scripts/verify_ingress_limit.py passes against the deployed ingress.
+  Middleware tests do not satisfy this.
+- **D12 OPEN — hard Phase 3 gate.** ADR-025 branch-level authorization remains
+  unimplemented. docs/project/PHASE3-GATES.md records the seven required areas of
+  the approved architecture that must exist before Phase 3 begins.
+
+All other adopted decisions (D1-D9) remain authoritative and unchanged.
+Phase 3 entry requirements are recorded in docs/project/PHASE3-GATES.md.

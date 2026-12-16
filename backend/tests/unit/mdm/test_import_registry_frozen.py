@@ -55,13 +55,16 @@ def _ddl_text() -> str:
 
 
 def test_seed_matches_runtime_catalogue_exactly() -> None:
-    assert {c: d for _, c, d in _seed()} == dict(PERMISSIONS)
+    """The catalogue is seeded across 0029 AND 0031; compare the union."""
+    combined = {c: d for _, c, d in _seed()}
+    combined.update({c: d for _, c, d in _seed_0031()})
+    assert combined == dict(PERMISSIONS)
 
 
 def test_seed_ids_unique_v7_shaped_codes_well_formed() -> None:
-    rows = _seed()
+    rows = _seed() + _seed_0031()
     ids = [r[0] for r in rows]
-    assert len(ids) == len(set(ids)) == 6
+    assert len(ids) == len(set(ids)) == 7
     for identifier in ids:
         assert uuid.UUID(identifier).version == 7
     for code in (r[1] for r in rows):
@@ -114,3 +117,25 @@ def test_no_file_content_or_secret_columns_introduced() -> None:
     ddl = _ddl_text().lower()
     for forbidden in ("file_content", "raw_file", "password", "secret", "token"):
         assert forbidden not in ddl, forbidden
+
+
+MIGRATION_0031 = (
+    Path(__file__).resolve().parents[3]
+    / "alembic"
+    / "versions"
+    / "0031_mdm_retention_capability_and_row_reference.py"
+)
+
+
+def _seed_0031() -> tuple[tuple[str, str, str], ...]:
+    for node in ast.parse(MIGRATION_0031.read_text(encoding="utf-8")).body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "_PERMISSIONS"
+            and node.value is not None
+        ):
+            value = ast.literal_eval(node.value)
+            assert isinstance(value, tuple)
+            return value
+    raise AssertionError("_PERMISSIONS literal not found in migration 0031")

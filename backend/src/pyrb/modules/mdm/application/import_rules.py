@@ -374,6 +374,35 @@ def validate_row(
                 values.get("max_value"),
             ),
         )
+    # P2RES parity §8: deterministic cross-field rules the handlers enforce.
+    if (
+        "from_unit_code" in values
+        and "to_unit_code" in values
+        and str(values["from_unit_code"]).upper() == str(values["to_unit_code"]).upper()
+    ):
+        issues.append(
+            RowIssue(
+                "to_unit_code",
+                "identical_units",
+                "Source and target units must differ.",
+                "Choose a different target unit.",
+                True,
+            )
+        )
+    if (
+        "code" in values
+        and "parent_code" in values
+        and str(values["code"]).upper() == str(values["parent_code"]).upper()
+    ):
+        issues.append(
+            RowIssue(
+                "parent_code",
+                "self_parent",
+                "A category cannot be its own parent.",
+                "Use a different parent code or leave it empty.",
+                True,
+            )
+        )
     if "party_type" in values:
         _domain_call(
             "registration_number",

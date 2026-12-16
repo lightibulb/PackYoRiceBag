@@ -1,25 +1,26 @@
 """Operator CLI: invoke the authenticated payload-retention endpoint.
 
-P2R-25. Uses ONLY the standard library and the REAL API, so authorization,
-tenant scoping and audit are the production path -- not a bypass.
+P2RES §6. The login response body carries session_id / csrf_token / user_id /
+display_name -- NOT a session cookie. The session cookie arrives in Set-Cookie.
+The previous version read a nonexistent body field and discarded response
+headers, so the protected call could not authenticate.
+
+This version uses http.cookiejar.CookieJar with HTTPCookieProcessor, so the real
+Set-Cookie is captured and replayed automatically to the SAME origin. Redirects
+are REFUSED: following one would forward the x-csrf-token header to another
+origin. Credentials, cookies and tokens are never printed.
 
 The retention window is REQUIRED. No default exists here or in the application:
-the period is a business decision (P0.1 rule 26). docs/project/PHASE2-DECISIONS.md
-records a PROVISIONAL recommendation for the owner to ratify.
-
-Credentials are read from the environment and never printed.
+the period is an owner decision (see docs/project/PHASE2-DECISIONS.md).
 
 Usage:
-    PYRB_BASE_URL=https://erp.example.com \
-    PYRB_LOGIN=admin@example.com PYRB_PASSWORD=... \
-    python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
-
-Scheduling: invoke from cron/systemd-timer at the ratified cadence. No queue,
-broker or worker is introduced.
+    PYRB_BASE_URL=https://erp.example.com PYRB_LOGIN=... PYRB_PASSWORD=... \\
+      python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
 """
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
 import os
 import sys
@@ -27,14 +28,35 @@ import urllib.error
 import urllib.request
 
 
-def _post(url: str, payload: dict[str, str] | None, headers: dict[str, str]) -> tuple[int, str]:
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward authentication material to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+def build_opener() -> urllib.request.OpenerDirector:
+    jar = http.cookiejar.CookieJar()
+    return urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(jar), _NoRedirect()
+    )
+
+
+def _post(
+    opener: urllib.request.OpenerDirector,
+    url: str,
+    payload: dict[str, str] | None,
+    headers: dict[str, str],
+) -> tuple[int, str]:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
-            return response.status, response.read().decode("utf-8")
+        with opener.open(request, timeout=120) as response:
+            return int(response.status), response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8")
+        return int(exc.code), exc.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 0, "connection failure"
 
 
 def main() -> int:
@@ -57,7 +79,9 @@ def main() -> int:
         sys.stderr.write("ABORT: use https (localhost excepted for development).\n")
         return 1
 
+    opener = build_opener()
     status, body = _post(
+        opener,
         f"{base}/api/v1/auth/login",
         {"login_identity": login, "password": password},
         {"Content-Type": "application/json"},
@@ -65,18 +89,23 @@ def main() -> int:
     if status != 200:
         sys.stderr.write(f"ABORT: login failed with HTTP {status}.\n")
         return 1
-    parsed = json.loads(body)
-    csrf = parsed.get("csrf_token", "")
-    cookie = parsed.get("session_cookie", "")
-    headers = {"x-csrf-token": csrf, "Content-Type": "application/json"}
-    if cookie:
-        headers["Cookie"] = cookie
+    try:
+        csrf = json.loads(body).get("csrf_token", "")
+    except json.JSONDecodeError:
+        sys.stderr.write("ABORT: malformed login response.\n")
+        return 1
+    if not csrf:
+        sys.stderr.write("ABORT: login response carried no CSRF token.\n")
+        return 1
 
     query = (
         f"org_id={args.org_id}&older_than_days={args.older_than_days}&limit={args.limit}"
     )
     status, body = _post(
-        f"{base}/api/v1/mdm/imports/purge-payloads?{query}", None, headers
+        opener,
+        f"{base}/api/v1/mdm/imports/purge-payloads?{query}",
+        None,
+        {"x-csrf-token": csrf, "Content-Type": "application/json"},
     )
     sys.stdout.write(f"HTTP {status}\n{body}\n")
     return 0 if status == 200 else 1

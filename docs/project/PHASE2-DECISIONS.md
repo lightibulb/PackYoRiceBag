@@ -1,38 +1,58 @@
 # Phase 2 decision register
 
-Every deferred Phase 2 decision, with a RECOMMENDED disposition. Nothing here is
-ratified until the owner changes `Status` to `RATIFIED`. Recommendations are
-engineering judgement, not approved business policy (P0.1 rule 26).
+This register records owner decisions. A row is authoritative **only in the
+state shown**. Three states are used and must never be conflated:
 
-| ID | Decision | Recommendation | Status | Blocking impact |
-|---|---|---|---|---|
-| P2R-F5 | Import payload retention window | **30 days**, purge daily. Terminal rows already cleared at preview/finalize; only retryable rows age out. | PROPOSED | F5 cannot be called operationally complete until a window is ratified and scheduled. |
-| P2R-F6 | Ingress body limit | Deploy `deploy/Caddyfile.example` (1 MiB) and run `scripts/verify_ingress_limit.py`. | PROPOSED | Production body-size protection UNVERIFIED until the probe passes. |
-| P25-01 | Import scope: warehouse, storage_location, product_variant, party_contact, party_address, party_role | Keep **out of scope** for Phase 2. Warehouse/location import needs org command-facade widening plus ADR-025 branch semantics. | PROPOSED | None for Phase 2; revisit in Phase 3. |
-| P25-02 | Create-only, per-row transactions, preview-gated | **Keep.** All-or-nothing would require rewriting accepted handlers. | PROPOSED | None. |
-| P25-03 | Advisory lock on a pinned connection | **Ratify the deviation.** Session-level locks were released by delegated commits; the pinned connection is the correct design. | PROPOSED | None. |
-| P25-04 | CSV-only, raw `text/csv` body | **Keep.** No multipart dependency; ingress limit required. | PROPOSED | None. |
-| P25-05 | No update/overwrite/merge | **Keep.** Conflicts are reported, never silently resolved. | PROPOSED | None. |
-| P25-06 | XLSX deferred | **Keep.** No verified spreadsheet dependency. | PROPOSED | None. |
-| P25-07 | Synchronous execution, no cancellation | **Keep.** Interrupted jobs stay resumable. | PROPOSED | None. |
-| P25-21 | Export returns typed JSON carrying `csv_text` | **Keep.** Preserves the typed 2xx contract. | PROPOSED | None. |
-| P25-33 | Dual capability: import capability AND entity create capability | **Ratify.** An import must never escalate privilege. | PROPOSED | Operators must grant both deliberately. |
-| P24-01 | Storage locations live in `org`, not `mdm` | **Ratify.** `mdm -> org` already exists; the reverse would be a cycle. | PROPOSED | None. |
-| P24-03 | Location capacity deferred | **Keep deferred.** A capacity-unit FK would create the same cycle. | PROPOSED | None. |
-| P24-04 | Warehouse type classification deferred | **Keep deferred.** Operational meaning lives on location type/purpose. | PROPOSED | None. |
-| P24-05 | Reparent only childless, active nodes | **Keep.** Subtree moves are a documented extension. | PROPOSED | None. |
-| P24-06 | Location deactivation strict; warehouse deactivation permissive | **Keep**, now paired with derived `effective_status` (P2R-F10). | PROPOSED | None. |
-| P24-07 | Leaf types cannot be parents | **Keep.** | PROPOSED | None. |
-| P23-01 | Factors `NUMERIC(24,12)` | **Ratify the deviation** from the (18,6) rate ladder: the exact maund needs 8 dp. | PROPOSED | None. |
-| P23-02 | Maund org-defined, never seeded | **Ratify.** Historical derivation documented, never a code constant. | PROPOSED | Each org must record its own factor. |
-| P23-05 | Litre as volume canonical | **Keep.** m3 = 1000 L exactly either way. | PROPOSED | None. |
-| P22-01 | Product base unit deferred to P2.3 | **Superseded** by P2.3 `product_unit`. | PROPOSED | None. |
-| P21-02/03/05/06 | Party role history, no `other`, ADR-028 no exemption, audit minimisation | **Ratify as implemented.** | PROPOSED | None. |
-| ADR-025 | Branch-level authorization | **Remains UNIMPLEMENTED.** Organization-level authorization is NOT branch-level security. | OPEN | **Hard Phase 3 gate** before procurement/inventory/production/sales/finance. |
+- **ADOPTED** — approved policy **and** implemented in Phase 2.
+- **POLICY APPROVED / IMPLEMENTATION DEFERRED** — the policy *value* is
+  approved; the *implementation* is scheduled for a later phase. The row states
+  the interim Phase 2 behaviour, which is what the code does today.
+- **OPEN** — not satisfied. A deployment verification or a future architecture
+  deliverable is outstanding.
 
-## Owner action
+## Owner approvals recorded 2026-12-16
 
-1. Set the retention window and schedule `scripts/purge_import_payloads.py`.
-2. Deploy the ingress limit and run `scripts/verify_ingress_limit.py`.
-3. Change `PROPOSED` to `RATIFIED` (or record a different decision) per row.
-4. Treat ADR-025 as the entry criterion for Phase 3.
+The owner approved D10, D11 and D12 with explicit conditions. D10's approval was
+conditional on formal recording in this register; **this entry is that record**,
+so the 90-day value is now owner-approved *as policy*, not as shipped behaviour.
+All other adopted decisions remain authoritative and unchanged.
+
+| ID | Decision | Disposition | Status |
+|---|---|---|---|
+| D1 | Raw-payload retention window (retryable rows in terminal jobs) | **30 days** | ADOPTED |
+| D2 | Purge cadence | **Daily**, off-peak, via `scripts/purge_import_payloads.py` | ADOPTED |
+| D3 | Holder of `mdm:imports.retention.manage` | **org_admin only**, attached by the existing bootstrap. Migration 0031 grants nothing. | ADOPTED |
+| D4 | Connection pool sizing | **2 connections per active import**; `pool_size >= 2 x concurrent_imports + ordinary traffic`. Suggested `pool_size=10, max_overflow=10`. `pool_size=1` unsupported. | ADOPTED |
+| D5 | Import scope: warehouse, storage_location, variant, contact, address, role | **Out of scope** for Phase 2 | ADOPTED |
+| D6 | Create-only, CSV-only, synchronous | **Keep** | ADOPTED |
+| D7 | Pinned-connection advisory lock | **Deviation ratified** | ADOPTED |
+| D8 | Factors `NUMERIC(24,12)` | **Deviation ratified** | ADOPTED |
+| D9 | Maund org-defined, never seeded | **Ratified** | ADOPTED |
+| D10 | Abandoned `uploaded` / `preview_ready` jobs | **90-day abandonment window APPROVED as business policy. Implementation DEFERRED to Phase 3.** Phase 2 retains these payloads **indefinitely**. No `expired` status exists in Phase 2 and no abandonment deletion is performed. | **POLICY APPROVED / IMPLEMENTATION DEFERRED** |
+| D11 | Production ingress request-body limit | Deploy `deploy/Caddyfile.example` through the **actual production ingress** and `scripts/verify_ingress_limit.py` must **PASS against that deployed ingress**. Middleware tests do **not** satisfy this. | **OPEN — deployment verification** |
+| D12 | ADR-025 branch-level authorization | **HARD GATE** before Phase 3 procurement/inventory. Organization-level authorization is not a substitute. An approved branch-authorization architecture must be produced first. | **OPEN — hard Phase 3 gate** |
+
+## Two different retention windows — do not conflate
+
+| Population | Window | Applies when |
+|---|---|---|
+| Retryable rows (`pending` / `failed`) in **terminal** jobs | **30 days** (D1) | Phase 2, today |
+| Abandoned **pre-approval** jobs (`uploaded` / `preview_ready`) | **90 days** (D10) | **Phase 3 only** |
+
+Phase 2 purges neither `uploaded` nor `preview_ready`, nor `approved` nor
+`processing`. This is enforced in `PURGEABLE_JOB_STATUSES` and verified by the
+apply script's D10 compliance check.
+
+## D11 — evidence required before the row may change state
+
+1. The verified production ingress configuration (not the example file).
+2. Deployment evidence showing that configuration is live.
+3. `scripts/verify_ingress_limit.py` output run **against the deployed ingress**.
+
+Until all three are recorded, production body-size protection is **unverified**.
+Application middleware alone is not production protection.
+
+## D12 — required before Phase 3 begins
+
+See `docs/project/PHASE3-GATES.md`. Superficial endpoint-level checks do not
+satisfy this gate, and it may not be silently waived.

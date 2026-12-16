@@ -1,0 +1,26 @@
+{
+  "run_id": "49735655554",
+  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/49735655554",
+  "run_sha": "249eb17f762648a88e56a5ffa4be2e06c19bab31",
+  "expected_head": "249eb17f762648a88e56a5ffa4be2e06c19bab31",
+  "conclusion": "success",
+  "status": "completed",
+  "junit_artifacts": true,
+  "required_suites": [
+    "test_import_lock_ownership",
+    "test_import_payload_retention",
+    "test_import_payload_expiry",
+    "test_import_row_state_machine",
+    "test_import_approval_audit",
+    "test_import_reference_and_parity",
+    "test_import_duplicate_keys",
+    "test_import_body_limit",
+    "test_location_effective_status",
+    "test_import_concurrency",
+    "test_location_concurrency"
+  ],
+  "missing_suites": [],
+  "marker_union_gate_observed": true,
+  "verification": "FULL",
+  "failures": []
+}

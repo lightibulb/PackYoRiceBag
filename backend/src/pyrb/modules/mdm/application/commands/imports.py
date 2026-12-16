@@ -11,7 +11,8 @@ non-optional `job`.
 P25-31: preview AND execution both call adapters.require_entity_capability, so
 a preview can never approve work the actor is not authorized to perform.
 
-Execution holds a SESSION-scoped advisory lock across the per-row commits
+Execution holds a session-level advisory lock on a DEDICATED PHYSICAL
+connection (application/import_locks.py) across the per-row commits
 (P25-03). Row state makes resume idempotent.
 """
 
@@ -42,7 +43,9 @@ from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.mdm.infrastructure.import_repositories import (
     ImportJobRepository,
     ImportRowRepository,
+    PurgeOutcome,
     clear_terminal_payloads,
+    expired_row_count,
     purge_expired_payloads,
 )
 from pyrb.platform.audit.catalogue import (
@@ -157,8 +160,12 @@ def handle_create_import(
 def handle_preview_import(
     session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
 ) -> ImportJob:
-    """Validate every row with the SAME rules used at execution. Mutates only
-    import metadata, never master data."""
+    """Validate every row with the SAME rules used at execution.
+
+    P2RES §8: state-dependent parity (product-unit dimension) is evaluated here
+    through the shared adapter, so preview cannot approve work execution rejects.
+    Mutates only import metadata, never master data.
+    """
     if not context.has(perms.IMPORTS_PREVIEW):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
@@ -166,11 +173,9 @@ def handle_preview_import(
     if job.status != "uploaded":
         raise ImportStateError()
     spec = queries.require_spec(job.entity_type)
-    # P25-31: identical authorization requirement to execution.
     adapters.require_entity_capability(context, spec)
     rows = ImportRowRepository(session)
     declared: dict[str, set[str]] = {}
-    # F7: token -> first row number that declared it.
     seen_keys: dict[str, int] = {}
     blocked = 0
     exists = 0
@@ -197,11 +202,7 @@ def handle_preview_import(
         error_field: str | None = None
         detail: str | None = None
         warning: str | None = None
-        if blocking:
-            error_code = f"mdm.import_row_{blocking[0].code}"
-            error_field = blocking[0].field
-            detail = rules.truncate_detail(f"{blocking[0].message} {blocking[0].suggestion}")
-        else:
+        if not blocking:
             try:
                 resolved = adapters.resolve_references(
                     session, context.org_id, spec, values, declared
@@ -214,26 +215,34 @@ def handle_preview_import(
                     "Create it first or order rows parents-first."
                 )
             else:
-                found = adapters.existing_entity_id(session, context.org_id, spec, values, resolved)
-                if found is not None:
-                    exists += 1
-                    row.status = "already_exists"
-                    row.entity_id = found
-                    row.payload = None  # P2R-27
-                    warning = "Record already exists; execution will skip it."
-                if token and token not in seen_keys:
-                    seen_keys[token] = row.row_number
-                    key = rules.natural_key_parts(spec, values)[0]
-                    if key:
-                        declared.setdefault(spec.entity_type, set()).add(key)
+                parity = adapters.state_dependent_issues(session, context.org_id, spec, resolved)
+                if parity:
+                    blocking = parity
+                else:
+                    found = adapters.existing_entity_id(
+                        session, context.org_id, spec, values, resolved
+                    )
+                    if found is not None:
+                        exists += 1
+                        row.status = "already_exists"
+                        row.entity_id = found
+                        row.payload = None
+                        warning = "Record already exists; execution will skip it."
+                    if token and token not in seen_keys:
+                        seen_keys[token] = row.row_number
+                        key = rules.natural_key_parts(spec, values)[0]
+                        if key:
+                            declared.setdefault(spec.entity_type, set()).add(key)
+        if blocking:
+            error_code = f"mdm.import_row_{blocking[0].code}"
+            error_field = blocking[0].field
+            detail = rules.truncate_detail(f"{blocking[0].message} {blocking[0].suggestion}")
         if error_code is not None:
             blocked += 1
             row.status = "blocked"
             row.error_code = error_code
             row.error_field = error_field
             row.error_detail = detail
-            # P2R-27: clear on the object we just mutated, not via a
-            # re-read that autoflush=False would not yet see.
             row.payload = None
         elif row.status != "already_exists":
             row.status = "pending"
@@ -243,7 +252,6 @@ def handle_preview_import(
         if warning is not None:
             warnings += 1
             row.warning_detail = rules.truncate_detail(warning)
-    # P2R-F5: blocked and already_exists rows are terminal; drop raw input.
     clear_terminal_payloads(session, job.id)
     job.blocked_count = blocked
     job.exists_count = exists
@@ -273,6 +281,8 @@ def handle_preview_import(
 def handle_approve_import(
     session: SASession, context: AuthorizationContext, *, job_id: uuid.UUID
 ) -> ImportJob:
+    """P2RES §5: a job whose payload was irreversibly removed must never become
+    executable again, so approval refuses expired rows."""
     if not context.has(perms.IMPORTS_EXECUTE):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
@@ -281,12 +291,11 @@ def handle_approve_import(
         raise ImportStateError()
     if ImportRowRepository(session).counts_by_status(job.id).get("blocked", 0):
         raise ImportBlockedError()
+    if expired_row_count(session, job.id):
+        raise ImportStateError("Import payload expired; re-upload the file.")
     job.status = "approved"
     job.approved_at = datetime.now(UTC)
     job.approved_by_id = context.user_id
-    # F4: approval is a distinct governance decision and must be traceable.
-    # Staged in the SAME transaction; if audit persistence fails the approval
-    # rolls back with it. No CSV content is logged.
     AuditRecorder(session).record(
         user_action_spec(
             action=MDM_IMPORT_APPROVED,
@@ -370,6 +379,8 @@ def _execute_locked(
         rows = ImportRowRepository(session)
         if rows.counts_by_status(job.id).get("blocked", 0):
             raise ImportBlockedError()
+        if expired_row_count(session, job.id):
+            raise ImportStateError("Import payload expired; re-upload the file.")
         job.status = "processing"
         job.executed_at = job.executed_at or datetime.now(UTC)
         job.executed_by_id = context.user_id
@@ -490,22 +501,23 @@ def handle_purge_import_payloads(
     *,
     older_than_days: int,
     limit: int = 1000,
-) -> int:
-    """P2R-F5: clear expired raw input. The window is supplied by the OPERATOR.
+) -> PurgeOutcome:
+    """P2RES §4/§5/§7C: retention is a DISTINCT privilege from execution.
 
-    No default window exists in code: the retention period is a business decision
-    (P0.1 rule 26) and is never invented here. Idempotent; a zero-row purge emits
-    no audit event. Only terminal jobs are eligible, so active retry state is
-    never destroyed.
+    The window is supplied by the OPERATOR; no default exists in code. Purge
+    locks each parent job in the same order as preview/approve/execute and
+    re-checks eligibility under that lock. Idempotent; a zero-row run emits no
+    audit event. Only payload bytes are removed -- jobs, rows and audit events
+    are never deleted.
     """
-    if not context.has(perms.IMPORTS_EXECUTE):
+    if not context.has(perms.IMPORTS_RETENTION_MANAGE):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
     if older_than_days < 1:
         raise ImportStateError("older_than_days must be at least 1.")
-    purged = purge_expired_payloads(session, context.org_id, older_than_days, limit)
-    if purged == 0:
-        return 0
+    outcome = purge_expired_payloads(session, context.org_id, older_than_days, limit)
+    if outcome.rows_purged == 0:
+        return outcome
     AuditRecorder(session).record(
         user_action_spec(
             action=MDM_IMPORT_PAYLOADS_PURGED,
@@ -513,8 +525,14 @@ def handle_purge_import_payloads(
             user_id=context.user_id,
             org_id=context.org_id,
             resource=AuditResource(type="import_payload_retention", id=str(context.org_id)),
-            metadata={"older_than_days": older_than_days, "purged_count": purged},
+            metadata={
+                "older_than_days": older_than_days,
+                "jobs_examined": outcome.jobs_examined,
+                "jobs_skipped": outcome.jobs_skipped,
+                "jobs_affected": outcome.jobs_affected,
+                "rows_purged": outcome.rows_purged,
+            },
         )
     )
     session.commit()
-    return purged
+    return outcome
