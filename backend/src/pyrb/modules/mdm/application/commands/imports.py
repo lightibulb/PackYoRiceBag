@@ -42,6 +42,8 @@ from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.mdm.infrastructure.import_repositories import (
     ImportJobRepository,
     ImportRowRepository,
+    clear_terminal_payloads,
+    purge_expired_payloads,
 )
 from pyrb.platform.audit.catalogue import (
     CATEGORY_BUSINESS,
@@ -50,6 +52,7 @@ from pyrb.platform.audit.catalogue import (
     MDM_IMPORT_EXECUTED,
     MDM_IMPORT_FAILED,
     MDM_IMPORT_FINISHED,
+    MDM_IMPORT_PAYLOADS_PURGED,
     MDM_IMPORT_PREVIEWED,
     MDM_MASTER_DATA_EXPORTED,
 )
@@ -236,6 +239,8 @@ def handle_preview_import(
         if warning is not None:
             warnings += 1
             row.warning_detail = rules.truncate_detail(warning)
+    # P2R-F5: blocked and already_exists rows are terminal; drop raw input.
+    clear_terminal_payloads(session, job.id)
     job.blocked_count = blocked
     job.exists_count = exists
     job.warning_count = warnings
@@ -313,6 +318,7 @@ def _finalize(session: SASession, context: AuthorizationContext, job_id: uuid.UU
         job.status = TERMINAL_PARTIAL
     else:
         job.status = TERMINAL_OK
+    clear_terminal_payloads(session, job.id)
     job.completed_at = datetime.now(UTC)
     action = MDM_IMPORT_FINISHED if job.status == TERMINAL_OK else MDM_IMPORT_FAILED
     AuditRecorder(session).record(
@@ -471,3 +477,39 @@ def handle_record_export(
         )
     )
     session.commit()
+
+
+def handle_purge_import_payloads(
+    session: SASession,
+    context: AuthorizationContext,
+    *,
+    older_than_days: int,
+    limit: int = 1000,
+) -> int:
+    """P2R-F5: clear expired raw input. The window is supplied by the OPERATOR.
+
+    No default window exists in code: the retention period is a business decision
+    (P0.1 rule 26) and is never invented here. Idempotent; a zero-row purge emits
+    no audit event. Only terminal jobs are eligible, so active retry state is
+    never destroyed.
+    """
+    if not context.has(perms.IMPORTS_EXECUTE):
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    if older_than_days < 1:
+        raise ImportStateError("older_than_days must be at least 1.")
+    purged = purge_expired_payloads(session, context.org_id, older_than_days, limit)
+    if purged == 0:
+        return 0
+    AuditRecorder(session).record(
+        user_action_spec(
+            action=MDM_IMPORT_PAYLOADS_PURGED,
+            category=CATEGORY_BUSINESS,
+            user_id=context.user_id,
+            org_id=context.org_id,
+            resource=AuditResource(type="import_payload_retention", id=str(context.org_id)),
+            metadata={"older_than_days": older_than_days, "purged_count": purged},
+        )
+    )
+    session.commit()
+    return purged

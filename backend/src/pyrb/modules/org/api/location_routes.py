@@ -35,6 +35,20 @@ def _response(view: queries.LocationView) -> schemas.LocationResponse:
     return schemas.LocationResponse(**view.__dict__)
 
 
+def _location_response(
+    session: SASession, context: AuthorizationContext, location_id: uuid.UUID
+) -> schemas.LocationResponse:
+    """Re-read after a command so effective_status is authoritative (P2R-F10).
+
+    A command result carries only the row's own status; deriving usability from
+    it would report 'active' for a location whose warehouse is inactive.
+    """
+    view = queries.get_location(session, location_id, context.org_id)
+    if view is None:
+        raise LocationNotFoundError()
+    return _response(view)
+
+
 @router.get(
     "/warehouses/{warehouse_id}/locations",
     response_model=list[schemas.LocationResponse],
@@ -94,7 +108,7 @@ def create_storage_location(
         parent_id=body.parent_id,
         floor_level=body.floor_level,
     )
-    return _response(queries.location_view(row))
+    return _location_response(session, context, row.id)
 
 
 @router.get("/locations/{location_id}", response_model=schemas.LocationResponse)
@@ -120,7 +134,7 @@ def update_storage_location(
     row = locations.handle_update_location(
         session, context, location_id=location_id, changes=changes
     )
-    return _response(queries.location_view(row))
+    return _location_response(session, context, row.id)
 
 
 @router.post("/locations/{location_id}/reparent", response_model=schemas.LocationResponse)
@@ -133,7 +147,7 @@ def reparent_storage_location(
     row = locations.handle_reparent_location(
         session, context, location_id=location_id, parent_id=body.parent_id
     )
-    return _response(queries.location_view(row))
+    return _location_response(session, context, row.id)
 
 
 @router.post("/locations/{location_id}/deactivate", response_model=schemas.LocationResponse)
@@ -147,7 +161,7 @@ def deactivate_storage_location(
     row = locations.handle_set_location_active(
         session, context, location_id=location_id, active=False
     )
-    return _response(queries.location_view(row))
+    return _location_response(session, context, row.id)
 
 
 @router.post("/locations/{location_id}/activate", response_model=schemas.LocationResponse)
@@ -159,7 +173,7 @@ def activate_storage_location(
     row = locations.handle_set_location_active(
         session, context, location_id=location_id, active=True
     )
-    return _response(queries.location_view(row))
+    return _location_response(session, context, row.id)
 
 
 @router.get(

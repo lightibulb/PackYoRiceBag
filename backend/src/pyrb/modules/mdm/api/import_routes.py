@@ -193,3 +193,21 @@ def export_master_data(
         session, context, entity_type=view.entity_type, row_count=view.row_count
     )
     return schemas.MasterDataExportResponse(**view.__dict__)
+
+
+@router.post("/imports/purge-payloads", response_model=schemas.ImportPayloadPurgeResponse)
+def purge_import_payloads(
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.IMPORTS_EXECUTE))],
+    older_than_days: Annotated[int, Query(ge=1, le=3650)],
+    limit: Annotated[int, Query(ge=1, le=5000)] = 1000,
+) -> schemas.ImportPayloadPurgeResponse:
+    """P2R-F5: operator-invoked retention enforcement.
+
+    older_than_days is REQUIRED and has no default: the retention period is a
+    business decision, not a code constant. Idempotent and organization-scoped.
+    """
+    purged = imports.handle_purge_import_payloads(
+        session, context, older_than_days=older_than_days, limit=limit
+    )
+    return schemas.ImportPayloadPurgeResponse(older_than_days=older_than_days, purged_count=purged)

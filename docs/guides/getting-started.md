@@ -195,3 +195,26 @@ Import authorization (P2.5): executing an import requires the target entity's
 create capability IN ADDITION to mdm:imports.execute — e.g. a unit import also
 needs mdm:units.manage, a product import also needs mdm:products.create. Preview
 enforces the same requirement, so it will not approve work you cannot perform.
+
+## Payload retention operations (P2R-25)
+Terminal import rows (created / already_exists / blocked) have their raw payload
+cleared automatically. Retryable rows (pending / failed) keep it until an operator
+purges them with an EXPLICIT window; there is no default in code.
+
+Recommended (PROVISIONAL, see docs/project/PHASE2-DECISIONS.md): 30 days, daily.
+
+    PYRB_BASE_URL=https://erp.example.com PYRB_LOGIN=... PYRB_PASSWORD=... \
+      python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
+
+'approved' and 'processing' jobs are never purged. An expired pending row becomes
+failed with mdm.import_payload_expired; re-upload the file to retry it.
+
+## Verifying the ingress body limit (F6)
+The application middleware caps bodies at 1 MiB, but the ingress limit is the
+outer defence and is required in production.
+
+    python scripts/verify_ingress_limit.py --base-url https://erp.example.com
+
+PASS with HTTP 413 means the ingress rejected it. HTTP 422 with
+platform.request_body_too_large means only the application layer fired: configure
+the ingress and re-run. Anything else is a FAIL.

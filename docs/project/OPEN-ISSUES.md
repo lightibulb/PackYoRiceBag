@@ -1023,3 +1023,116 @@ with a clear error rather than silently inventing roles.
   Select[str, str, str | None, ...] and is NOT assignable to Select[Any]. Each
   branch now owns its own statement variable and executes in-branch. Fully typed;
   no Any escape hatch and no type: ignore.
+
+- P2R-15 PARTIAL FIX (F5). Raw payload minimisation is now implemented for every
+  row state that can NEVER need its input again: created (already), already_exists
+  and blocked. blocked rows are terminal because 'validation_failed' has NO
+  outgoing transition in fn_import_job_guard. Validation metadata (error_code,
+  error_field, error_detail, natural_key) is always retained, and ImportRowView
+  never exposed payload, so nothing user-visible is lost.
+  Time-based purging of RETRYABLE rows (pending/failed) is implemented as
+  POST /api/v1/mdm/imports/purge-payloads with older_than_days REQUIRED and NO
+  DEFAULT: the retention period is a business decision (P0.1 rule 26) and is not
+  invented in code. Only terminal jobs are eligible, so active retry state is
+  never destroyed. A purged retryable row is marked mdm.import_payload_expired and
+  excluded from executable_rows, so retry skips it instead of failing on a
+  malformed payload. Idempotent; organization-scoped; audited as
+  mdm.import.payloads_purged (count only, never content).
+  STILL OPEN: the owner must set the operational retention window and schedule the
+  call. Abandoned 'uploaded'/'preview_ready' jobs are deliberately NOT purged; an
+  abandonment policy is a separate owner decision.
+- P2R-16 TOOLING (F9 prerequisite). scripts/import_row_state_census.py added:
+  READ-ONLY census of job/row status distribution, payload presence, and
+  inconsistency candidates. Migration 0030 is still NOT written; it requires this
+  census output plus owner authorisation, per the remediation's data-reconciliation
+  requirement.
+
+- P2R-17 FIXED (F10, Option B chosen under the audit's delegated authority).
+  LocationView/LocationResponse gain an ADDITIVE derived `effective_status`.
+  `status` remains the location's own stored value and is NEVER mutated to
+  produce it; P1.3 warehouse deactivation semantics are unchanged (Option A was
+  NOT chosen). effective_status = location active AND warehouse active AND every
+  ancestor active. The ancestor walk uses a bounded upward closure (at most
+  MAX_ANCESTORS queries per request, not per row) and FAILS CLOSED on an
+  unresolvable ancestor, so direct-SQL parent tampering cannot make a location
+  look usable. All five command-result routes now RE-READ via get_location so
+  they cannot report 'active' under an inactive warehouse.
+- P2R-18 HARNESS FIXED (third occurrence). The F5 script's structural check
+  imported an api package, pulling iam.api -> auth_service -> argon2 (absent
+  locally), and it widened the lint scope to scripts/, surfacing pre-existing
+  operator-script findings that CI does not enforce. scripts/local_gates.sh now
+  mirrors CI's EXACT perimeter (ruff/mypy/bandit/lint-imports on src tests from
+  backend/), uses repo-local logs, treats a missing mypy log as FAILURE, and never
+  imports an api package in structural checks. The scripts/ findings (S603 argv
+  subprocess without shell, S314 parsing our own pytest JUnit output, two long
+  GRANT strings) are outside CI scope and accepted with rationale; no noqa added.
+
+- P2R-19 FIXED (F9). Migration 0030 replaces mdm.fn_import_row_guard with identity
+  immutability PLUS the legal transition graph derived from actual application
+  paths: pending -> blocked|already_exists|created|failed; failed ->
+  created|already_exists; created/already_exists/blocked are terminal. A status
+  that does not change is always permitted, so payload retention and updated_at
+  maintenance still work.
+  DEFERRAL RE-ANALYSIS: F9 was previously deferred pending a row-state census on
+  the grounds that existing data might violate the new constraint. That is true
+  for a STATE constraint but NOT for a BEFORE UPDATE TRANSITION trigger, which
+  constrains future transitions only. No existing static row can violate it, so
+  no reconciliation is required. Deliberately NOT added: any constraint that
+  inspects existing state (e.g. "terminal rows must have NULL payload"), which
+  would require reconciliation first. scripts/import_row_state_census.py remains
+  useful operational awareness, not a blocker.
+  CREATE OR REPLACE FUNCTION keeps the existing trigger binding: no table rewrite
+  and no long ACCESS EXCLUSIVE lock. No permission seed, so the frozen-seed list
+  in test_migration_history is deliberately NOT extended.
+- P2R-20 PROCESS. A repo-wide `ruff --fix --unsafe-fixes` modified
+  scripts/assert_least_privilege.py, a CI security-verification script unrelated to
+  F5/F10. The apply script now detects and displays that diff and reverts it only
+  under an explicit REVERT_UNRELATED=1. It is outside CI lint scope (src tests).
+
+- P2R-23 FIXED (operator run, FOURTH occurrence of the prose-scanning class).
+  The 0030 shape scan walked every string constant, so the module DOCSTRING
+  sentence "CREATE OR REPLACE FUNCTION keeps the existing trigger binding" was
+  counted as a third function body. Same class as P22-10, P23-10 and P25-22.
+  The docstring was NOT reworded: documentation is never deleted to satisfy a
+  guard. Instead the extractor now selects bodies by ASSIGNMENT TARGET NAME,
+  which excludes docstrings structurally (a docstring is an Expr, not an Assign).
+  Made PERMANENT and reusable as scripts/assert_migration_shape.py, with a
+  self-test proving it ignores prose and REJECTS a missing body (non-vacuous).
+  Future migrations use this checker rather than another one-off heredoc.
+
+- P2R-24 GAP CLOSED (self-audit). F3, F4 and F7 had been implemented WITHOUT the
+  regression suites the audit mandated, which violates the rule that a finding is
+  resolved only when a test reproduces and prevents the original failure. Added:
+  tests/integration/mdm/test_import_approval_audit.py (F4: one event, approver
+  identity distinct from uploader, no raw CSV in metadata, audit-failure rollback,
+  unauthorized refusal, no duplicate event on re-approval, blocked job cannot be
+  approved);
+  test_import_reference_and_parity.py (F3: active accepted, inactive
+  category/product/unit rejected, missing and cross-org rejected, same-file
+  parents-first accepted, and the deliberate identity-vs-reference asymmetry: an
+  INACTIVE code still classifies as already_exists because the unique constraint
+  covers the code regardless of status; plus F2 preview/approval/execution
+  agreement over five invalid-domain inputs);
+  test_import_duplicate_keys.py (F7: normalization duplicates, multiple duplicates,
+  DB-existing vs in-file duplicate distinguished, same code across entity types,
+  composite product_unit key, attribute case duplicate, blocked-first-declaration
+  does not poison a later valid row, legitimate same-file reference executes).
+  Tests only; no production or migration change.
+
+- P2R-25 FIXED (F5 completion). Abandoned 'uploaded' and 'preview_ready' jobs are
+  now purgeable; previously they retained raw CSV indefinitely. An expired PENDING
+  row transitions to 'failed' with mdm.import_payload_expired -- pending -> failed
+  is a LEGAL transition in migration 0030, so the row reaches a clean state instead
+  of lingering as pending with no payload. 'approved' and 'processing' remain
+  EXCLUDED because they are committed to execute; an existing regression encodes
+  that and was not weakened. Terminal row STATUS is never changed by purge, since
+  0030 forbids transitions out of terminal states.
+  Added scripts/purge_import_payloads.py (stdlib, real authenticated endpoint, so
+  authorization/tenancy/audit are the production path) and
+  scripts/verify_ingress_limit.py (proves the deployed body limit).
+  The retention WINDOW remains an owner decision: no default exists in code.
+  docs/project/PHASE2-DECISIONS.md records a PROVISIONAL 30-day recommendation.
+- P2R-26 DOCUMENTATION. docs/project/PHASE2-DECISIONS.md consolidates every
+  deferred decision with a recommended disposition and a ratification column.
+  docs/project/PHASE2-CLOSURE.md records the finding-by-finding verdict: NOT READY
+  pending CI on head 0030 plus the retention schedule and ingress deployment.

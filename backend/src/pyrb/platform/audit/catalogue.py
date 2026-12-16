@@ -152,3 +152,6 @@ MDM_MASTER_DATA_EXPORTED: Final = "mdm.master_data.exported"
 
 # --- Phase 2 remediation F4: approval is a distinct governance decision ---
 MDM_IMPORT_APPROVED: Final = "mdm.import.approved"
+
+# --- P2R-F5: raw import payload retention enforcement ---
+MDM_IMPORT_PAYLOADS_PURGED: Final = "mdm.import.payloads_purged"

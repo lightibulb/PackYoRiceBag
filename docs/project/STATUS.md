@@ -105,3 +105,81 @@ First genuine mypy run on the remediation batch: 14 errors — 5 lambda-inferenc
 (P2R-13), 5 Select-arity (P2R-14), and the 4 documented argon2-absence errors.
 Both production typing defects fixed. Re-run result: PENDING. DB/concurrency and
 CI for the remediation commit remain NOT VERIFIED.
+
+## Phase 2 remediation evidence (owner-reported, 2026-12-15T07:56:37Z)
+- Commit SHA: `f2193088ada6fb13a8bdb404f8bfdced57ffbfb7`
+- GitHub Actions run: `49478706733` — **GREEN, owner-reported**
+- Matrix: Python 3.12 and 3.14 / PostgreSQL 17 (owner-reported)
+- Migration head: **0029** (the remediation added NO migration)
+- Permission registry: **77** capabilities (unchanged by the remediation)
+- Audit catalogue: `mdm.import.approved` added (F4)
+
+The authoring agent had no shell, PostgreSQL, Git or GitHub access and executed
+nothing itself. Every green claim above rests on the operator's run 49478706733.
+Earlier PENDING entries in this file are HISTORY and are superseded by this entry
+for commit `f2193088ada6fb13a8bdb404f8bfdced57ffbfb7` only.
+
+### Still OPEN at this commit (green CI does not close these)
+- F5 payload retention — High — NOT IMPLEMENTED (owner retention window required)
+- F6 ingress body limit — High — PARTIAL (template only; deployment unverified)
+- F9 ImportRow state machine — Medium — DEFERRED (needs migration 0030 + census)
+- F10 storage effective usability — Medium — DEFERRED (Option A/B decision)
+
+### Phase 2 verdict at this commit
+**NOT READY FOR CLOSURE.** Two High-severity findings remain open. It becomes
+CONDITIONALLY READY once F5 and F6 are resolved or formally risk-accepted, and
+READY once the deferrals are ratified.
+
+### Phase 3 gate
+ADR-025: branch-level authorization is NOT implemented. Organization-level
+authorization is NOT branch-level security. This is a hard Phase 3 security gate.
+
+## P2R-F5 minimisation run (authored, execution pending)
+Terminal-row raw payloads (created / already_exists / blocked) are now cleared.
+Retryable-row purging exists but requires an OPERATOR-SUPPLIED window; no default
+is invented. F5 therefore moves from NOT IMPLEMENTED to PARTIAL: the remaining
+item is the owner's retention window plus scheduling.
+F9 remains deferred; scripts/import_row_state_census.py is the read-only
+prerequisite. F10 remains deferred (recommended: Option B, additive
+effective_status). F6 ingress still requires deployment.
+The authoring agent executed nothing; CI on the resulting commit is authoritative.
+
+## P2R-F10 run (authored, execution pending)
+Storage-location effective usability implemented as Option B (additive derived
+effective_status; no status mutation; P1.3 warehouse semantics unchanged).
+F10 moves from DEFERRED to IMPLEMENTED pending test evidence.
+Remaining Phase 2 items: F5 retention window (owner value + scheduling),
+F9 migration 0030 (needs census output + authorisation), F6 ingress deployment.
+scripts/local_gates.sh is now the single local harness; it matches CI's perimeter.
+The authoring agent executed nothing; CI on the resulting commit is authoritative.
+
+## P2R-F9 run (authored, execution pending)
+Migration head advances to **0030** (ImportRow transition enforcement). No
+permission seed; registry stays at 77. Schema parity unaffected (no constraint or
+index name changes). F9 moves from DEFERRED to IMPLEMENTED pending test evidence.
+Remaining Phase 2 items: F5 retention window (owner value + scheduling) and F6
+ingress deployment. The authoring agent executed nothing; CI on the resulting
+commit is authoritative.
+
+## P2R-23 checker run (operator, 2026-12-15)
+Migration 0030 unchanged. The shape scan's fourth prose-scanning defect was fixed
+by extracting SQL bodies by assignment target name, now permanent as
+scripts/assert_migration_shape.py with a non-vacuity self-test.
+Head remains **0030**; permission registry 77; no schema-name changes.
+DB / concurrency / legacy_upgrade / full matrix remain CI-authoritative.
+
+## P2R-24 regression suites (authored, execution pending)
+The mandated regression tests for F3 (inactive/cross-org references), F4 (approval
+audit atomicity and attribution) and F7 (duplicate natural keys) were missing and
+are now authored, together with an F2 preview/approval/execution agreement test.
+Head remains **0030**; no production or migration change in this batch.
+These suites have NOT been executed here; CI is authoritative.
+
+## P2R-25 completion run (authored, execution pending)
+F5 mechanism complete: terminal clearing, retryable-row expiry (pending -> failed,
+legal per 0030) and abandoned-job purging. 'approved'/'processing' stay excluded.
+Operational tooling shipped: purge CLI and ingress-verification probe.
+Consolidated docs/project/PHASE2-DECISIONS.md and PHASE2-CLOSURE.md added.
+Head remains **0030**; permission registry 77; no migration in this batch.
+Verdict: NOT READY pending CI on 0030, the retention window/schedule, and ingress
+deployment. The authoring agent executed nothing.

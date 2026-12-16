@@ -8,6 +8,7 @@ transaction-scoped lock (declared deviation P25-03, ADR-009).
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as SASession
@@ -89,7 +90,11 @@ class ImportRowRepository:
     def executable_rows(self, job_id: uuid.UUID) -> list[ImportRow]:
         stmt = (
             select(ImportRow)
-            .where(ImportRow.job_id == job_id, ImportRow.status.in_(PENDING_STATUSES))
+            .where(
+                ImportRow.job_id == job_id,
+                ImportRow.status.in_(PENDING_STATUSES),
+                ImportRow.payload.is_not(None),
+            )
             .order_by(ImportRow.row_number)
         )
         return list(self._session.execute(stmt).scalars().all())
@@ -112,3 +117,90 @@ class ImportRowRepository:
 
     def add(self, row: ImportRow) -> None:
         self._session.add(row)
+
+
+# --- P2R-F5 / P2R-25: payload retention ---------------------------------------
+# Rows in these states can NEVER need their raw input again:
+#   created        -> the record exists; entity_id is retained
+#   already_exists -> execution skips it; entity_id is retained
+#   blocked        -> the job is validation_failed, which has NO outgoing
+#                     transition in fn_import_job_guard, so it can never execute
+# Validation metadata (error_code / error_field / error_detail / natural_key) is
+# always retained. ImportRowView never exposes payload, so nothing visible is lost.
+TERMINAL_ROW_STATUSES = ("created", "already_exists", "blocked")
+
+# P2R-25: abandoned jobs are now eligible. 'uploaded' and 'preview_ready' jobs
+# that were never approved retain raw input indefinitely otherwise.
+# 'approved' and 'processing' are DELIBERATELY EXCLUDED: they are committed to
+# execute, and purging them would destroy legitimate pending work. An existing
+# regression (test_purge_is_org_scoped_and_spares_active_jobs) encodes that.
+PURGEABLE_JOB_STATUSES = (
+    "uploaded",
+    "preview_ready",
+    "validation_failed",
+    "completed",
+    "completed_with_errors",
+    "failed",
+)
+
+PAYLOAD_EXPIRED_CODE = "mdm.import_payload_expired"
+_EXPIRED_DETAIL = (
+    "Raw input expired under the retention policy. Re-upload the file to retry this row."
+)
+
+
+def clear_terminal_payloads(session: SASession, job_id: uuid.UUID) -> int:
+    """Clear raw input for rows that can never be retried. Never commits.
+
+    Bounded by MAX_ROWS (1000) per job, so ORM mutation is used rather than a
+    Core UPDATE (P11C-06 identity-map lesson). Terminal row STATUS is never
+    changed: migration 0030 forbids transitions out of terminal states.
+    """
+    stmt = select(ImportRow).where(
+        ImportRow.job_id == job_id,
+        ImportRow.status.in_(TERMINAL_ROW_STATUSES),
+        ImportRow.payload.is_not(None),
+    )
+    rows = list(session.execute(stmt).scalars().all())
+    for row in rows:
+        row.payload = None
+    return len(rows)
+
+
+def purge_expired_payloads(
+    session: SASession, org_id: uuid.UUID, older_than_days: int, limit: int
+) -> int:
+    """Clear raw input older than an EXPLICIT operator-supplied window.
+
+    Organization-scoped, bounded, idempotent. Never commits. No default window
+    exists in code: the retention period is a business decision (P0.1 rule 26).
+
+    P2R-25: an expired PENDING row transitions to 'failed' with an expiry code.
+    pending -> failed is a LEGAL transition in migration 0030, so the row reaches
+    a clean terminal-for-retry state instead of lingering as pending with no
+    payload. executable_rows filters payload IS NOT NULL, so retry skips it.
+    """
+    cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
+    stmt = (
+        select(ImportRow)
+        .join(ImportJob, ImportJob.id == ImportRow.job_id)
+        .where(
+            ImportRow.organization_id == org_id,
+            ImportJob.status.in_(PURGEABLE_JOB_STATUSES),
+            ImportRow.payload.is_not(None),
+            ImportRow.updated_at < cutoff,
+        )
+        .order_by(ImportRow.updated_at, ImportRow.id)
+        .limit(limit)
+    )
+    rows = list(session.execute(stmt).scalars().all())
+    for row in rows:
+        row.payload = None
+        if row.status == "pending":
+            row.status = "failed"
+            row.error_code = PAYLOAD_EXPIRED_CODE
+            row.error_detail = _EXPIRED_DETAIL
+        elif row.status == "failed":
+            row.error_code = PAYLOAD_EXPIRED_CODE
+            row.error_detail = _EXPIRED_DETAIL
+    return len(rows)

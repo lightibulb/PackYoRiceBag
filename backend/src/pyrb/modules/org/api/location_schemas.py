@@ -60,6 +60,7 @@ class LocationResponse(BaseModel):
     purpose: str
     floor_level: int | None
     status: str
+    effective_status: str
     created_at: datetime
     updated_at: datetime
     deactivated_at: datetime | None

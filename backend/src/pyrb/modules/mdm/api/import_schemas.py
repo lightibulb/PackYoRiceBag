@@ -105,3 +105,10 @@ class MasterDataExportResponse(BaseModel):
     file_name: str
     row_count: int
     csv_text: str
+
+
+class ImportPayloadPurgeResponse(BaseModel):
+    """P2R-F5 result. The window is echoed so the operator can audit what ran."""
+
+    older_than_days: int
+    purged_count: int

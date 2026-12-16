@@ -166,3 +166,20 @@ class StorageLocationRepository:
 
     def add(self, location: StorageLocation) -> None:
         self._session.add(location)
+
+
+def locations_by_ids(
+    session: SASession, org_id: uuid.UUID, location_ids: list[uuid.UUID]
+) -> list[StorageLocation]:
+    """One bounded query per hierarchy level (P2R-F10). Never commits.
+
+    Used for the upward ancestor closure so effective-status computation costs
+    at most MAX_ANCESTORS queries per request, not one per returned row.
+    """
+    if not location_ids:
+        return []
+    stmt = select(StorageLocation).where(
+        StorageLocation.organization_id == org_id,
+        StorageLocation.id.in_(location_ids),
+    )
+    return list(session.execute(stmt).scalars().all())
