@@ -105,24 +105,22 @@ def _run(workers):
 
 
 def _prepared(factory, ctx, terminal=True):
+    """A terminal job with a genuinely FAILED row, or an approved job.
+
+    The failed row is produced by deactivating its reference AFTER preview.
+    Forcing created -> failed by raw SQL is rejected by the 0030 trigger.
+    """
     s = factory()
     try:
+        if terminal:
+            job_id = _failed_row_job(s, ctx)
+            _age(s, job_id)
+            return job_id
         job = imports.handle_create_import(
             s, ctx, entity_type="unit", file_name="rc.csv", content=CSV
         )
         imports.handle_preview_import(s, ctx, job_id=job.id)
         imports.handle_approve_import(s, ctx, job_id=job.id)
-        if terminal:
-            imports.handle_execute_import(s, ctx, job_id=job.id)
-            s.execute(
-                text(
-                    "UPDATE mdm.import_row SET status='failed', error_code='mdm.x', "
-                    'payload=\'{"headers":[],"cells":[]}\'::jsonb, '
-                    "updated_at = now() - make_interval(days => 400) WHERE job_id=:j"
-                ),
-                {"j": job.id},
-            )
-            s.commit()
         return job.id
     finally:
         s.close()
@@ -148,6 +146,17 @@ def _failed_row_job(s, ctx):
     imports.handle_approve_import(s, ctx, job_id=job.id)
     imports.handle_execute_import(s, ctx, job_id=job.id)
     return job.id
+
+
+def _age(s, job_id, days=400):
+    s.execute(
+        text(
+            "UPDATE mdm.import_row SET updated_at = now() - make_interval(days => :d) "
+            "WHERE job_id = :j"
+        ),
+        {"d": days, "j": job_id},
+    )
+    s.commit()
 
 
 def test_two_simultaneous_purges_are_serialized(db_engine) -> None:

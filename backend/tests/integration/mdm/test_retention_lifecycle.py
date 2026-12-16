@@ -174,28 +174,14 @@ def test_terminal_job_is_purged_and_cannot_become_executable(db_engine) -> None:
     seed = _seed(db_engine)
     s = seed.factory()
     try:
-        job = _upload(s, seed.ctx)
-        imports.handle_preview_import(s, seed.ctx, job_id=job.id)
-        imports.handle_approve_import(s, seed.ctx, job_id=job.id)
-        imports.handle_execute_import(s, seed.ctx, job_id=job.id)
-        s.expire_all()
-        assert _rows(s, job.id)[0].status == "created"
-        # Re-introduce a retryable row directly, then expire it.
-        s.execute(
-            text(
-                "UPDATE mdm.import_row SET status = 'failed', error_code = 'mdm.x', "
-                'payload = \'{"headers":[],"cells":[]}\'::jsonb, '
-                "updated_at = now() - make_interval(days => 400) WHERE job_id = :j"
-            ),
-            {"j": job.id},
-        )
-        s.commit()
+        job_id = _failed_row_job(s, seed.ctx)
+        _age(s, job_id)
         out = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)
         assert out.rows_purged == 1 and out.jobs_affected == 1
         s.expire_all()
-        assert _rows(s, job.id)[0].payload is None
+        assert _rows(s, job_id)[0].payload is None
         with pytest.raises(ImportStateError):
-            imports.handle_approve_import(s, seed.ctx, job_id=job.id)
+            imports.handle_approve_import(s, seed.ctx, job_id=job_id)
         s.rollback()
     finally:
         s.close()
@@ -205,19 +191,8 @@ def test_purge_is_idempotent_and_reports_counters(db_engine) -> None:
     seed = _seed(db_engine)
     s = seed.factory()
     try:
-        job = _upload(s, seed.ctx)
-        imports.handle_preview_import(s, seed.ctx, job_id=job.id)
-        imports.handle_approve_import(s, seed.ctx, job_id=job.id)
-        imports.handle_execute_import(s, seed.ctx, job_id=job.id)
-        s.execute(
-            text(
-                "UPDATE mdm.import_row SET status = 'failed', error_code = 'mdm.x', "
-                'payload = \'{"headers":[],"cells":[]}\'::jsonb, '
-                "updated_at = now() - make_interval(days => 400) WHERE job_id = :j"
-            ),
-            {"j": job.id},
-        )
-        s.commit()
+        job_id = _failed_row_job(s, seed.ctx)
+        _age(s, job_id)
         first = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)
         assert first.jobs_examined == 1 and first.rows_purged == 1
         second = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)

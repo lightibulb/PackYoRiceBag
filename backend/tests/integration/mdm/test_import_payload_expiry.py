@@ -1,12 +1,22 @@
-# P2R-25 regression: abandoned-job purging and the pending -> failed expiry
-# transition. Real PostgreSQL.
+"""D10 regression: Phase 2 retention lifecycle.
+
+OWNER DECISION D10 (2026-12-16): the 90-day abandonment window is approved as
+POLICY but its implementation is DEFERRED to Phase 3. Phase 2 therefore retains
+`uploaded` and `preview_ready` payloads INDEFINITELY, because purging them
+previously left jobs permanently unusable while still advertising preview.
+
+The two tests that previously asserted those jobs ARE purged encoded the
+superseded P2R-25 behaviour and are inverted here. That is a corrected
+expectation, not a weakened one.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 
 from pyrb.modules.iam.application.auth_service import hash_password
 from pyrb.modules.iam.application.authorization import AuthorizationContext
@@ -14,7 +24,7 @@ from pyrb.modules.iam.infrastructure.models import User
 from pyrb.modules.mdm.application import import_permissions as perms
 from pyrb.modules.mdm.application import product_permissions as product_perms
 from pyrb.modules.mdm.application import uom_permissions as uom_perms
-from pyrb.modules.mdm.application.commands import imports
+from pyrb.modules.mdm.application.commands import categories, imports
 from pyrb.modules.mdm.infrastructure.import_models import ImportRow
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
@@ -104,7 +114,7 @@ def _rows(session, job_id):
     )
 
 
-def _age(session, job_id, days: int) -> None:
+def _age(session, job_id, days: int = 400) -> None:
     session.execute(
         text(
             "UPDATE mdm.import_row SET updated_at = now() - make_interval(days => :d) "
@@ -121,35 +131,59 @@ def _upload(session, ctx):
     )
 
 
-def test_abandoned_uploaded_job_is_purged_and_row_expires(db_engine) -> None:
+def _failed_row_job(session, ctx):
+    """A genuinely FAILED row: the reference goes inactive AFTER preview.
+
+    Forcing created -> failed by SQL would be rejected by the 0030 trigger.
+    """
+    cat = categories.handle_create_category(session, ctx, code="EXCAT", name="EX Cat")
+    job = imports.handle_create_import(
+        session,
+        ctx,
+        entity_type="product",
+        file_name="ex.csv",
+        content=b"code,name,product_type,category_code\nEXP,EXP,goods,EXCAT\n",
+    )
+    imports.handle_preview_import(session, ctx, job_id=job.id)
+    session.execute(
+        text("UPDATE mdm.product_category SET status='inactive' WHERE id=:i"),
+        {"i": cat.id},
+    )
+    session.commit()
+    imports.handle_approve_import(session, ctx, job_id=job.id)
+    imports.handle_execute_import(session, ctx, job_id=job.id)
+    return job.id
+
+
+def test_uploaded_job_is_not_purged_and_stays_previewable(db_engine) -> None:
+    """D10: Phase 2 retains uploaded payloads; the job must remain usable."""
     seed = _seed(db_engine)
     session = seed.factory()
     try:
         job = _upload(session, seed.ctx)
-        assert _rows(session, job.id)[0].status == "pending"
-        _age(session, job.id, 400)
-        purged = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
-        assert purged == 1
+        _age(session, job.id)
+        out = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
+        assert out.rows_purged == 0
         session.expire_all()
-        row = _rows(session, job.id)[0]
-        assert row.payload is None
-        assert row.status == "failed", "pending -> failed is legal per 0030"
-        assert row.error_code == "mdm.import_payload_expired"
-        assert row.natural_key
+        assert _rows(session, job.id)[0].payload is not None
+        ready = imports.handle_preview_import(session, seed.ctx, job_id=job.id)
+        assert ready.status == "preview_ready"
     finally:
         session.close()
 
 
-def test_abandoned_preview_ready_job_is_purged(db_engine) -> None:
+def test_preview_ready_job_is_not_purged(db_engine) -> None:
+    """D10: approve/execute still require this payload."""
     seed = _seed(db_engine)
     session = seed.factory()
     try:
         job = _upload(session, seed.ctx)
         imports.handle_preview_import(session, seed.ctx, job_id=job.id)
-        _age(session, job.id, 400)
-        assert imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30) == 1
+        _age(session, job.id)
+        out = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
+        assert out.rows_purged == 0
         session.expire_all()
-        assert _rows(session, job.id)[0].payload is None
+        assert _rows(session, job.id)[0].payload is not None
     finally:
         session.close()
 
@@ -161,14 +195,14 @@ def test_processing_job_is_never_purged(db_engine) -> None:
         job = _upload(session, seed.ctx)
         imports.handle_preview_import(session, seed.ctx, job_id=job.id)
         imports.handle_approve_import(session, seed.ctx, job_id=job.id)
-        # approved -> processing is a legal job transition.
         session.execute(
             text("UPDATE mdm.import_job SET status = 'processing' WHERE id = :i"),
             {"i": job.id},
         )
         session.commit()
-        _age(session, job.id, 400)
-        assert imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=1) == 0
+        _age(session, job.id)
+        out = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=1)
+        assert out.rows_purged == 0
         session.expire_all()
         assert _rows(session, job.id)[0].payload is not None
     finally:
@@ -176,7 +210,7 @@ def test_processing_job_is_never_purged(db_engine) -> None:
 
 
 def test_terminal_row_status_is_never_changed_by_purge(db_engine) -> None:
-    """0030 forbids transitions out of terminal states; purge clears payload only."""
+    """0030/0031 forbid transitions out of terminal states; payload only."""
     seed = _seed(db_engine)
     session = seed.factory()
     try:
@@ -187,7 +221,6 @@ def test_terminal_row_status_is_never_changed_by_purge(db_engine) -> None:
         session.expire_all()
         row = _rows(session, job.id)[0]
         assert row.status == "created"
-        # Re-introduce a payload directly to prove purge does not transition it.
         session.execute(
             text(
                 "UPDATE mdm.import_row "
@@ -198,7 +231,8 @@ def test_terminal_row_status_is_never_changed_by_purge(db_engine) -> None:
             {"i": row.id},
         )
         session.commit()
-        assert imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30) == 1
+        out = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
+        assert out.rows_purged == 1
         session.expire_all()
         after = _rows(session, job.id)[0]
         assert after.payload is None
@@ -208,14 +242,17 @@ def test_terminal_row_status_is_never_changed_by_purge(db_engine) -> None:
         session.close()
 
 
-def test_expiry_purge_is_idempotent_and_org_scoped(db_engine) -> None:
+def test_expiry_is_idempotent_and_org_scoped(db_engine) -> None:
     seed = _seed(db_engine)
     session = seed.factory()
     try:
-        job = _upload(session, seed.ctx)
-        _age(session, job.id, 400)
-        assert imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30) == 1
-        assert imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30) == 0
+        job_id = _failed_row_job(session, seed.ctx)
+        _age(session, job_id)
+        first = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
+        assert first.rows_purged == 1
+        second = imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
+        assert second.rows_purged == 0
+
         other = _insert(
             session,
             Organization,
@@ -227,17 +264,9 @@ def test_expiry_purge_is_idempotent_and_org_scoped(db_engine) -> None:
         )
         other_ctx = AuthorizationContext(user_id=seed.ctx.user_id, org_id=other.id, permissions=ALL)
         other_job = _upload(session, other_ctx)
-        _age(session, other_job.id, 400)
+        _age(session, other_job.id)
         imports.handle_purge_import_payloads(session, seed.ctx, older_than_days=30)
         session.expire_all()
         assert _rows(session, other_job.id)[0].payload is not None
-        assert (
-            session.execute(
-                select(func.count())
-                .select_from(ImportRow)
-                .where(ImportRow.organization_id == other.id, ImportRow.payload.is_not(None))
-            ).scalar_one()
-            == 1
-        )
     finally:
         session.close()

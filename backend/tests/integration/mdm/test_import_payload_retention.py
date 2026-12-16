@@ -206,7 +206,9 @@ def test_failed_rows_retain_payload_until_explicit_purge(db_engine) -> None:
         assert rows[0].payload is not None, "retry input must survive"
 
         # Recent rows are NOT purged.
-        assert imports.handle_purge_import_payloads(session, ctx, older_than_days=30) == 0
+        assert (
+            imports.handle_purge_import_payloads(session, ctx, older_than_days=30).rows_purged == 0
+        )
         assert _audit_count(session, org_id) == 0
         session.expire_all()
         assert _rows(session, job.id)[0].payload is not None
@@ -214,7 +216,7 @@ def test_failed_rows_retain_payload_until_explicit_purge(db_engine) -> None:
         # Age past the operator-supplied window, then purge.
         _age_rows(session, job.id, 40)
         purged = imports.handle_purge_import_payloads(session, ctx, older_than_days=30)
-        assert purged == 1
+        assert purged.rows_purged == 1
         assert _audit_count(session, org_id) == 1
         session.expire_all()
         row = _rows(session, job.id)[0]
@@ -223,7 +225,9 @@ def test_failed_rows_retain_payload_until_explicit_purge(db_engine) -> None:
 
         # Idempotent: a second purge changes nothing and emits no second event.
         _age_rows(session, job.id, 40)
-        assert imports.handle_purge_import_payloads(session, ctx, older_than_days=30) == 0
+        assert (
+            imports.handle_purge_import_payloads(session, ctx, older_than_days=30).rows_purged == 0
+        )
         assert _audit_count(session, org_id) == 1
     finally:
         session.close()
@@ -240,7 +244,9 @@ def test_purge_is_org_scoped_and_spares_active_jobs(db_engine) -> None:
         imports.handle_preview_import(session, ctx, job_id=job.id)
         imports.handle_approve_import(session, ctx, job_id=job.id)
         _age_rows(session, job.id, 400)
-        assert imports.handle_purge_import_payloads(session, ctx, older_than_days=1) == 0
+        assert (
+            imports.handle_purge_import_payloads(session, ctx, older_than_days=1).rows_purged == 0
+        )
         session.expire_all()
         assert _rows(session, job.id)[0].payload is not None
 
