@@ -183,3 +183,9 @@ Consolidated docs/project/PHASE2-DECISIONS.md and PHASE2-CLOSURE.md added.
 Head remains **0030**; permission registry 77; no migration in this batch.
 Verdict: NOT READY pending CI on 0030, the retention window/schedule, and ingress
 deployment. The authoring agent executed nothing.
+
+## P2R-27 payload run (operator, 2026-12-15)
+Integration reported **352 passed, 9 failed**: 6 ambiguous-parameter test-SQL
+errors (P2R-28) and 3 REAL payload-clearing defects (P2R-27, autoflush=False plus
+stale identity map under expire_on_commit=False). Both fixed. Re-run: PENDING.
+Head remains **0030**; no migration change; no assertion weakened.

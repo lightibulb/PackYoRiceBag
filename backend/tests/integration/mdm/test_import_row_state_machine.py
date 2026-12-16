@@ -166,17 +166,20 @@ def test_legal_transitions_still_permitted(db_engine, start, target) -> None:
     session = factory()
     try:
         row_id = _make_row(session, org_id, job_id, 901, start)
-        # Satisfy the status CHECKs for the destination state.
+        # P2R-28: the destination values are computed in Python. Reusing :to
+        # both as the varchar column value AND inside a CASE comparison against
+        # a text literal made PostgreSQL raise AmbiguousParameter
+        # ("inconsistent types deduced for parameter $1"). A plain UPDATE with
+        # one parameter per column removes the ambiguity entirely.
+        entity = uuid7() if target == "created" else None
+        error = "mdm.test" if target in ("blocked", "failed") else None
         session.execute(
             text(
                 "UPDATE mdm.import_row "
-                "SET status = :to, "
-                "    entity_id = CASE WHEN :to = 'created' THEN :e ELSE entity_id END, "
-                "    error_code = CASE WHEN :to IN ('blocked','failed') "
-                "                      THEN 'mdm.test' ELSE error_code END "
+                "SET status = :to, entity_id = :entity, error_code = :error "
                 "WHERE id = :id"
             ),
-            {"to": target, "e": uuid7(), "id": row_id},
+            {"to": target, "entity": entity, "error": error, "id": row_id},
         )
         session.commit()
         stored = session.execute(

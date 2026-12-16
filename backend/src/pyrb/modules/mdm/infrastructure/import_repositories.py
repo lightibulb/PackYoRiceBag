@@ -119,7 +119,7 @@ class ImportRowRepository:
         self._session.add(row)
 
 
-# --- P2R-F5 / P2R-25: payload retention ---------------------------------------
+# --- P2R-F5 / P2R-25 / P2R-27: payload retention ------------------------------
 # Rows in these states can NEVER need their raw input again:
 #   created        -> the record exists; entity_id is retained
 #   already_exists -> execution skips it; entity_id is retained
@@ -129,8 +129,6 @@ class ImportRowRepository:
 # always retained. ImportRowView never exposes payload, so nothing visible is lost.
 TERMINAL_ROW_STATUSES = ("created", "already_exists", "blocked")
 
-# P2R-25: abandoned jobs are now eligible. 'uploaded' and 'preview_ready' jobs
-# that were never approved retain raw input indefinitely otherwise.
 # 'approved' and 'processing' are DELIBERATELY EXCLUDED: they are committed to
 # execute, and purging them would destroy legitimate pending work. An existing
 # regression (test_purge_is_org_scoped_and_spares_active_jobs) encodes that.
@@ -152,14 +150,25 @@ _EXPIRED_DETAIL = (
 def clear_terminal_payloads(session: SASession, job_id: uuid.UUID) -> int:
     """Clear raw input for rows that can never be retried. Never commits.
 
-    Bounded by MAX_ROWS (1000) per job, so ORM mutation is used rather than a
-    Core UPDATE (P11C-06 identity-map lesson). Terminal row STATUS is never
-    changed: migration 0030 forbids transitions out of terminal states.
+    P2R-27 (two real defects, both from P0.3 D11):
+      * autoflush=False means status changes made earlier in the SAME session are
+        invisible to a SELECT until flushed. Without the flush this matched ZERO
+        rows and silently cleared nothing.
+      * expire_on_commit=False means a plain SELECT returns the identity-map
+        instance WITHOUT refreshing it. Assigning the value it already holds is
+        a no-op for the unit of work, so no UPDATE is emitted.
+        populate_existing=True forces the refresh.
+    Terminal row STATUS is never changed: migration 0030 forbids it.
     """
-    stmt = select(ImportRow).where(
-        ImportRow.job_id == job_id,
-        ImportRow.status.in_(TERMINAL_ROW_STATUSES),
-        ImportRow.payload.is_not(None),
+    session.flush()
+    stmt = (
+        select(ImportRow)
+        .where(
+            ImportRow.job_id == job_id,
+            ImportRow.status.in_(TERMINAL_ROW_STATUSES),
+            ImportRow.payload.is_not(None),
+        )
+        .execution_options(populate_existing=True)
     )
     rows = list(session.execute(stmt).scalars().all())
     for row in rows:
@@ -175,11 +184,15 @@ def purge_expired_payloads(
     Organization-scoped, bounded, idempotent. Never commits. No default window
     exists in code: the retention period is a business decision (P0.1 rule 26).
 
-    P2R-25: an expired PENDING row transitions to 'failed' with an expiry code.
-    pending -> failed is a LEGAL transition in migration 0030, so the row reaches
-    a clean terminal-for-retry state instead of lingering as pending with no
-    payload. executable_rows filters payload IS NOT NULL, so retry skips it.
+    P2R-27: populate_existing=True is REQUIRED. Without it a stale identity-map
+    instance already holding payload=None makes the assignment a no-op, so the
+    function counted rows while writing nothing.
+
+    An expired PENDING row transitions to 'failed' with an expiry code; that is a
+    LEGAL transition in migration 0030. executable_rows filters payload IS NOT
+    NULL, so retry skips it instead of failing on a malformed payload.
     """
+    session.flush()
     cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
     stmt = (
         select(ImportRow)
@@ -192,6 +205,7 @@ def purge_expired_payloads(
         )
         .order_by(ImportRow.updated_at, ImportRow.id)
         .limit(limit)
+        .execution_options(populate_existing=True)
     )
     rows = list(session.execute(stmt).scalars().all())
     for row in rows:

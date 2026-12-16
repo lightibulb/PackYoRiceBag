@@ -1136,3 +1136,24 @@ with a clear error rather than silently inventing roles.
   deferred decision with a recommended disposition and a ratification column.
   docs/project/PHASE2-CLOSURE.md records the finding-by-finding verdict: NOT READY
   pending CI on head 0030 plus the retention schedule and ingress deployment.
+
+- P2R-27 FIXED (CI run, PRODUCTION DEFECT, P0.3 D11 / P11C-06 class). Payload
+  clearing silently did nothing, by TWO mechanisms:
+  (a) autoflush=False -- preview sets row.status in the session, then
+      clear_terminal_payloads issued a SELECT that still saw the OLD 'pending'
+      status in the database, matched ZERO rows and cleared nothing;
+  (b) expire_on_commit=False -- purge's plain SELECT returned the identity-map
+      instance WITHOUT refreshing it. That instance already held payload=None from
+      an earlier inline clear, so assigning None again was a NO-OP for the unit of
+      work: the function counted rows and returned 1 while emitting no UPDATE.
+  Fixes: session.flush() before both helper SELECTs, populate_existing=True on
+  both, AND inline payload clearing at every mutation site (preview blocked,
+  preview already_exists, execute conflict already_exists) so the common path never
+  depends on a re-read. The three failing retention/expiry tests were CORRECT and
+  are the regression proof; no assertion was relaxed.
+- P2R-28 FIXED (CI run, TEST SQL). test_legal_transitions_still_permitted reused
+  :to both as the varchar status value and inside CASE comparisons against text
+  literals, so PostgreSQL raised AmbiguousParameter ("text versus character
+  varying"). The CASE was removed; destination values are computed in Python and
+  bound one parameter per column. This was the risk flagged when the suite was
+  authored.

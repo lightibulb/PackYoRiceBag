@@ -219,6 +219,7 @@ def handle_preview_import(
                     exists += 1
                     row.status = "already_exists"
                     row.entity_id = found
+                    row.payload = None  # P2R-27
                     warning = "Record already exists; execution will skip it."
                 if token and token not in seen_keys:
                     seen_keys[token] = row.row_number
@@ -231,6 +232,9 @@ def handle_preview_import(
             row.error_code = error_code
             row.error_field = error_field
             row.error_detail = detail
+            # P2R-27: clear on the object we just mutated, not via a
+            # re-read that autoflush=False would not yet see.
+            row.payload = None
         elif row.status != "already_exists":
             row.status = "pending"
             row.error_code = None
@@ -407,6 +411,7 @@ def _execute_locked(
                 if exc.code in adapters.ALREADY_EXISTS_CODES:
                     fresh.status = "already_exists"
                     fresh.warning_detail = "Record already exists; skipped."
+                    fresh.payload = None  # P2R-27
                     fresh.error_code = None
                     fresh.error_field = None
                     fresh.error_detail = None
