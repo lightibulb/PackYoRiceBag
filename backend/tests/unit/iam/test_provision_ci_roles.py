@@ -99,6 +99,9 @@ def test_statements_are_table_scoped_and_never_embed_credentials(
     assert "PASSWORD 'pyrb_report'" not in joined
     assert "GRANT SELECT ON ALL TABLES" not in joined
     assert "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES" not in joined
+    assert "%" not in joined
+    assert "quote_literal(app_pw)" in joined
+    assert "quote_literal(report_pw)" in joined
     assert "GRANT SELECT, INSERT ON TABLE audit.event TO pyrb_app" in joined
     assert "ALTER DEFAULT PRIVILEGES IN SCHEMA" in joined
     assert "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA" in joined

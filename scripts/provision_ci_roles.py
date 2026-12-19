@@ -225,31 +225,26 @@ def build_statements() -> tuple[str, ...]:
             IF report_pw IS NULL OR length(report_pw) < 16 THEN
                 RAISE EXCEPTION 'missing or weak reporting role password';
             END IF;
+            -- Concatenate quote_literal/quote_ident rather than using format():
+            -- raw DDL is sent with an empty param tuple, and psycopg treats
+            -- percent-prefixed format specifiers as client placeholders.
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pyrb_app') THEN
-                EXECUTE format(
-                    'CREATE ROLE pyrb_app LOGIN PASSWORD %L '
-                    'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
-                    app_pw
-                );
+                EXECUTE 'CREATE ROLE pyrb_app LOGIN PASSWORD '
+                    || quote_literal(app_pw)
+                    || ' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT';
             ELSE
-                EXECUTE format(
-                    'ALTER ROLE pyrb_app LOGIN PASSWORD %L '
-                    'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
-                    app_pw
-                );
+                EXECUTE 'ALTER ROLE pyrb_app LOGIN PASSWORD '
+                    || quote_literal(app_pw)
+                    || ' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT';
             END IF;
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pyrb_report') THEN
-                EXECUTE format(
-                    'CREATE ROLE pyrb_report LOGIN PASSWORD %L '
-                    'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
-                    report_pw
-                );
+                EXECUTE 'CREATE ROLE pyrb_report LOGIN PASSWORD '
+                    || quote_literal(report_pw)
+                    || ' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT';
             ELSE
-                EXECUTE format(
-                    'ALTER ROLE pyrb_report LOGIN PASSWORD %L '
-                    'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
-                    report_pw
-                );
+                EXECUTE 'ALTER ROLE pyrb_report LOGIN PASSWORD '
+                    || quote_literal(report_pw)
+                    || ' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT';
             END IF;
         END
         $do$;
@@ -257,10 +252,9 @@ def build_statements() -> tuple[str, ...]:
         """
         DO $do$
         BEGIN
-            EXECUTE format(
-                'GRANT CONNECT ON DATABASE %I TO pyrb_app, pyrb_report',
-                current_database()
-            );
+            EXECUTE 'GRANT CONNECT ON DATABASE '
+                || quote_ident(current_database())
+                || ' TO pyrb_app, pyrb_report';
         END
         $do$;
         """,
