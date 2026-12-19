@@ -48,8 +48,13 @@ Enforced by AST scan forbidding .commit(/.begin( outside application/commands/, 
 worker.py, platform runtime, tests.
 
 ## Composition roots
-main.py (routers, error handlers, middleware, DI); worker.py (outbox+job+scheduler registration);
-alembic/env.py (all module models). These three are the only wide-import files.
+## Composition roots
+
+**Deployment status: target state, not yet implemented.** This repository snapshot
+does not contain `worker.py`, `Dockerfile`, Compose files, or the frontend SPA.
+`main.py` (routers, error handlers, middleware, DI); `worker.py`
+(outbox+job+scheduler registration); `alembic/env.py` (all module models). These
+three are the only wide-import files once worker.py exists.
 
 ## Facade contract
 Each module __init__.py defines __all__ (public services + DTOs). Foreigners import package root

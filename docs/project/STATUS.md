@@ -1,28 +1,50 @@
 # Project Status
 
-Current phase: **P2.5 Master Data Governance & Import — AUTHORED, execution
-evidence pending.** The authoring agent had no shell, no PostgreSQL and no Git
-access; it executed nothing itself. CI is authoritative.
+## Current snapshot (2026-12-19)
 
-Current scope: P2.5 only. **Phase 3 has NOT begun.**
+- **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
+  has NOT begun.** See `PHASE2-CLOSURE.md` and the dated history below.
+- **Migration head:** **0032** (`0032_hash_session_tokens.py`).
+- **Permission registry:** **78** capabilities: 71 organization-scoped, 7
+  platform-scoped.
+- **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
+  success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
+  Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
+  are CI-authoritative; DB tests remain not runnable in this Termux environment.
+- **Deployment status:** production ingress verification **OPEN (D11)**. This
+  repository snapshot has no Dockerfile, Compose stack, `worker.py`, or frontend
+  SPA; only `deploy/Caddyfile.example` exists as a non-deployed template. CI
+  role/grant tests prove least-privilege configuration against a test database,
+  not a production deployment.
+- **Phase 3 entry gate:** branch-level authorization **OPEN (D12, hard gate)**.
 
-## Migration chain
+Everything below this snapshot is a dated chronological record. Earlier entries
+describing migration head `0029` / 77 capabilities or claiming the deployment
+stack exists are archived snapshots, not current state.
+
+## Archived snapshot — P2.5 authored (2026-12-14; superseded by current snapshot)
+
+The following block is preserved as history. It describes the repository at
+head 0029 with 77 registered capabilities; later migrations 0030–0032 and the
+retention/auth hardening changed those values.
+
+### Migration chain
 Single linear history, head **0029** (mdm import governance). CI exercises fresh
 upgrade, downgrade-to-base, re-upgrade, mid-revision (0010) upgrade, AND the
 populated-legacy upgrade (`legacy_upgrade`).
 
-## Permission registry
+### Permission registry
 77 registered capabilities: 70 organization-scoped, 7 platform-scoped.
 Migration 0029 seeds 6 codes as frozen literals; grants NOTHING to roles.
 
-## Executed verification evidence
+### Executed verification evidence
 - P2.1 / P2.2 / P2.3 / P2.4 CI: **GREEN, owner-reported** (run ids not captured in
   the snapshot; record them — P25-12).
 - P2.5 CI runs (3.12 and 3.14 / PG17): `PENDING`.
 - P2.5 on-device gates: recorded by the apply script output at apply time;
   anything not printed as PASSED there is NOT verified.
 
-## P2.5 delivered (authored)
+### P2.5 delivered (authored)
 - ImportJob / ImportRow with a DB-enforced state machine; preview is a database
   precondition of approval and execution.
 - CSV-only pipeline delegating every write to existing P2.1-P2.3 handlers.
@@ -33,20 +55,22 @@ Migration 0029 seeds 6 codes as frozen literals; grants NOTHING to roles.
 - 11 endpoints; P1.2 auth at edge AND command; ADR-028 active-org writes;
   P1.4 same-transaction audit.
 
-## Open blockers before P2.5 acceptance AND Phase 2 closure
+### Open blockers before P2.5 acceptance AND Phase 2 closure
 - Full CI evidence for head 0029 on 3.12 AND 3.14 / PG17.
 - Owner ratification: P25-01 (scope deferral), P25-02 (transaction semantics),
   P25-03 (advisory-lock deviation), P25-04 (proxy body limit).
 - P2.1-P2.4 CI run ids must be recorded (P25-12).
 - Existing deployments: provisioning + bootstrap (P25-11).
 
-## Environment
+### Environment
 Termux, Python 3.14.10. PostgreSQL absent locally unless installed; CI is
 authoritative. argon2 absence locally produces a documented 4-error mypy cascade
 in iam/application/auth_service.py. Run mypy from inside `backend/`.
 
 Next task: owner — run the P2.5 apply script, push, record CI run ids, ratify
-P25-xx, then assess Phase 2 closure. Do NOT begin Phase 3 before that.
+P25-xx, then assess Phase 2 closure. Do NOT begin Phase 3 before that. (Archived:
+these P2.5 snapshot statements were written before the later remediation runs
+recorded below.)
 
 ## P2.5 local gate run (operator, 2026-12-14)
 Fast subset: **442 passed, 2 failed** — unapproved HTTP 413 (P25-13) and a wrong

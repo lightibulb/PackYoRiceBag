@@ -114,13 +114,15 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
   SELECT (populate_existing) plus ORM mutation, matching GrantRepository.revoke.
   Regression tests: test_revocation_is_visible_before_commit and
   test_second_logout_preserves_first_revocation_instant.
-- P11C-07 OPEN. validate_session revokes an expired session but read-only requests
-  never commit, so that revoked_at write is discarded. Expiry is recomputed from
-  timestamps on every request, so behaviour is correct; the persisted flag is
-  cosmetic. Revisit when a command handler owns read-path session maintenance.
-- P11C-08 OPEN. RoleRepository.replace_permissions still uses a Core DELETE. No
-  RolePermission ORM objects are loaded on that path today, so no staleness is
-  observed. Audit before adding any caller that loads those rows.
+- P11C-07 OPEN — SUPERSEDED by the FIXED entry below. validate_session revokes an
+  expired session but read-only requests never commit, so that revoked_at write is
+  discarded. Expiry is recomputed from timestamps on every request, so behaviour is
+  correct; the persisted flag is cosmetic. Revisit when a command handler owns
+  read-path session maintenance.
+- P11C-08 OPEN — SUPERSEDED by the FIXED entry below. RoleRepository.replace_permissions
+  still uses a Core DELETE. No RolePermission ORM objects are loaded on that path
+  today, so no staleness is observed. Audit before adding any caller that loads
+  those rows.
 
 - P11C-07 FIXED. Read-only requests discarded expiry-driven session revocation because
   no command handler committed. Added application/commands/session.py, which owns that
@@ -239,18 +241,22 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 - P15-09 OPEN — PRE-CLOSE VALIDATORS. Zero pre-close validators are registered.
   Closing records `pre_close_validators: []`. Future accounting/operational modules
   MUST register validators; no reconciliation success is currently claimed.
-- P15-10 OPEN — ARCHITECTURE DRIFT (pre-existing, from P1.3).
-  `org/api/routes.py` converts domain errors to HTTPException, bypassing the central
-  RFC 9457 problem+json handler that iam, fiscal, and config use. Not silently changed
-  during P1.5.
-- P15-11 OPEN — ORM/MIGRATION DRIFT (pre-existing, from P1.4). The AuditEvent ORM model
-  omits the category CHECK constraint; migration 0009/0012 owns it. R7-class drift.
+- P15-10 OPEN — SUPERSEDED by Batch L P1R-L4 CLOSED. The claim that org API routes
+  bypass the central RFC 9457 handler was FALSE: Starlette dispatches HTTPException to
+  the shared handler. The real defect was domain-code loss, fixed by Batch K. This
+  OPEN entry remains as historical record; the Batch L entry is authoritative.
+- P15-11 OPEN — SUPERSEDED by Batch L P1R-L5 CLOSED. AuditEvent ORM category CHECK
+  constraint exists via migration 0017 (ck_audit_event_category) and batch D; the
+  historical omission was fixed before P1.5 authoring. This OPEN entry remains as
+  historical record; the Batch L entry is authoritative.
 - P15-12 OPEN — DECLARED LIMITATION. org, fiscal, and config command handlers return
   ORM objects; routes convert via application queries. Keeps infrastructure out of
   routes but leaks ORM types upward. Full DTO-only returns is a later refinement.
-- P15-13 OPEN — AUDIT GAP (pre-existing, from P1.4). `auth.account.locked` is defined
-  in the audit catalogue but never emitted; service.login raises a generic
-  AuthenticationError so lockout is not separable at the command layer.
+- P15-13 OPEN — SUPERSEDED by Batch L P1R-L6 CLOSED and Finding 3 threshold-crossing
+  semantics. `auth.account.locked` IS defined in the catalogue and IS emitted by
+  `commands/auth.py` when `AccountLockedError` is raised; the lockout now fires only at
+  threshold crossing (Finding 3). This OPEN entry remains as historical record; the
+  Batch L entry and Finding 3 remediation are authoritative.
 - P15-14 OPEN — AUDIT POLICY. Audit-query access is deliberately NOT audited in P1.4
   to remove recursion risk. Revisit if audit-read access itself must be traceable.
 
@@ -510,9 +516,11 @@ with a clear error rather than silently inventing roles.
 - P1R-L9 OPEN — OWNER DECISION. GET /api/v1/config/keys has no authentication
   dependency. It exposes registered key NAMES only, never values. Confirm this
   is intended, or require config:organization.read.
-- P1R-L10 OPEN. Duplicate historical entries remain in this file (P11C-07/08 and
-  P12R-01 appear as both OPEN and FIXED). Kept as an append-only record; the
-  FIXED entry is authoritative. Not silently rewritten.
+- P1R-L10 CLOSED — RESOLVED BY FINDING 7 (2026-12-19). Duplicate historical entries
+  reconciled in place above: P11C-07/P11C-08 and P15-10/P15-11/P15-13 each carry an
+  explicit "SUPERSEDED by" note; the FIXED/Batch L entry is authoritative for each.
+  The append-only record is unchanged; stale OPEN entries are marked rather than
+  deleted.
 - P1R-B5a STILL OPEN. handle_revoke_membership is not idempotent: revoking an
   already-inactive membership emits a second audit event. Deferred from Batch D;
   changing it alters ADR-021 command semantics and needs an owner decision.

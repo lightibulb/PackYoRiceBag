@@ -43,14 +43,26 @@ Phase 2 purges neither `uploaded` nor `preview_ready`, nor `approved` nor
 `processing`. This is enforced in `PURGEABLE_JOB_STATUSES` and verified by the
 apply script's D10 compliance check.
 
-## D11 — evidence required before the row may change state
+## Deployment lifecycle status (Finding 7b clarification)
 
-1. The verified production ingress configuration (not the example file).
-2. Deployment evidence showing that configuration is live.
-3. `scripts/verify_ingress_limit.py` output run **against the deployed ingress**.
+Deployment artifacts described in architecture docs are a PLANNED target stack, not
+yet present in this repository snapshot:
 
-Until all three are recorded, production body-size protection is **unverified**.
-Application middleware alone is not production protection.
+- No `Dockerfile`, no Compose files (`docker-compose.yml`, `compose.cloud.yml`,
+  `compose.onprem.yml`), no `worker.py`, no frontend SPA, no e2e Playwright suite.
+- `deploy/Caddyfile.example` exists only as a non-deployed ingress template; it is
+  referenced by `PHASE2-DECISIONS.md` D11 as production ingress protection to be
+  verified via `scripts/verify_ingress_limit.py` against a deployed HTTPS endpoint.
+- ADR-013 (single-host Docker Compose: caddy/app/worker/postgres) remains Proposed
+  pending host-profile validation (cloud VPS vs on-prem mini-PC + UPS).
+- P0.1 D13 / P0.2 D2-D4 / P0.F F-01/F-03 describe the intended end-to-end lifecycle;
+  none of the runtime deployment pieces have been built or deployed yet.
+
+Production body-size protection remains UNVERIFIED until the ingress configuration is
+deployed and `scripts/verify_ingress_limit.py` exits 0 against the deployed endpoint.
+CI least-privilege role/grant assertions prove test-database configuration, not a
+production deployment. This status does not block Phase 3 entry; Phase 3 entry is
+blocked by D12 branch-level authorization only.
 
 ## D12 — required before Phase 3 begins
 
