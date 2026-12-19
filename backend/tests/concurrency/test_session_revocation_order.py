@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from threading import Event, Thread
+from threading import Event, Thread, current_thread
 
 import pytest
 from sqlalchemy import Engine, text
@@ -96,6 +96,10 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
 
     def paused(self, token_hash):
         row = original(self, token_hash)
+        # Logout now resolves the same hashed token; only the validator's
+        # unlocked pre-read is paused, never the competing logout worker.
+        if current_thread().name != "validator":
+            return row
         reached.set()
         if not release.wait(timeout=40):
             raise RuntimeError("release timed out")
@@ -129,7 +133,7 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
         finally:
             session.close()
 
-    tv = Thread(target=validator)
+    tv = Thread(target=validator, name="validator")
     tv.start()
     tl = None
     try:
