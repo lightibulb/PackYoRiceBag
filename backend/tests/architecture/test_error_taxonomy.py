@@ -18,7 +18,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "pyrb"
 CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$")
-ALLOWED_STATUS = {400, 401, 403, 404, 409, 422, 429, 500, 503}
+ALLOWED_STATUS = {400, 401, 403, 404, 409, 413, 422, 429, 500, 503}
 # AppError is the taxonomy ROOT; its code is the default inherited by subclasses
 # that do not declare their own. UnexpectedError deliberately restates it.
 ROOT_CLASS = "AppError"

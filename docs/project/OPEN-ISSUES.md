@@ -862,7 +862,9 @@ with a clear error rather than silently inventing roles.
 
 - P25-13 FIXED. ImportFileTooLargeError used HTTP 413, which is not in the
   approved status set enforced by test_error_taxonomy. Changed to 422. The gate
-  was NOT widened; oversize files are still rejected.
+  was NOT widened at that time; oversize files are still rejected. Later the
+  request-body-limit remediation added 413 to the approved set for
+  platform.request_body_too_large; ImportFileTooLargeError remains 422.
 - P25-14 FIXED. test_malformed_files_rejected expected b"code\nA\n" to fail. A
   one-column header plus one data row is WELL-FORMED CSV; the parser was right.
   Replaced with a header-only file and added a positive pin for the valid case.
@@ -1219,9 +1221,10 @@ with a clear error rather than silently inventing roles.
   docs/project/F03-SCENARIO-EVIDENCE.md. No implementation change was required.
 - P2C-02 (D11) FIXED. verify_ingress_limit.py returned exit 0 for an
   application-only 422 and accepted a loopback 413 as PASS. Both could be read as
-  ingress verification. Exit 0 now means 413 from a non-loopback https origin
-  ONLY; application-only and loopback results exit 2 (NOT_PROVEN). D11 remains
-  OPEN until a real deployed probe exits 0.
+  ingress verification. Exit 0 means 413 from a non-loopback https origin
+  WITHOUT the application problem code; application-only rejections (now 413
+  with platform.request_body_too_large) and loopback results exit 2 (NOT_PROVEN).
+  D11 remains OPEN until a real deployed probe exits 0.
 - P2C-03 (D10) FIXED. The circular gate is removed: D12 is the Phase 3 ENTRY gate;
   D10 is a FEATURE gate within Phase 3. Policy values unchanged.
 - P2C-04 (F04) OPEN. The retention capability is registered and enforced, but the

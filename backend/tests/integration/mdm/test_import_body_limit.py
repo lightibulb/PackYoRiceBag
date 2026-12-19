@@ -33,9 +33,11 @@ def test_oversized_body_rejected_and_no_job_created(db_settings, db_engine) -> N
             content=b"x" * (MAX_FILE_BYTES + 1),
             headers={"Content-Type": "text/csv"},
         )
-        assert response.status_code == 422, response.status_code
+        assert response.status_code == 413, response.status_code
         assert response.json()["code"] == "platform.request_body_too_large"
         assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.headers["x-request-id"]
+        assert response.json()["instance"] == response.headers["x-request-id"]
     finally:
         client.__exit__(None, None, None)
     session = factory()
@@ -61,8 +63,9 @@ def test_chunked_oversized_body_rejected(db_settings) -> None:
             content=chunks(),
             headers={"Content-Type": "text/csv"},
         )
-        assert response.status_code == 422
+        assert response.status_code == 413
         assert response.json()["code"] == "platform.request_body_too_large"
+        assert response.json()["instance"] == response.headers["x-request-id"]
     finally:
         client.__exit__(None, None, None)
 
@@ -77,8 +80,26 @@ def test_body_at_limit_is_not_rejected_by_the_middleware(db_settings) -> None:
             content=b"z" * MAX_FILE_BYTES,
             headers={"Content-Type": "text/csv"},
         )
-        assert response.status_code != 422 or (
+        assert response.status_code != 413 or (
             response.json().get("code") != "platform.request_body_too_large"
         )
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_oversized_delete_body_is_bounded_and_correlated(db_settings) -> None:
+    """DELETE routes with parsed bodies are bounded by the same middleware."""
+    client = _client(db_settings)
+    try:
+        response = client.request(
+            "DELETE",
+            "/api/v1/config/values",
+            json={"key": "x" * (MAX_FILE_BYTES + 1)},
+        )
+        assert response.status_code == 413, response.status_code
+        body = response.json()
+        assert body["code"] == "platform.request_body_too_large"
+        assert response.headers["x-request-id"]
+        assert body["instance"] == response.headers["x-request-id"]
     finally:
         client.__exit__(None, None, None)

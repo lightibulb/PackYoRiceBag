@@ -53,4 +53,5 @@ Phase 3 delivery requirements for D10:
 **D11 production ingress verification** is a deployment action. It does not block
 Phase 3 design or entry, but production body-size protection remains **unverified**
 until `scripts/verify_ingress_limit.py` exits **0** against the deployed https
-endpoint. Exit 2 (application-only 422, or loopback 413) does not close it.
+endpoint. Exit 2 (application-only 413 with platform.request_body_too_large,
+or loopback 413) does not close it.

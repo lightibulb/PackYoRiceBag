@@ -293,3 +293,27 @@ Migration head: **0032**. Permission registry: **78**.
 
 Recorded only after the verifier confirmed the run belongs to this commit.
 Supersedes earlier PENDING entries for `ee40077e68eda866f188dbc0375e04ed3e0b48d7` only.
+
+## Request-body-limit and correlation hardening (2026-12-19)
+Migration head: **0032**. Permission registry: **78**.
+
+- Request-body limiting now applies to every HTTP method, including
+  `DELETE /api/v1/config/values` whose parsed JSON body was previously
+  unbounded by application middleware. Content-Length and chunked bodies are
+  capped at 1 MiB and bounded bodies are replayed unchanged to the route.
+- Rejections return HTTP **413** with the RFC 9457 problem code
+  `platform.request_body_too_large`; the approved error-taxonomy status set now
+  includes 413. `ImportFileTooLargeError` remains 422.
+- `RequestBodyLimitMiddleware` is registered inside `RequestContextMiddleware`
+  so rejections carry the correlation ID, echo `X-Request-ID`, set `instance`
+  to the correlation ID, and emit an `http.request` access log. The access log
+  is now emitted before resetting the correlation context so its
+  `correlation_id` is populated.
+- `scripts/verify_ingress_limit.py` still treats only a non-loopback HTTPS 413
+  without the application problem code as ingress evidence; an application-only
+  413 (or legacy 422) exits 2. Deployment docs updated accordingly.
+- Local checks executed: compileall, ruff check/format, and
+  `495 passed` across architecture/unit tests including new middleware and
+  ingress-classification regressions. DB-marked integration tests (including
+  the updated body-limit suite) remain CI-authoritative because PostgreSQL,
+  `argon2`, and `psycopg` are unavailable locally.

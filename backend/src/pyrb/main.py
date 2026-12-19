@@ -77,10 +77,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if resolved.app.docs_enabled else None,
     )
     application.state.settings = resolved
-    application.add_middleware(RequestContextMiddleware)
 
     # F6: hard body limit BEFORE route buffering (1 MiB, matches the CSV cap).
+    # Registered first so RequestContextMiddleware is outermost: oversized-body
+    # rejections still get correlation context, X-Request-ID, and an access log.
     application.add_middleware(RequestBodyLimitMiddleware, max_bytes=1_048_576)
+    application.add_middleware(RequestContextMiddleware)
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(iam_router)

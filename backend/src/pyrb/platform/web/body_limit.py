@@ -7,10 +7,14 @@ whole body before the parser's 1 MiB check could reject it. This middleware:
   * otherwise reads at most max_bytes + 1 and rejects WITHOUT invoking the app,
     so no import job or partial data can be created;
   * replays the bounded body to the app, which covers chunked/streamed requests
-    where Content-Length is absent or wrong.
+    where Content-Length is absent or wrong;
+  * applies to every HTTP method, including DELETE routes that parse a body.
 
 Memory is bounded by the limit itself. This is defence in depth: a hard ingress
 limit is still REQUIRED in production (deploy/Caddyfile.example).
+
+Registered inside RequestContextMiddleware so a rejection carries the request
+correlation id, X-Request-ID response header, and access log event.
 """
 
 from __future__ import annotations
@@ -18,13 +22,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from pyrb.platform.errors import AppError
-
-_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+from pyrb.platform.errors import PROBLEM_CONTENT_TYPE, AppError, problem_document
+from pyrb.platform.log import get_correlation_id
 
 
 class RequestBodyTooLargeError(AppError):
-    status_code = 422
+    status_code = 413
     code = "platform.request_body_too_large"
     title = "Request Body Too Large"
     safe_detail = "The request body exceeds the maximum supported size."
@@ -40,23 +43,22 @@ def _content_length(scope: dict[str, Any]) -> int | None:
     return None
 
 
-async def _reject(send: Any, scope: dict[str, Any], limit: int) -> None:
+async def _reject(send: Any) -> None:
     payload = json.dumps(
-        {
-            "type": "about:blank",
-            "title": RequestBodyTooLargeError.title,
-            "status": RequestBodyTooLargeError.status_code,
-            "detail": RequestBodyTooLargeError.safe_detail,
-            "code": RequestBodyTooLargeError.code,
-            "instance": scope.get("path", ""),
-        }
+        problem_document(
+            status=RequestBodyTooLargeError.status_code,
+            title=RequestBodyTooLargeError.title,
+            detail=RequestBodyTooLargeError.safe_detail,
+            code=RequestBodyTooLargeError.code,
+            instance=get_correlation_id(),
+        )
     ).encode("utf-8")
     await send(
         {
             "type": "http.response.start",
             "status": RequestBodyTooLargeError.status_code,
             "headers": [
-                (b"content-type", b"application/problem+json"),
+                (b"content-type", PROBLEM_CONTENT_TYPE.encode("ascii")),
                 (b"content-length", str(len(payload)).encode("ascii")),
             ],
         }
@@ -70,12 +72,12 @@ class RequestBodyLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http" or scope.get("method") not in _BODY_METHODS:
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         declared = _content_length(scope)
         if declared is not None and declared > self.max_bytes:
-            await _reject(send, scope, self.max_bytes)
+            await _reject(send)
             return
         body = bytearray()
         more = True
@@ -85,7 +87,7 @@ class RequestBodyLimitMiddleware:
                 return
             body.extend(message.get("body", b""))
             if len(body) > self.max_bytes:
-                await _reject(send, scope, self.max_bytes)
+                await _reject(send)
                 return
             more = message.get("more_body", False)
         payload = bytes(body)

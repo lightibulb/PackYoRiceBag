@@ -4,6 +4,7 @@
 | Class | HTTP | Code example | Logged | Stack to client |
 |---|---|---|---|---|
 | RequestValidationError | 422 | validation.invalid_field | INFO | no |
+| RequestBodyTooLargeError | 413 | platform.request_body_too_large | access log INFO | no |
 | DomainRuleViolation | 409 | inventory.insufficient_available | INFO/WARNING | no |
 | AuthorizationError | 403 (401 unauth) | iam.forbidden | WARNING | no |
 | NotFoundError | 404 | procurement.receipt_not_found | INFO | no |
@@ -15,7 +16,8 @@
 
 Stable machine codes namespaced by module; human message separate; details may carry field errors
 but never internals; domain errors are expected flow (no stack spam); infra errors get full stack
-in logs/tracker only.
+in logs/tracker only. Request-body-limit rejections run inside the correlation middleware and use
+the same RFC 9457 shape, correlation id (`instance`), and `X-Request-ID` header.
 
 ## API error format (RFC 9457 problem+json)
 Fields: type, title, status, detail (safe human text), code (machine), instance (correlation id),

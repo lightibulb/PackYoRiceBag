@@ -54,13 +54,15 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
-            reset_correlation_id(token)
-            logger.info(
-                "http.request",
-                extra={
-                    "method": scope["method"],
-                    "path": scope["path"],
-                    "status_code": status_code,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-                },
-            )
+            try:
+                logger.info(
+                    "http.request",
+                    extra={
+                        "method": scope["method"],
+                        "path": scope["path"],
+                        "status_code": status_code,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+            finally:
+                reset_correlation_id(token)

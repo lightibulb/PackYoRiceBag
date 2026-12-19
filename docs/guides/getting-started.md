@@ -230,9 +230,10 @@ outer defence and is required in production.
 
     python scripts/verify_ingress_limit.py --base-url https://erp.example.com
 
-PASS with HTTP 413 means the ingress rejected it. HTTP 422 with
-platform.request_body_too_large means only the application layer fired: configure
-the ingress and re-run. Anything else is a FAIL.
+PASS with HTTP 413 means the ingress rejected it without an application problem
+code. HTTP 413 (or legacy HTTP 422) with platform.request_body_too_large means
+only the application layer fired: configure the ingress and re-run. Anything
+else is a FAIL.
 
 ## Pool capacity for imports (P2RES §10)
 Import execution holds TWO connections: the work Session keeps one after
