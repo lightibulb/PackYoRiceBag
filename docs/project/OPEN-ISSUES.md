@@ -1210,3 +1210,22 @@ with a clear error rather than silently inventing roles.
 - P2CLOSE-04 (F08/F09). PHASE2-CLOSURE.md rewritten as the single authoritative
   statement; contradictory appended verdicts removed. CLI emits structured
   counters and meaningful exit codes; daily off-peak cron documented.
+
+- P2C-01 (F03) FIXED. test_scenario_c_purge_and_execution_contend actually called
+  handle_approve_import. Renamed to ..._approval_contend and a genuine
+  purge-versus-EXECUTION race added. The reachable overlap is that 'failed' and
+  'completed_with_errors' are in BOTH purge-eligible and executable sets. Both
+  orderings are tested sequentially plus one barrier race; see
+  docs/project/F03-SCENARIO-EVIDENCE.md. No implementation change was required.
+- P2C-02 (D11) FIXED. verify_ingress_limit.py returned exit 0 for an
+  application-only 422 and accepted a loopback 413 as PASS. Both could be read as
+  ingress verification. Exit 0 now means 413 from a non-loopback https origin
+  ONLY; application-only and loopback results exit 2 (NOT_PROVEN). D11 remains
+  OPEN until a real deployed probe exits 0.
+- P2C-03 (D10) FIXED. The circular gate is removed: D12 is the Phase 3 ENTRY gate;
+  D10 is a FEATURE gate within Phase 3. Policy values unchanged.
+- P2C-04 (F04) OPEN. The retention capability is registered and enforced, but the
+  end-to-end org-admin BOOTSTRAP grant is still undemonstrated. The bootstrap
+  entry point is not visible to the authoring agent; scripts/discover_org_bootstrap.py
+  prints the real candidates so an exact test can be written. No test was
+  fabricated against a guessed API.

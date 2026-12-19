@@ -1,64 +1,56 @@
-# Phase 3 entry gates
+# Phase 3 gates
 
-Phase 3 (procurement / paddy intake, then inventory) **must not begin** until
-both gates below are satisfied. Neither may be waived silently, and neither is
-satisfied by documentation alone.
+Two different kinds of gate. They must not be conflated.
 
-## GATE-1 — Branch-level authorization architecture (D12 / ADR-025)
+## ENTRY GATE — D12 branch-level authorization (HARD)
 
-ADR-025 formally deferred branch-scoped authorization. Organization-level
-authorization is **not** branch-level security; `branch_id` filters in read APIs
-are **not** security boundaries.
+**Phase 3 procurement/inventory work may not begin until this is approved.**
 
-Before Phase 3 implementation, produce an **approved** architecture covering all
-seven areas:
+ADR-025 deferred branch-scoped authorization. Organization-level authorization is
+not branch-level security; `branch_id` filters in read APIs are not security
+boundaries.
 
-1. **Membership / assignment** — how a user is bound to a branch, and by whom.
-2. **Active branch context** — how the acting branch is established and validated
-   server-side, never trusted from the client.
-3. **Permission evaluation** — deny-by-default resolution of branch-scoped
-   grants, and how they compose with organization-wide capabilities.
-4. **Query enforcement** — every read and write bounded by the authorized branch
-   set, not merely filtered.
-5. **System operations** — how platform/system actors and maintenance tasks
-   behave under branch scoping.
-6. **Migration strategy** — expand-contract path from organization-only grants,
-   preserving existing authority without silent widening.
-7. **Cross-branch isolation testing** — negative tests proving a user cannot read
-   or mutate another branch's data, including nested resources and direct
-   application-handler invocation.
+An **approved** architecture must cover all seven areas:
 
-**Rejected shortcuts:** endpoint-level checks only; treating an org-wide grant as
-branch authority; declaring the gate satisfied because organization isolation
-tests pass.
+1. Branch membership and assignment.
+2. Server-validated active branch context.
+3. Deny-by-default branch permission evaluation.
+4. Query enforcement for every read and write, bounded by the authorized branch set.
+5. System operations and privileged workflows.
+6. Migration strategy preserving existing authority without silent widening.
+7. Cross-branch isolation tests, including nested resources and direct handler
+   invocation.
 
-## GATE-2 — Abandoned-import expiration (D10)
+Rejected shortcuts: endpoint-only checks; treating an org-wide grant as branch
+authority; declaring the gate met because organization isolation tests pass.
 
-The 90-day abandonment window is **owner-approved policy** but **not implemented**.
-Phase 2 deliberately retains `uploaded` and `preview_ready` payloads indefinitely
-because purging them previously left jobs unusable.
+Status: **OPEN**. A proposal is not an approval.
 
-Phase 3 must implement and document:
+## FEATURE GATE — D10 abandoned-import expiration (WITHIN Phase 3)
 
-1. An explicit **terminal `expired` job transition** — a real lifecycle state,
-   not a status invented to mask an inconsistency.
-2. **Auditable expiration** — actor/system identity, scope, timestamp and outcome
-   recorded in the canonical audit trail, in the same transaction as the
-   transition.
-3. **Lifecycle-safe concurrency control** — expiration must serialize with
-   preview, approval and execution using the established lock order, so a job
-   can never become executable after its payload is removed.
-4. **Preservation of job and audit metadata** — only raw payload bytes are
-   removed. `ImportJob`, `ImportRow` and audit events are never deleted.
-5. A forward-only migration following the repository's numbering and
-   expand-contract policy, tested on fresh **and** populated databases.
+**This is NOT an entry gate.** D10's implementation *is* Phase 3 work, so
+requiring it before Phase 3 would be circular. The previous wording was wrong
+and is corrected here.
 
-Until GATE-2 ships, the Phase 2 interim behaviour stands and must be described
-accurately in operator documentation.
+- The 90-day abandonment window is **owner-approved policy**.
+- Its implementation is **scheduled inside Phase 3**.
+- It must be completed and verified **before any Phase 3 feature is enabled that
+  relies on automatic abandonment expiry**.
+- Until then, Phase 2 semantics apply: `uploaded` and `preview_ready` payloads are
+  retained indefinitely, and no `expired` state exists.
 
-## Not a Phase 3 gate, but still open
+Phase 3 delivery requirements for D10:
 
-**D11 — production ingress verification.** This is a deployment action, not an
-architecture deliverable. It does not block Phase 3 design work, but production
-body-size protection remains **unverified** until the deployed ingress probe
-passes. See `docs/project/PHASE2-DECISIONS.md`.
+1. An explicit terminal `expired` job transition — a real lifecycle state.
+2. Auditable expiration in the same transaction as the transition.
+3. Lifecycle-safe concurrency using the established lock order.
+4. Preservation of `ImportJob`, `ImportRow` and audit metadata; only payload bytes
+   are removed.
+5. A forward-only migration tested on fresh **and** populated databases.
+
+## Not a Phase 3 gate
+
+**D11 production ingress verification** is a deployment action. It does not block
+Phase 3 design or entry, but production body-size protection remains **unverified**
+until `scripts/verify_ingress_limit.py` exits **0** against the deployed https
+endpoint. Exit 2 (application-only 422, or loopback 413) does not close it.

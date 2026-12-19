@@ -138,8 +138,12 @@ def test_scenario_b_approval_first_then_purge_skips(db_engine) -> None:
         session.close()
 
 
-def test_scenario_c_purge_and_execution_contend(db_engine) -> None:
-    """Whatever interleaves, an expired job must never become executable."""
+def test_scenario_c_purge_and_approval_contend(db_engine) -> None:
+    """Purge contends with APPROVAL (not execution).
+
+    Renamed: this test calls handle_approve_import. The genuine
+    purge-versus-EXECUTION race lives in test_retention_execution_race.py.
+    """
     factory, ctx = _seed(db_engine)
     session = factory()
     try:

@@ -56,3 +56,17 @@ Application middleware alone is not production protection.
 
 See `docs/project/PHASE3-GATES.md`. Superficial endpoint-level checks do not
 satisfy this gate, and it may not be silently waived.
+
+## D10-SEQ-CORRECTION (gate sequencing)
+
+D10 previously appeared as a Phase 3 **entry** prerequisite while its
+implementation was itself deferred to Phase 3 — a circular gate. Corrected:
+
+- **Phase 3 ENTRY gate: D12 only.**
+- **D10 is a FEATURE gate inside Phase 3.** It must be completed and verified
+  before any Phase 3 feature that relies on automatic abandonment expiry is
+  enabled. Until then Phase 2 semantics apply.
+
+The 90-day policy is unchanged and remains owner-approved. The 30-day window for
+retryable rows in terminal jobs is unchanged. No `expired` state exists in
+Phase 2 and none is introduced by this patch.

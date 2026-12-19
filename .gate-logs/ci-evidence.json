@@ -1,8 +1,8 @@
 {
-  "run_id": "49796098049",
-  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/49796098049",
-  "run_sha": "ee40077e68eda866f188dbc0375e04ed3e0b48d7",
-  "expected_head": "ee40077e68eda866f188dbc0375e04ed3e0b48d7",
+  "run_id": "50467842698",
+  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/50467842698",
+  "run_sha": "80eb17927bd3661ee7af77405c5d50c01eb368e6",
+  "expected_head": "80eb17927bd3661ee7af77405c5d50c01eb368e6",
   "conclusion": "success",
   "status": "completed",
   "junit_artifacts": true,
@@ -20,12 +20,17 @@
     "test_location_concurrency",
     "test_retention_lifecycle",
     "test_retention_concurrency",
+    "test_retention_execution_race",
     "test_import_parity_extra",
     "test_import_lock_capacity",
     "test_retention_cli_cookies"
   ],
-  "missing_suites": [],
+  "missing_suites": [
+    "test_retention_execution_race"
+  ],
   "marker_union_gate_observed": true,
-  "verification": "FULL",
-  "failures": []
+  "verification": "FAIL",
+  "failures": [
+    "1 required suite(s) absent from junit"
+  ]
 }
