@@ -92,16 +92,16 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     errors: list[BaseException] = []
     logout_errors: list[BaseException] = []
 
-    original = SessionRepository.get_by_id
+    original = SessionRepository.get_by_token_hash
 
-    def paused(self, sid):
-        row = original(self, sid)
+    def paused(self, token_hash):
+        row = original(self, token_hash)
         reached.set()
         if not release.wait(timeout=40):
             raise RuntimeError("release timed out")
         return row
 
-    monkeypatch.setattr(SessionRepository, "get_by_id", paused)
+    monkeypatch.setattr(SessionRepository, "get_by_token_hash", paused)
 
     def validator() -> None:
         session = factory()
