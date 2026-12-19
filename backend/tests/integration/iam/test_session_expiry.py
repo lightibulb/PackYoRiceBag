@@ -53,12 +53,12 @@ def _make_service(db_engine: Engine) -> tuple[AuthService, SASession]:
 def test_idle_expired_session_is_rejected(db_engine: Engine, auth_user: User) -> None:
     service, session = _make_service(db_engine)
     try:
-        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        sess, token, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
         session.commit()
         sess.idle_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         session.commit()
         with pytest.raises(SessionExpiredError):
-            service.validate_session(sess.id, None, False)
+            service.validate_session(token, None, False)
     finally:
         session.close()
 
@@ -67,12 +67,12 @@ def test_idle_expired_session_is_rejected(db_engine: Engine, auth_user: User) ->
 def test_revoked_session_is_rejected(db_engine: Engine, auth_user: User) -> None:
     service, session = _make_service(db_engine)
     try:
-        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        sess, token, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
         session.commit()
         service.logout(sess.id)
         session.commit()
         with pytest.raises(SessionExpiredError):
-            service.validate_session(sess.id, None, False)
+            service.validate_session(token, None, False)
     finally:
         session.close()
 
@@ -82,7 +82,7 @@ def test_revocation_is_visible_before_commit(db_engine: Engine, auth_user: User)
     """Regression: a bulk UPDATE left the identity map stale, hiding revocation."""
     service, session = _make_service(db_engine)
     try:
-        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        sess, _, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
         session.commit()
         service.logout(sess.id)
         assert sess.revoked_at is not None
@@ -96,7 +96,7 @@ def test_second_logout_preserves_first_revocation_instant(
 ) -> None:
     service, session = _make_service(db_engine)
     try:
-        sess, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
+        sess, _, _, _ = service.login(auth_user.login_identity, "expiry-password", None, None)
         session.commit()
         service.logout(sess.id)
         session.commit()

@@ -37,7 +37,6 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             body = json.dumps(
                 {
-                    "session_id": "sid",
                     "csrf_token": "tok",
                     "user_id": "uid",
                     "display_name": "Op",

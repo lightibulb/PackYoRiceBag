@@ -112,9 +112,7 @@ def test_lock_event_is_emitted_only_when_threshold_is_crossed(db_engine: Engine)
                     ip_address=None,
                 )
             events = (
-                session.execute(
-                    select(AuditEvent).where(AuditEvent.action == AUTH_ACCOUNT_LOCKED)
-                )
+                session.execute(select(AuditEvent).where(AuditEvent.action == AUTH_ACCOUNT_LOCKED))
                 .scalars()
                 .all()
             )
@@ -177,7 +175,7 @@ def test_successful_login_resets_counter(db_engine: Engine) -> None:
         with pytest.raises(AuthenticationError):
             service.login(identity, "wrong", None, None)
         session.commit()
-        _, _, user = service.login(identity, CORRECT, None, None)
+        _, _, _, user = service.login(identity, CORRECT, None, None)
         session.commit()
         assert user.failed_login_count == 0
         assert user.locked_until is None

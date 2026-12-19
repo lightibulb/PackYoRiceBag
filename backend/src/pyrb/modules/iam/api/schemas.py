@@ -13,7 +13,6 @@ class LoginRequest(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    session_id: uuid.UUID
     csrf_token: str
     user_id: uuid.UUID
     display_name: str

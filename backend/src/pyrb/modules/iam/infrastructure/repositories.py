@@ -72,6 +72,10 @@ class SessionRepository:
     def get_by_id(self, session_id: uuid.UUID) -> SessionModel | None:
         return self._session.get(SessionModel, session_id)
 
+    def get_by_token_hash(self, token_hash: str) -> SessionModel | None:
+        stmt = select(SessionModel).where(SessionModel.token_hash == token_hash)
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def get_by_id_for_update(self, session_id: uuid.UUID) -> SessionModel | None:
         """Lock and refresh the session row so callers decide on current state."""
         stmt = (

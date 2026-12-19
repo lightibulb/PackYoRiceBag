@@ -57,7 +57,7 @@ def test_platform_deactivation_revokes_sessions_and_reactivation_does_not_revive
         iam_kit.membership(target, iam_org_id)
 
         service = _service(session)
-        sess, _, _ = service.login(target.login_identity, PASSWORD, None, None)
+        sess, old_token, _, _ = service.login(target.login_identity, PASSWORD, None, None)
         session.commit()
         old_id = sess.id
 
@@ -70,7 +70,7 @@ def test_platform_deactivation_revokes_sessions_and_reactivation_does_not_revive
         )
 
         with pytest.raises(SessionExpiredError):
-            service.validate_session(old_id, None, False)
+            service.validate_session(old_token, None, False)
 
         activate_ctx = _platform_context(actor.id, activate=True)
         platform_users.handle_platform_set_user_active(
@@ -81,12 +81,12 @@ def test_platform_deactivation_revokes_sessions_and_reactivation_does_not_revive
         )
 
         with pytest.raises(SessionExpiredError):
-            service.validate_session(old_id, None, False)
+            service.validate_session(old_token, None, False)
 
-        new_sess, _, _ = service.login(target.login_identity, PASSWORD, None, None)
+        new_sess, new_token, _, _ = service.login(target.login_identity, PASSWORD, None, None)
         session.commit()
 
-        user, _ = service.validate_session(new_sess.id, None, False)
+        user, _ = service.validate_session(new_token, None, False)
         assert user.id == target.id
         assert new_sess.id != old_id
     finally:
@@ -121,7 +121,7 @@ def test_platform_deactivation_rollback_leaves_user_and_sessions_untouched(
         target_id = target.id
 
         service = _service(session)
-        sess, _, _ = service.login(target.login_identity, PASSWORD, None, None)
+        sess, _, _, _ = service.login(target.login_identity, PASSWORD, None, None)
         session.commit()
         session_id = sess.id
 

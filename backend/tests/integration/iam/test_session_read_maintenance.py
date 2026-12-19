@@ -45,7 +45,7 @@ def test_read_only_expiry_persists_revocation(db_engine: Engine) -> None:
             max_failed_attempts=100,
             lockout_duration=timedelta(minutes=1),
         )
-        sess, _, _ = service.login(
+        sess, session_token, _, _ = service.login(
             user.login_identity,
             "read-password",
             None,
@@ -61,7 +61,7 @@ def test_read_only_expiry_persists_revocation(db_engine: Engine) -> None:
             handle_validate_session(
                 session,
                 security,
-                session_id=session_id,
+                session_token=session_token,
                 csrf_token=None,
                 is_state_changing=False,
             )

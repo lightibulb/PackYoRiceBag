@@ -75,6 +75,7 @@ class User(Base):
 class Session(Base):
     __tablename__ = "session"
     __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_session_token_hash"),
         Index("ix_session_user_id", "user_id"),
         {"schema": "iam"},
     )
@@ -85,6 +86,7 @@ class Session(Base):
         ForeignKey("iam.user.id", name="fk_session_user", ondelete="CASCADE"),
         nullable=False,
     )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     csrf_token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)

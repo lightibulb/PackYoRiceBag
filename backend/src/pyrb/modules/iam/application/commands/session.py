@@ -11,8 +11,6 @@ command handler owns that transaction and commits the sliding-expiry update with
 
 from __future__ import annotations
 
-import uuid
-
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.config import SecuritySettings
@@ -24,13 +22,13 @@ def handle_validate_session(
     session: SASession,
     security: SecuritySettings,
     *,
-    session_id: uuid.UUID,
+    session_token: str,
     csrf_token: str | None,
     is_state_changing: bool,
 ) -> Principal:
     service = build_auth_service(session, security)
     try:
-        user, _ = service.validate_session(session_id, csrf_token, is_state_changing)
+        user, _ = service.validate_session(session_token, csrf_token, is_state_changing)
     except SessionExpiredError:
         # Persist the expiry-driven revocation; no business command will run.
         session.commit()

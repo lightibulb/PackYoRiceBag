@@ -1,9 +1,9 @@
 """Operator CLI: invoke the authenticated payload-retention endpoint.
 
-P2RES §6. The login response body carries session_id / csrf_token / user_id /
-display_name -- NOT a session cookie. The session cookie arrives in Set-Cookie.
-The previous version read a nonexistent body field and discarded response
-headers, so the protected call could not authenticate.
+P2RES §6. The login response body carries csrf_token / user_id / display_name
+and the HttpOnly session cookie arrives in Set-Cookie (never in the body). The
+previous version read a nonexistent body field and discarded response headers,
+so the protected call could not authenticate.
 
 This version uses http.cookiejar.CookieJar with HTTPCookieProcessor, so the real
 Set-Cookie is captured and replayed automatically to the SAME origin. Redirects

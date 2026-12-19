@@ -94,6 +94,16 @@ def _hash_csrf(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _hash_session_token(token: str) -> str:
+    """Store/look up only a digest of the high-entropy session bearer token."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _generate_session_token() -> tuple[str, str]:
+    token = secrets.token_urlsafe(32)
+    return token, _hash_session_token(token)
+
+
 def _generate_csrf_token() -> tuple[str, str]:
     token = secrets.token_urlsafe(32)
     return token, _hash_csrf(token)
@@ -123,7 +133,7 @@ class AuthService:
         password: str,
         user_agent: str | None,
         ip_address: str | None,
-    ) -> tuple[SessionModel, str, User]:
+    ) -> tuple[SessionModel, str, str, User]:
         candidate = self._users.get_by_login_identity(login_identity)
         if candidate is None:
             self._verify_against_dummy(password)
@@ -159,10 +169,12 @@ class AuthService:
         user.failed_login_count = 0
         user.locked_until = None
 
+        session_token, token_hash = _generate_session_token()
         csrf_token, csrf_hash = _generate_csrf_token()
         sess = SessionModel(
             id=uuid7(),
             user_id=user.id,
+            token_hash=token_hash,
             csrf_token_hash=csrf_hash,
             user_agent=user_agent,
             ip_address=ip_address,
@@ -173,12 +185,14 @@ class AuthService:
         )
         self._sessions.add(sess)
         self._session.flush()
-        return sess, csrf_token, user
+        return sess, session_token, csrf_token, user
 
     def logout(self, session_id: uuid.UUID) -> None:
         self._sessions.revoke(session_id, datetime.now(UTC))
 
-    def check_logout(self, session_id: uuid.UUID, csrf_token: str | None) -> User | None:
+    def check_logout(
+        self, session_token: str | None, csrf_token: str | None
+    ) -> tuple[User, uuid.UUID] | None:
         """Revoke a live session, requiring CSRF unless it has already expired.
 
         Nonexistent and already-revoked sessions are no-ops so a public logout
@@ -186,11 +200,13 @@ class AuthService:
         CSRF token (logout must still succeed with an expired cookie). Lock
         order stays iam.user before iam.session, as in validate_session.
         """
-        candidate = self._sessions.get_by_id(session_id)
+        if not session_token:
+            return None
+        candidate = self._sessions.get_by_token_hash(_hash_session_token(session_token))
         if candidate is None:
             return None
         user = self._users.get_by_id_for_key_share(candidate.user_id)
-        locked = self._sessions.get_by_id_for_update(session_id)
+        locked = self._sessions.get_by_id_for_update(candidate.id)
         if locked is None or locked.revoked_at is not None:
             return None
         now = datetime.now(UTC)
@@ -201,11 +217,13 @@ class AuthService:
             if not secrets.compare_digest(_hash_csrf(csrf_token), locked.csrf_token_hash):
                 raise CsrfError()
         locked.revoked_at = now
-        return user
+        if user is None:
+            return None
+        return user, locked.id
 
     def validate_session(
         self,
-        session_id: uuid.UUID,
+        session_token: str,
         csrf_token: str | None,
         is_state_changing: bool,
     ) -> tuple[User, SessionModel]:
@@ -215,12 +233,13 @@ class AuthService:
         is the lock an audit-event foreign key takes later in the request, acquired
         early so a concurrent platform deactivation cannot form a cycle.
         """
-        candidate = self._sessions.get_by_id(session_id)
+        candidate = self._sessions.get_by_token_hash(_hash_session_token(session_token))
         if candidate is None or candidate.revoked_at is not None:
             raise SessionExpiredError()
+        session_id = candidate.id
         now = datetime.now(UTC)
         if now >= candidate.absolute_expires_at or now >= candidate.idle_expires_at:
-            self._sessions.revoke(candidate.id, now)
+            self._sessions.revoke(session_id, now)
             raise SessionExpiredError()
         if is_state_changing:
             if csrf_token is None:

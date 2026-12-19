@@ -2,7 +2,7 @@
 # Requires real PostgreSQL. Marker: integration, db.
 from __future__ import annotations
 
-import uuid
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,7 +15,7 @@ from pyrb.main import create_app
 from pyrb.modules.iam.application.auth_service import hasher
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
 from pyrb.modules.iam.infrastructure.models import User
-from pyrb.platform.audit.catalogue import AUTH_LOGOUT
+from pyrb.platform.audit.catalogue import AUTH_LOGIN_SUCCEEDED, AUTH_LOGOUT
 from pyrb.platform.audit.models import AuditEvent
 from pyrb.platform.ids import uuid7
 
@@ -49,6 +49,7 @@ def test_login_success(db_settings: Settings, test_user: User) -> None:
         body = response.json()
         assert body["user_id"] == str(test_user.id)
         assert "csrf_token" in body
+        assert "session_id" not in body
         assert "pyrb_session" in response.cookies
 
 
@@ -81,6 +82,45 @@ def _login(client: TestClient, user: User) -> dict:
     return response.json()
 
 
+def _only_session(db_session: SASession, user: User) -> SessionModel:
+    db_session.expire_all()
+    rows = db_session.scalars(select(SessionModel).where(SessionModel.user_id == user.id)).all()
+    assert len(rows) == 1
+    return rows[0]
+
+
+@pytest.mark.db
+def test_login_token_is_hashed_and_audit_uses_internal_id(
+    db_settings: Settings, db_session: SASession, test_user: User
+) -> None:
+    app = create_app(db_settings)
+    with TestClient(app) as client:
+        body = _login(client, test_user)
+        token = client.cookies.get("pyrb_session")
+        assert token
+        assert "session_id" not in body
+        assert client.get("/api/v1/auth/session").status_code == 200
+
+        row = _only_session(db_session, test_user)
+        assert token != str(row.id)
+        assert row.token_hash == hashlib.sha256(token.encode("utf-8")).hexdigest()
+        assert row.token_hash != token
+
+        events = db_session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == AUTH_LOGIN_SUCCEEDED,
+                AuditEvent.actor_user_id == test_user.id,
+            )
+        ).all()
+        assert len(events) == 1
+        assert events[0].resource_id == str(row.id)
+        assert events[0].resource_id != token
+
+        # The internal correlation ID is not a session credential.
+        client.cookies.set("pyrb_session", str(row.id))
+        assert client.get("/api/v1/auth/session").status_code == 401
+
+
 @pytest.mark.db
 def test_logout_requires_csrf_for_active_session(
     db_settings: Settings, db_session: SASession, test_user: User
@@ -88,6 +128,8 @@ def test_logout_requires_csrf_for_active_session(
     app = create_app(db_settings)
     with TestClient(app) as client:
         body = _login(client, test_user)
+        row = _only_session(db_session, test_user)
+        row_id = row.id
         for headers in ({}, {"x-csrf-token": "forged"}):
             rejected = client.post("/api/v1/auth/logout", headers=headers)
             assert rejected.status_code == 403
@@ -102,14 +144,13 @@ def test_logout_requires_csrf_for_active_session(
         assert "pyrb_session" in logged_out.headers["set-cookie"]
 
     db_session.expire_all()
-    session_id = uuid.UUID(body["session_id"])
-    row = db_session.get(SessionModel, session_id)
+    row = db_session.get(SessionModel, row_id)
     assert row is not None
     assert row.revoked_at is not None
     events = db_session.scalars(
         select(AuditEvent).where(
             AuditEvent.action == AUTH_LOGOUT,
-            AuditEvent.resource_id == body["session_id"],
+            AuditEvent.resource_id == str(row_id),
         )
     ).all()
     assert len(events) == 1
@@ -122,10 +163,9 @@ def test_expired_session_logout_needs_no_csrf(
 ) -> None:
     app = create_app(db_settings)
     with TestClient(app) as client:
-        body = _login(client, test_user)
-        session_id = uuid.UUID(body["session_id"])
-        row = db_session.get(SessionModel, session_id)
-        assert row is not None
+        _login(client, test_user)
+        row = _only_session(db_session, test_user)
+        row_id = row.id
         row.idle_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         db_session.commit()
 
@@ -133,13 +173,13 @@ def test_expired_session_logout_needs_no_csrf(
         assert response.status_code == 204
 
     db_session.expire_all()
-    row = db_session.get(SessionModel, session_id)
+    row = db_session.get(SessionModel, row_id)
     assert row is not None
     assert row.revoked_at is not None
     events = db_session.scalars(
         select(AuditEvent).where(
             AuditEvent.action == AUTH_LOGOUT,
-            AuditEvent.resource_id == body["session_id"],
+            AuditEvent.resource_id == str(row_id),
         )
     ).all()
     assert len(events) == 1
@@ -154,7 +194,7 @@ def test_logout_missing_or_invalid_cookie_is_idempotent(db_settings: Settings) -
         assert missing.status_code == 204
         assert "pyrb_session" in missing.headers["set-cookie"]
 
-        client.cookies.set("pyrb_session", "not-a-uuid")
+        client.cookies.set("pyrb_session", "not-a-token")
         invalid = client.post("/api/v1/auth/logout")
         assert invalid.status_code == 204
         assert "pyrb_session" in invalid.headers["set-cookie"]
@@ -164,17 +204,17 @@ def test_logout_missing_or_invalid_cookie_is_idempotent(db_settings: Settings) -
 def test_logout_unknown_session_is_noop_without_audit(
     db_settings: Settings, db_session: SASession
 ) -> None:
-    missing_id = uuid7()
+    unknown_token = str(uuid7())
     app = create_app(db_settings)
     with TestClient(app) as client:
-        client.cookies.set("pyrb_session", str(missing_id))
+        client.cookies.set("pyrb_session", unknown_token)
         response = client.post("/api/v1/auth/logout")
         assert response.status_code == 204
 
     events = db_session.scalars(
         select(AuditEvent).where(
             AuditEvent.action == AUTH_LOGOUT,
-            AuditEvent.resource_id == str(missing_id),
+            AuditEvent.resource_id == unknown_token,
         )
     ).all()
     assert events == []

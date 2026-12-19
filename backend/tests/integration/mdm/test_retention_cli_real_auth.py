@@ -119,8 +119,9 @@ def test_cli_captures_the_real_set_cookie_and_purges(db_settings, db_engine) -> 
         )
         assert status == 200, body
         payload = json.loads(body)
-        # The original defect: the CLI read a body field that does not exist.
-        assert "session_cookie" not in payload
+        # The login body carries csrf_token/user_id/display_name only; the session
+        # credential is the Set-Cookie value and works only through token hashing.
+        assert "session_id" not in payload
         assert payload.get("csrf_token")
         csrf = payload["csrf_token"]
 

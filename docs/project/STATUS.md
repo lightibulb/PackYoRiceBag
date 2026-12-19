@@ -244,6 +244,20 @@ batch; documentation and gate lists only.
 All other adopted decisions (D1-D9) remain authoritative and unchanged.
 Phase 3 entry requirements are recorded in docs/project/PHASE3-GATES.md.
 
+## Session token hardening (2026-12-19)
+Migration head: **0032**. Permission registry: **78**.
+
+- Session cookies carry a random high-entropy bearer token; only its SHA-256
+  digest is stored in `iam.session.token_hash`. `iam.session.id` is an internal
+  non-credential correlation ID used in audit `resource_id`.
+- The login response no longer returns `session_id`; session lookup, CSRF
+  validation, logout, and revocation resolve the cookie token by hash.
+- Migration `0032` revokes all pre-existing sessions and assigns unique random
+  token hashes so legacy raw-ID cookies and previously exposed audit values stop
+  working. Downgrade drops the column and constraint.
+- Local checks executed: static/unit/architecture and focused logic simulations
+  only; DB, concurrency, and legacy-upgrade suites remain CI-authoritative.
+
 ## CI evidence 49796098049 (FULL, verified by scripts/verify_ci_evidence.py)
 - Commit SHA: `ee40077e68eda866f188dbc0375e04ed3e0b48d7` — matched local HEAD at verification time.
 - Conclusion: `success` / status `completed`.

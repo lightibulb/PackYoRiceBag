@@ -70,7 +70,7 @@ def login(
     session: SessionDep,
 ) -> schemas.LoginResponse:
     security = request.app.state.settings.security
-    session_id, csrf_token, principal = auth.handle_login(
+    session_token, csrf_token, principal = auth.handle_login(
         session,
         security,
         login_identity=body.login_identity,
@@ -81,14 +81,13 @@ def login(
 
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
-        value=str(session_id),
+        value=session_token,
         httponly=True,
         secure=security.cookie_secure,
         samesite="lax",
     )
 
     return schemas.LoginResponse(
-        session_id=session_id,
         csrf_token=csrf_token,
         user_id=principal.user_id,
         display_name=principal.display_name,
@@ -100,22 +99,16 @@ def logout(
     request: Request,
     response: Response,
     session: SessionDep,
-    session_id: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
     x_csrf_token: Annotated[str | None, Header(alias="x-csrf-token")] = None,
 ) -> None:
-    if session_id is not None:
-        try:
-            parsed = uuid.UUID(session_id)
-        except ValueError:
-            parsed = None
-
-        if parsed is not None:
-            auth.handle_logout(
-                session,
-                request.app.state.settings.security,
-                session_id=parsed,
-                csrf_token=x_csrf_token,
-            )
+    if session_token is not None:
+        auth.handle_logout(
+            session,
+            request.app.state.settings.security,
+            session_token=session_token,
+            csrf_token=x_csrf_token,
+        )
 
     response.delete_cookie(SESSION_COOKIE_NAME)
 

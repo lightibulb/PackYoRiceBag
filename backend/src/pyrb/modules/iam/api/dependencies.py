@@ -51,21 +51,16 @@ def require_login_rate_limit(request: Request) -> None:
 def require_authenticated(
     request: Request,
     session: Annotated[SASession, Depends(session_dependency)],
-    session_id: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
     x_csrf_token: Annotated[str | None, Header(alias=CSRF_HEADER_NAME)] = None,
 ) -> Principal:
-    if session_id is None:
+    if session_token is None:
         raise SessionExpiredError()
-
-    try:
-        session_uuid = uuid.UUID(session_id)
-    except ValueError:
-        raise SessionExpiredError() from None
 
     return handle_validate_session(
         session,
         request.app.state.settings.security,
-        session_id=session_uuid,
+        session_token=session_token,
         csrf_token=x_csrf_token,
         is_state_changing=request.method not in ("GET", "HEAD", "OPTIONS"),
     )

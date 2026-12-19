@@ -38,7 +38,7 @@ def _login(db_engine: Engine):
         max_failed_attempts=100,
         lockout_duration=timedelta(minutes=1),
     )
-    sess, _, _ = service.login(user.login_identity, PASSWORD, None, None)
+    sess, _, _, _ = service.login(user.login_identity, PASSWORD, None, None)
     session.commit()
     return factory, session, sess.id
 

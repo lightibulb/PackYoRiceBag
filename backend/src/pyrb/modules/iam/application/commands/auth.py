@@ -6,8 +6,6 @@ login/logout always has a committed audit row, and a rollback removes both.
 
 from __future__ import annotations
 
-import uuid
-
 from sqlalchemy.orm import Session as SASession
 
 import pyrb.platform.audit.catalogue as _audit_catalogue
@@ -46,13 +44,15 @@ def handle_login(
     password: str,
     user_agent: str | None,
     ip_address: str | None,
-) -> tuple[uuid.UUID, str, Principal]:
+) -> tuple[str, str, Principal]:
     service = build_auth_service(session, security)
     recorder = AuditRecorder(session)
     request_ctx = AuditRequestContext(source="POST /api/v1/auth/login", client_ip=ip_address)
 
     try:
-        sess, csrf_token, user = service.login(login_identity, password, user_agent, ip_address)
+        sess, session_token, csrf_token, user = service.login(
+            login_identity, password, user_agent, ip_address
+        )
     except AuthenticationError as exc:
         # Failed login: anonymous actor, identity recorded for investigation.
         # The password is never included. Commits with the failure counter.
@@ -93,7 +93,7 @@ def handle_login(
     )
     session.commit()
     return (
-        sess.id,
+        session_token,
         csrf_token,
         Principal(user_id=user.id, display_name=user.display_name, is_active=user.is_active),
     )
@@ -103,12 +103,13 @@ def handle_logout(
     session: SASession,
     security: SecuritySettings,
     *,
-    session_id: uuid.UUID,
+    session_token: str | None,
     csrf_token: str | None = None,
 ) -> None:
-    user = build_auth_service(session, security).check_logout(session_id, csrf_token)
-    if user is None:
+    revoked = build_auth_service(session, security).check_logout(session_token, csrf_token)
+    if revoked is None:
         return
+    user, session_id = revoked
     AuditRecorder(session).record(
         user_action_spec(
             action=AUTH_LOGOUT,
