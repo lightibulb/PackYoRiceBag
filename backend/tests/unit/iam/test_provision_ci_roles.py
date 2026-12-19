@@ -1,0 +1,125 @@
+"""Unit tests for least-privilege role provisioning (no database)."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[4] / "scripts" / "provision_ci_roles.py"
+
+
+def _load_script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("provision_ci_roles", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def provision_script() -> ModuleType:
+    return _load_script()
+
+
+def test_required_password_environment(provision_script: ModuleType) -> None:
+    with pytest.raises(provision_script.CredentialConfigError):
+        provision_script.load_role_passwords({})
+    with pytest.raises(provision_script.CredentialConfigError):
+        provision_script.load_role_passwords({"PYRB_APP_PASSWORD": "a" * 24})
+
+
+def test_default_weak_and_duplicate_passwords_rejected(provision_script: ModuleType) -> None:
+    for bad in ("pyrb_app", "pyrb_report", "password", "changeme", "short"):
+        with pytest.raises(provision_script.CredentialConfigError):
+            provision_script.load_role_passwords(
+                {"PYRB_APP_PASSWORD": bad, "PYRB_REPORT_PASSWORD": "b" * 24}
+            )
+    with pytest.raises(provision_script.CredentialConfigError):
+        provision_script.load_role_passwords(
+            {"PYRB_APP_PASSWORD": "a" * 24, "PYRB_REPORT_PASSWORD": "a" * 24}
+        )
+
+
+def test_strong_distinct_passwords_accepted(provision_script: ModuleType) -> None:
+    passwords = provision_script.load_role_passwords(
+        {"PYRB_APP_PASSWORD": "a" * 24, "PYRB_REPORT_PASSWORD": "b" * 24}
+    )
+    assert passwords == {"pyrb_app": "a" * 24, "pyrb_report": "b" * 24}
+
+
+def test_role_attribute_validation_requires_least_privilege(
+    provision_script: ModuleType,
+) -> None:
+    good = [
+        {
+            "rolname": "pyrb_app",
+            "rolsuper": False,
+            "rolcreaterole": False,
+            "rolcreatedb": False,
+            "rolbypassrls": False,
+            "rolinherit": False,
+            "rolcanlogin": True,
+        },
+        {
+            "rolname": "pyrb_report",
+            "rolsuper": False,
+            "rolcreaterole": False,
+            "rolcreatedb": False,
+            "rolbypassrls": False,
+            "rolinherit": False,
+            "rolcanlogin": True,
+        },
+    ]
+    assert provision_script.validate_role_attributes(good) == []
+    for attribute in (
+        "rolsuper",
+        "rolcreaterole",
+        "rolcreatedb",
+        "rolbypassrls",
+        "rolinherit",
+    ):
+        bad = [dict(row) for row in good]
+        bad[0][attribute] = True
+        assert provision_script.validate_role_attributes(bad)
+    no_login = [dict(row) for row in good]
+    no_login[1]["rolcanlogin"] = False
+    assert provision_script.validate_role_attributes(no_login)
+    assert provision_script.validate_role_attributes(good[:1])
+
+
+def test_statements_are_table_scoped_and_never_embed_credentials(
+    provision_script: ModuleType,
+) -> None:
+    statements = provision_script.build_statements()
+    joined = "\n".join(statements)
+    assert "PASSWORD 'pyrb_app'" not in joined
+    assert "PASSWORD 'pyrb_report'" not in joined
+    assert "GRANT SELECT ON ALL TABLES" not in joined
+    assert "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES" not in joined
+    assert "GRANT SELECT, INSERT ON TABLE audit.event TO pyrb_app" in joined
+    assert "ALTER DEFAULT PRIVILEGES IN SCHEMA" in joined
+    assert "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA" in joined
+
+
+def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
+    provision_script: ModuleType,
+) -> None:
+    report_columns = provision_script.REPORT_COLUMN_PRIVILEGES
+    assert "password_hash" not in report_columns["iam.user"]
+    assert "login_identity" not in report_columns["iam.user"]
+    for excluded in ("id", "token_hash", "csrf_token_hash", "user_agent", "ip_address"):
+        assert excluded not in report_columns["iam.session"]
+    for excluded in ("metadata", "client_ip", "request_id", "correlation_id", "source"):
+        assert excluded not in report_columns["audit.event"]
+    runtime = provision_script.RUNTIME_TABLE_PRIVILEGES
+    assert runtime["audit.event"] == "SELECT, INSERT"
+    assert runtime["iam.permission"] == "SELECT"
+    assert "DELETE" not in runtime["iam.user"]
+    assert "DELETE" not in runtime["iam.session"]
+    assert "DELETE" in runtime["config.setting_value"]
+    assert "DELETE" in runtime["iam.role_permission"]
+    for table in report_columns:
+        assert table in runtime

@@ -116,12 +116,24 @@ in the same transaction.
 ## Runtime database privileges (Batch J)
 
 The application must NOT run as a superuser and must NOT own audit.event.
-After migrating, provision the runtime roles as the owner:
+After migrating, provision the runtime roles as the owner. The script requires
+operator-provided passwords in `PYRB_APP_PASSWORD` and `PYRB_REPORT_PASSWORD`;
+missing, default, short (<16 chars), or duplicate passwords are refused and
+passwords are never printed:
 
 ```bash
+export PYRB_APP_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
+export PYRB_REPORT_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
 python scripts/provision_ci_roles.py      # CI
 psql -v runtime_role=pyrb_app -f scripts/provision-audit-privileges.sql
 ```
+
+`pyrb_app` receives explicit per-table runtime grants (append-only on
+`audit.event`, reads on the permission catalogue, and no blanket DELETE), plus
+`ALTER DEFAULT PRIVILEGES` for future module tables. `pyrb_report` is read-only
+with column-scoped grants that exclude password hashes, session credentials and
+sensitive audit columns. Keep the password environment variables exported for
+any re-run after later upgrades.
 
 Triggers are defense in depth; privileges are the primary guarantee.
 

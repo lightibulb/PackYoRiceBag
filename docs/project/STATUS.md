@@ -244,6 +244,31 @@ batch; documentation and gate lists only.
 All other adopted decisions (D1-D9) remain authoritative and unchanged.
 Phase 3 entry requirements are recorded in docs/project/PHASE3-GATES.md.
 
+## Least-privilege role provisioning hardening (2026-12-19)
+Migration head: **0032**. Permission registry: **78**.
+
+- `scripts/provision_ci_roles.py` no longer embeds passwords. It requires
+  non-default `PYRB_APP_PASSWORD` and `PYRB_REPORT_PASSWORD` environment secrets
+  (minimum 16 chars, distinct) and validates `rolsuper`, `rolcreaterole`,
+  `rolcreatedb`, `rolbypassrls`, `rolinherit`, and `rolcanlogin` after hardening
+  both roles and masks generated secrets in CI output.
+- Schema-wide table grants were replaced by explicit per-table runtime
+  privileges (`audit.event` SELECT/INSERT only; permission catalogue SELECT only;
+  DELETE only on `iam.role_permission` and `config.setting_value`) plus
+  `ALTER DEFAULT PRIVILEGES` for future module tables.
+- `pyrb_report` no longer has `SELECT` on all tables. Sensitive `iam` and
+  `audit.event` access is column-scoped, excluding `iam.user.password_hash`,
+  `iam.user.login_identity`, `iam.session.id`, `iam.session.token_hash`,
+  `iam.session.csrf_token_hash`, session client metadata, and audit
+  `metadata`/`client_ip`/request-correlation fields.
+- CI generates ephemeral role passwords per run instead of using committed
+  defaults. Added unit coverage for secret validation/privilege maps and a
+  DB-marked integration test proving `pyrb_report` cannot read excluded columns.
+- Local checks executed: compileall, ruff check/format, 90 architecture/unit
+  tests, metadata/privilege-map validation, and workflow YAML/Python syntax
+  verification; PostgreSQL DB/privilege tests remain CI-authoritative (not
+  runnable locally without PostgreSQL/argon2/psycopg).
+
 ## Session token hardening (2026-12-19)
 Migration head: **0032**. Permission registry: **78**.
 
