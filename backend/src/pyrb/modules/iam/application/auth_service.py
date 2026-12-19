@@ -148,8 +148,10 @@ class AuthService:
             user.failed_login_count += 1
             if user.failed_login_count >= self._max_failed_attempts:
                 user.locked_until = now + self._lockout_duration
+                self._session.flush()
+                raise AccountLockedError()
             self._session.flush()
-            raise AccountLockedError()
+            raise AuthenticationError()
 
         if not user.is_active:
             raise AuthenticationError()
