@@ -235,3 +235,20 @@ holds `mdm:imports.retention.manage` (org_admin by default). `uploaded` and
 `preview_ready` jobs are never purged; `approved` and `processing` are never
 purged. Expired retryable rows become `failed` with
 `mdm.import_payload_expired`; re-upload the file to retry them.
+
+## Retention scheduling (F09)
+Run daily, off-peak, as an account holding `mdm:imports.retention.manage`
+(org_admin by default). Example cron:
+
+    15 3 * * * cd /srv/pyrb && PYRB_BASE_URL=https://erp.example.com \
+      PYRB_LOGIN=... PYRB_PASSWORD=... \
+      python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
+
+Output is a single structured line, counters only, never payload content:
+
+    purge_ok older_than_days=30 purged=4 jobs_examined=6 jobs_skipped=2 jobs_affected=3
+
+Exit 0 = success (including a legitimate zero-deletion run). Exit 1 = failure;
+`purge_failed http_status=...` is written to stderr. Re-running is always safe.
+A successful run also emits an `mdm.import.payloads_purged` audit event when
+rows were actually purged; a zero-row run emits none.

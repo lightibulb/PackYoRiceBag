@@ -1195,3 +1195,18 @@ with a clear error rather than silently inventing roles.
   controlled pool timeout.
 - P2RES-09 §11 FIXED. Stale "SESSION-scoped" lock comments corrected; closure and
   decision documents updated.
+
+- P2CLOSE-01 (F02). The earlier CLI test used a local server that set its OWN
+  cookie name, so it proved the cookie jar but not the real login contract. Added
+  a uvicorn-hosted real-app test covering Set-Cookie capture, CSRF, missing-cookie
+  rejection and invalid credentials.
+- P2CLOSE-02 (F03). Added scenarios B (approval first), C (purge/execution
+  contention) and E (job becomes ineligible WHILE purge waits on the lock).
+  Waiting uses an observable pg_stat_activity lock-wait condition, never a sleep.
+- P2CLOSE-03 (F04) OPEN. Retention capability, route and handler are verified, but
+  every existing test constructs AuthorizationContext directly. The end-to-end
+  org-admin BOOTSTRAP grant is unproven from repository evidence and is reported
+  unresolved rather than assumed.
+- P2CLOSE-04 (F08/F09). PHASE2-CLOSURE.md rewritten as the single authoritative
+  statement; contradictory appended verdicts removed. CLI emits structured
+  counters and meaningful exit codes; daily off-peak cron documented.

@@ -107,8 +107,25 @@ def main() -> int:
         None,
         {"x-csrf-token": csrf, "Content-Type": "application/json"},
     )
-    sys.stdout.write(f"HTTP {status}\n{body}\n")
-    return 0 if status == 200 else 1
+    if status != 200:
+        sys.stderr.write(f"purge_failed http_status={status}\n")
+        sys.stderr.write(body[:400] + "\n")
+        return 1
+    try:
+        result = json.loads(body)
+    except json.JSONDecodeError:
+        sys.stderr.write("purge_failed reason=malformed_response\n")
+        return 1
+    # Structured, secret-free operational line. Counters only; never payloads.
+    sys.stdout.write(
+        "purge_ok"
+        f" older_than_days={result.get('older_than_days')}"
+        f" purged={result.get('purged_count')}"
+        f" jobs_examined={result.get('jobs_examined')}"
+        f" jobs_skipped={result.get('jobs_skipped')}"
+        f" jobs_affected={result.get('jobs_affected')}\n"
+    )
+    return 0
 
 
 if __name__ == "__main__":

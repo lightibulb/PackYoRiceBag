@@ -243,3 +243,14 @@ batch; documentation and gate lists only.
 
 All other adopted decisions (D1-D9) remain authoritative and unchanged.
 Phase 3 entry requirements are recorded in docs/project/PHASE3-GATES.md.
+
+## CI evidence 49796098049 (FULL, verified by scripts/verify_ci_evidence.py)
+- Commit SHA: `ee40077e68eda866f188dbc0375e04ed3e0b48d7` — matched local HEAD at verification time.
+- Conclusion: `success` / status `completed`.
+- Run URL: https://github.com/lightibulb/PackYoRiceBag/actions/runs/49796098049
+- JUnit artifacts parsed: True
+- Marker-union gate observed: True
+- Missing required suites: none
+
+Recorded only after the verifier confirmed the run belongs to this commit.
+Supersedes earlier PENDING entries for `ee40077e68eda866f188dbc0375e04ed3e0b48d7` only.
