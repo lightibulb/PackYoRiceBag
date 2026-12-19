@@ -1229,3 +1229,27 @@ with a clear error rather than silently inventing roles.
   entry point is not visible to the authoring agent; scripts/discover_org_bootstrap.py
   prints the real candidates so an exact test can be written. No test was
   fabricated against a guessed API.
+
+- P2C-05 (F04) IMPLEMENTED, EXECUTION PENDING. Discovery identified the real path:
+  bootstrap_installation -> _org_admin_in_session -> org_admin role + membership +
+  grant, resolved by resolve_permissions. Added
+  tests/integration/iam/test_retention_bootstrap_provisioning.py on a fresh
+  database. It proves (a) migration 0031 registers the capability but grants it to
+  NO role, (b) the real bootstrap provisions it, (c) the positive purge uses
+  RESOLVED permissions rather than a hand-picked set, (d) an ordinary member
+  without a grant is denied, (e) a foreign organization is denied.
+  F04 is NOT marked fixed until this suite executes in CI.
+- P2C-06 EVIDENCE. Run 50467842698 (commit 80eb1792) FAILED verification because
+  test_retention_execution_race did not exist yet. That is correct verifier
+  behaviour, not a defect. Commit eec0dd8 added it; its CI run has NOT been
+  verified. No claim of verification is made for eec0dd8 until
+  scripts/verify_ci_evidence.py reports FULL against that exact SHA.
+
+- P2C-07 (F03) VERIFIED. Run 50472192336 on commit
+  eec0dd8394d7dffb4dd400fc3f48c1b976bfe1be: 907 JUnit testcases, marker-union gate
+  observed, and test_retention_execution_race PRESENT. The genuine
+  purge-versus-EXECUTION race has now executed in CI. F03 moves from
+  "authored, unexecuted" to FIXED AND VERIFIED.
+  The same run correctly reported test_retention_bootstrap_provisioning MISSING:
+  that suite was written after eec0dd8 was pushed and is not in that commit.
+  That is the verifier working as designed, not a defect.

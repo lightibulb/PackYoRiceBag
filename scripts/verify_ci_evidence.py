@@ -39,6 +39,7 @@ REQUIRED_SUITES: tuple[str, ...] = (
     "test_retention_lifecycle",
     "test_retention_concurrency",
     "test_retention_execution_race",
+    "test_retention_bootstrap_provisioning",
     "test_import_parity_extra",
     "test_import_lock_capacity",
     "test_retention_cli_cookies",

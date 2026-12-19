@@ -1,8 +1,8 @@
 {
-  "run_id": "50467842698",
-  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/50467842698",
-  "run_sha": "80eb17927bd3661ee7af77405c5d50c01eb368e6",
-  "expected_head": "80eb17927bd3661ee7af77405c5d50c01eb368e6",
+  "run_id": "50472192336",
+  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/50472192336",
+  "run_sha": "eec0dd8394d7dffb4dd400fc3f48c1b976bfe1be",
+  "expected_head": "eec0dd8394d7dffb4dd400fc3f48c1b976bfe1be",
   "conclusion": "success",
   "status": "completed",
   "junit_artifacts": true,
@@ -21,12 +21,13 @@
     "test_retention_lifecycle",
     "test_retention_concurrency",
     "test_retention_execution_race",
+    "test_retention_bootstrap_provisioning",
     "test_import_parity_extra",
     "test_import_lock_capacity",
     "test_retention_cli_cookies"
   ],
   "missing_suites": [
-    "test_retention_execution_race"
+    "test_retention_bootstrap_provisioning"
   ],
   "marker_union_gate_observed": true,
   "verification": "FAIL",

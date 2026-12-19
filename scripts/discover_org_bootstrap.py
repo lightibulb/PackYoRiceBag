@@ -38,6 +38,9 @@ def main() -> int:
             if not any(n in node.name or n in body for n in NEEDLES):
                 continue
             args = [a.arg for a in node.args.args]
+            kwonly = [a.arg for a in node.args.kwonlyargs]
+            if kwonly:
+                args.append("*, " + ", ".join(kwonly))
             rel = path.relative_to(ROOT)
             sys.stdout.write(f"\n{rel}:{node.lineno}\n  def {node.name}({', '.join(args)})\n")
             doc = ast.get_docstring(node)
