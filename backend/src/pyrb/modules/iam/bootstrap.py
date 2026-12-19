@@ -28,6 +28,10 @@ from sqlalchemy.orm import sessionmaker
 
 from pyrb.config import get_settings
 from pyrb.modules.iam.application.auth_service import hash_password
+from pyrb.modules.iam.application.password_policy import (
+    validate_login_identity,
+    validate_password,
+)
 from pyrb.modules.iam.application.platform_continuity import lock_platform_authority
 from pyrb.modules.iam.domain.errors import (
     BootstrapStateInvalidError,
@@ -60,12 +64,17 @@ from pyrb.platform.audit.catalogue import (
 from pyrb.platform.audit.context import AuditActor, AuditEventSpec, AuditOrgContext, AuditResource
 from pyrb.platform.audit.service import AuditRecorder
 from pyrb.platform.db import create_database_engine, create_session_factory
-from pyrb.platform.errors import integrity_constraint_name
+from pyrb.platform.errors import ValidationFailure, integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 SYSTEM_ADMIN_ROLE = "org_admin"
 PLATFORM_ADMIN_ROLE = "platform_admin"
 _INSTALL_LOCK_KEY = "iam.installation_bootstrap"
+
+
+def _validate_bootstrap_credentials(login_identity: str, password: str) -> None:
+    validate_login_identity(login_identity)
+    validate_password(password)
 
 
 def _lock_installation(session: SASession) -> None:
@@ -185,6 +194,7 @@ def bootstrap_first_user(
     display_name: str,
 ) -> str:
     """Create a user if absent. Returns created or exists. Never overwrites."""
+    _validate_bootstrap_credentials(login_identity, password)
     session: SASession = factory()
     try:
         users = UserRepository(session)
@@ -217,6 +227,7 @@ def bootstrap_organization_admin(
     org_id: uuid.UUID,
 ) -> str:
     """One session, one commit. Operator path; audited."""
+    _validate_bootstrap_credentials(login_identity, password)
     session: SASession = factory()
     try:
         _org_admin_in_session(
@@ -263,6 +274,7 @@ def bootstrap_platform_admin(
     the platform advisory lock so it cannot race a continuity-protected
     revocation or deactivation.
     """
+    _validate_bootstrap_credentials(login_identity, password)
     session: SASession = factory()
     try:
         lock_platform_authority(session)
@@ -342,6 +354,7 @@ def bootstrap_installation(
     """
     from pyrb.modules.org import create_organization, find_organization_id_by_code
 
+    _validate_bootstrap_credentials(login_identity, password)
     session: SASession = factory()
     try:
         _lock_installation(session)
@@ -466,34 +479,38 @@ def main() -> int:
     engine = create_database_engine(settings.database)
     factory = create_session_factory(engine)
     try:
-        if args.org_code and args.org_name:
-            result = bootstrap_installation(
-                factory,
-                login_identity=args.login,
-                password=password,
-                display_name=args.name,
-                org_code=args.org_code,
-                org_name=args.org_name,
-            )
-        elif args.org_id and args.platform_admin:
-            result = bootstrap_platform_admin(
-                factory,
-                login_identity=args.login,
-                password=password,
-                display_name=args.name,
-                org_id=uuid.UUID(args.org_id),
-                confirm_extension=args.confirm_platform_admin_extension,
-            )
-        elif args.org_id:
-            result = bootstrap_organization_admin(
-                factory,
-                login_identity=args.login,
-                password=password,
-                display_name=args.name,
-                org_id=uuid.UUID(args.org_id),
-            )
-        else:
-            result = bootstrap_first_user(factory, args.login, password, args.name)
+        try:
+            if args.org_code and args.org_name:
+                result = bootstrap_installation(
+                    factory,
+                    login_identity=args.login,
+                    password=password,
+                    display_name=args.name,
+                    org_code=args.org_code,
+                    org_name=args.org_name,
+                )
+            elif args.org_id and args.platform_admin:
+                result = bootstrap_platform_admin(
+                    factory,
+                    login_identity=args.login,
+                    password=password,
+                    display_name=args.name,
+                    org_id=uuid.UUID(args.org_id),
+                    confirm_extension=args.confirm_platform_admin_extension,
+                )
+            elif args.org_id:
+                result = bootstrap_organization_admin(
+                    factory,
+                    login_identity=args.login,
+                    password=password,
+                    display_name=args.name,
+                    org_id=uuid.UUID(args.org_id),
+                )
+            else:
+                result = bootstrap_first_user(factory, args.login, password, args.name)
+        except ValidationFailure as exc:
+            sys.stderr.write(f"Invalid credentials: {exc.detail}\n")
+            return 1
     finally:
         engine.dispose()
     sys.stdout.write(result + "\n")

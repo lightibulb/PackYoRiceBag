@@ -38,9 +38,80 @@ ALLOWED_EXTRA: frozenset[str] = frozenset(
 
 _REDACTED = "***"
 _KV_SECRET = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|authorization)\s*[=:]\s*\S+"
+    r"""(?ix)
+    (?<![A-Za-z0-9_])
+    (?P<prefix>
+        (?P<keyquote>["']?)
+        (?:password|passwd|pwd|secret|token|api[_-]?key)
+        (?P=keyquote)
+        \s*[=:]\s*
+    )
+    (?P<value>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)
+    """
+)
+_AUTHORIZATION = re.compile(
+    r"""(?i)(?<![A-Za-z0-9_])
+    (?P<prefix>["']?authorization["']?\s*[=:]\s*)
+    (?P<value>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n,;}\]]+)
+    """,
+    re.VERBOSE,
 )
 _URL_CREDENTIALS = re.compile(r"://[^/\s:@]+:[^/\s@]+@")
+_SENSITIVE_KEY_PARTS: tuple[str, ...] = (
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "authorization",
+    "credential",
+    "cookie",
+    "csrf",
+)
+_MAX_SCRUB_DEPTH = 12
+
+
+def _redact_authorization(match: re.Match[str]) -> str:
+    value = match.group("value")
+    if value[:1] in ("'", '"'):
+        quote = value[0]
+        return f"{match.group('prefix')}{quote}{_REDACTED}{quote}"
+    return match.group("prefix") + _REDACTED
+
+
+def _redact_key_value(match: re.Match[str]) -> str:
+    value = match.group("value")
+    if value[:1] in ("'", '"'):
+        quote = value[0]
+        return f"{match.group('prefix')}{quote}{_REDACTED}{quote}"
+    return match.group("prefix") + _REDACTED
+
+
+def _is_sensitive_key(key: str) -> bool:
+    lowered = key.lower().replace("-", "_")
+    return any(part in lowered for part in _SENSITIVE_KEY_PARTS)
+
+
+def scrub_value(value: Any, *, _depth: int = 0) -> Any:
+    """Recursively scrub structured log values before JSON serialization."""
+    if _depth > _MAX_SCRUB_DEPTH:
+        return "[TRUNCATED]"
+    if isinstance(value, dict):
+        return {
+            key: (
+                _REDACTED if _is_sensitive_key(str(key)) else scrub_value(item, _depth=_depth + 1)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple, set)):
+        return [scrub_value(item, _depth=_depth + 1) for item in value]
+    if isinstance(value, str):
+        return scrub(value)
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return scrub(str(value))
 
 
 def get_correlation_id() -> str | None:
@@ -56,8 +127,9 @@ def reset_correlation_id(token: Any) -> None:
 
 
 def scrub(text: str) -> str:
-    text = _URL_CREDENTIALS.sub("://" + _REDACTED + ":" + _REDACTED + "@", text)
-    return _KV_SECRET.sub(lambda m: m.group(1) + "=" + _REDACTED, text)
+    text = _URL_CREDENTIALS.sub(f"://{_REDACTED}:{_REDACTED}@", text)
+    text = _AUTHORIZATION.sub(_redact_authorization, text)
+    return _KV_SECRET.sub(_redact_key_value, text)
 
 
 class JsonFormatter(logging.Formatter):
@@ -72,8 +144,8 @@ class JsonFormatter(logging.Formatter):
         }
         for key in ALLOWED_EXTRA:
             if key in record.__dict__:
-                payload[key] = record.__dict__[key]
-        payload["correlation_id"] = get_correlation_id()
+                payload[key] = scrub_value(record.__dict__[key])
+        payload["correlation_id"] = scrub_value(get_correlation_id())
         if record.exc_info:
             payload["exception"] = scrub(self.formatException(record.exc_info))
         return json.dumps(payload, default=str, separators=(",", ":"))

@@ -21,6 +21,7 @@ from pyrb.modules.iam import (
     assert_login_identity_available,
     assert_platform_capability,
     provision_initial_admin,
+    validate_password,
 )
 from pyrb.modules.org.application.errors import OrganizationAlreadyExistsError
 from pyrb.modules.org.application.permissions import PLATFORM_ORGANIZATIONS_CREATE
@@ -47,6 +48,7 @@ def handle_provision_organization(
     admin_display_name: str,
 ) -> Organization:
     assert_platform_capability(context, PLATFORM_ORGANIZATIONS_CREATE)
+    validate_password(admin_password)
 
     orgs = OrganizationRepository(session)
     if orgs.find_by_code(code) is not None:

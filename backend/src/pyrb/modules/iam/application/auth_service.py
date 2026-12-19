@@ -36,7 +36,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
@@ -140,7 +140,13 @@ class AuthService:
             raise AuthenticationError()
 
         # Step 2: expensive hashing, deliberately outside any row lock.
+        verified_hash = candidate.password_hash
         password_ok = self._verify_password(candidate, password)
+        replacement_hash = (
+            hash_password(password)
+            if password_ok and self._needs_password_rehash(verified_hash)
+            else None
+        )
 
         # Step 3: serialise contenders and refresh from the locked row.
         user = self._users.get_by_id_for_update(candidate.id)
@@ -165,6 +171,13 @@ class AuthService:
 
         if not user.is_active:
             raise AuthenticationError()
+
+        # Persist a parameter upgrade only after every success check, and only
+        # if the locked row still holds the hash this attempt actually verified.
+        # A concurrent successful rehash has already changed the stored hash;
+        # overwriting it with another hash would be stale work at best.
+        if replacement_hash is not None and user.password_hash == verified_hash:
+            user.password_hash = replacement_hash
 
         user.failed_login_count = 0
         user.locked_until = None
@@ -259,6 +272,13 @@ class AuthService:
             self._sessions.revoke(locked.id, decided_at)
             raise SessionExpiredError()
         return user, locked
+
+    @staticmethod
+    def _needs_password_rehash(password_hash: str) -> bool:
+        try:
+            return hasher.check_needs_rehash(password_hash)
+        except InvalidHashError:
+            return False
 
     def _verify_password(self, user: User, password: str) -> bool:
         try:

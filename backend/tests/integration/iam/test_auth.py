@@ -73,6 +73,32 @@ def test_session_endpoint_requires_auth(db_settings: Settings) -> None:
         assert response.status_code == 401
 
 
+@pytest.mark.db
+def test_auth_responses_disable_caching(db_settings: Settings, test_user: User) -> None:
+    app = create_app(db_settings)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"login_identity": test_user.login_identity, "password": PASSWORD},
+        )
+        assert login.status_code == 200
+        assert login.headers["cache-control"] == "no-store"
+        assert login.headers["pragma"] == "no-cache"
+
+        session = client.get("/api/v1/auth/session")
+        assert session.status_code == 200
+        assert session.headers["cache-control"] == "no-store"
+        assert session.headers["pragma"] == "no-cache"
+
+        logout = client.post(
+            "/api/v1/auth/logout",
+            headers={"x-csrf-token": login.json()["csrf_token"]},
+        )
+        assert logout.status_code == 204
+        assert logout.headers["cache-control"] == "no-store"
+        assert logout.headers["pragma"] == "no-cache"
+
+
 def _login(client: TestClient, user: User) -> dict:
     response = client.post(
         "/api/v1/auth/login",

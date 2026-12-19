@@ -2,12 +2,37 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 from pyrb.modules.iam.application import permissions as catalogue
 from pyrb.modules.iam.application.commands import grants, roles, users
 from pyrb.modules.iam.domain.errors import AuthorizationDeniedError
+from pyrb.modules.iam.infrastructure.models import User
+from pyrb.platform.errors import ValidationFailure
+from pyrb.platform.ids import uuid7
 
 pytestmark = pytest.mark.db
+
+
+def test_create_user_rejects_weak_password_before_write(iam_kit, iam_org_id) -> None:
+    actor = iam_kit.user()
+    identity = f"weak-user-{uuid7()}@example.com"
+    context = iam_kit.context(actor.id, iam_org_id, [catalogue.USERS_CREATE])
+    with pytest.raises(ValidationFailure):
+        users.handle_create_user(
+            iam_kit.session,
+            context,
+            login_identity=identity,
+            password="short",
+            display_name="Weak User",
+        )
+    iam_kit.session.rollback()
+    assert (
+        iam_kit.session.execute(
+            select(User).where(User.login_identity == identity)
+        ).scalar_one_or_none()
+        is None
+    )
 
 
 def test_grant_membership_requires_capability(iam_kit, iam_org_id) -> None:

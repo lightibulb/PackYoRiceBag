@@ -38,6 +38,11 @@ router = APIRouter(tags=["iam"])
 SessionDep = Annotated[SASession, Depends(session_dependency)]
 
 
+def _disable_auth_response_caching(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 def _role_response(view: RoleView) -> schemas.RoleResponse:
     return schemas.RoleResponse(
         role_id=view.role_id,
@@ -69,6 +74,7 @@ def login(
     response: Response,
     session: SessionDep,
 ) -> schemas.LoginResponse:
+    _disable_auth_response_caching(response)
     security = request.app.state.settings.security
     session_token, csrf_token, principal = auth.handle_login(
         session,
@@ -102,6 +108,7 @@ def logout(
     session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
     x_csrf_token: Annotated[str | None, Header(alias="x-csrf-token")] = None,
 ) -> None:
+    _disable_auth_response_caching(response)
     if session_token is not None:
         auth.handle_logout(
             session,
@@ -115,8 +122,10 @@ def logout(
 
 @router.get("/api/v1/auth/session", response_model=schemas.SessionResponse)
 def get_session(
+    response: Response,
     principal: Annotated[Principal, Depends(require_authenticated)],
 ) -> schemas.SessionResponse:
+    _disable_auth_response_caching(response)
     return schemas.SessionResponse(
         user_id=principal.user_id,
         display_name=principal.display_name,

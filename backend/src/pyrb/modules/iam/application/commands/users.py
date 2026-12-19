@@ -10,6 +10,10 @@ from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
     require_active_organization,
 )
+from pyrb.modules.iam.application.password_policy import (
+    validate_login_identity,
+    validate_password,
+)
 from pyrb.modules.iam.application.permissions import USERS_CREATE
 from pyrb.modules.iam.domain.errors import AuthorizationDeniedError, GrantConflictError
 from pyrb.modules.iam.infrastructure.models import User
@@ -31,6 +35,8 @@ def handle_create_user(
     if not context.has(USERS_CREATE):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
+    validate_login_identity(login_identity)
+    validate_password(password)
     user = User(
         id=uuid7(),
         login_identity=login_identity,

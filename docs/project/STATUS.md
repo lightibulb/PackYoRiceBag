@@ -317,3 +317,32 @@ Migration head: **0032**. Permission registry: **78**.
   ingress-classification regressions. DB-marked integration tests (including
   the updated body-limit suite) remain CI-authoritative because PostgreSQL,
   `argon2`, and `psycopg` are unavailable locally.
+
+## Authentication hardening (Finding 6, 2026-12-19)
+Migration head: **0032**. Permission registry: **78**.
+
+- Centralized IAM credential policy (`application/password_policy.py`):
+  login identities must be 3-255 characters and non-blank; passwords must be
+  8-256 characters, non-blank, not a single repeated character, and not in the
+  common-password denylist. Enforced by IAM user creation, organization
+  provisioning (via the IAM facade), and all public bootstrap functions.
+  `LoginRequest` and provisioning/user-create schemas carry explicit bounds;
+  login only bounds password length so legacy credentials and lockout timing
+  remain verifiable.
+- Successful active/unlocked logins check `PasswordHasher.check_needs_rehash`;
+  outdated Argon2 hashes are upgraded and persisted in the login transaction.
+  The replacement is computed outside the user row lock and applied under
+  `FOR UPDATE` only when the locked stored hash still matches the verified
+  candidate, preventing stale overwrite of a concurrent rehash.
+- `/api/v1/auth/login`, `/api/v1/auth/session`, and `/api/v1/auth/logout`
+  return `Cache-Control: no-store` and `Pragma: no-cache`.
+- `platform/log.py` scrubs quoted JSON key/value forms, the entire
+  `Authorization` value including `Bearer <token>`, recursive structured
+  values, allowlisted log extras, and correlation IDs before JSON emission.
+- Residual risks recorded in `docs/project/OPEN-ISSUES.md` (P11C-10 global
+  per-user lockout DoS, P11C-11 per-worker rate limiting/proxy IP forwarding,
+  P11C-12 read-only idle-expiry policy).
+- Local checks executed: compileall, ruff, and architecture/unit suites.
+  DB-marked integration/concurrency tests (including rehash and HTTP
+  no-store regressions) remain CI-authoritative because PostgreSQL, `argon2`,
+  and `psycopg` are unavailable locally.

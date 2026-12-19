@@ -17,6 +17,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.application.auth_service import hash_password
+from pyrb.modules.iam.application.password_policy import (
+    validate_login_identity,
+    validate_password,
+)
 from pyrb.modules.iam.domain.errors import GrantConflictError
 from pyrb.modules.iam.infrastructure.models import Grant, Membership, Role, User
 from pyrb.modules.iam.infrastructure.repositories import UserRepository
@@ -26,6 +30,7 @@ ORG_ADMIN_ROLE = "org_admin"
 
 
 def assert_login_identity_available(session: SASession, login_identity: str) -> None:
+    validate_login_identity(login_identity)
     if UserRepository(session).get_by_login_identity(login_identity) is not None:
         raise GrantConflictError("Administrator login identity already exists.")
 
@@ -40,6 +45,8 @@ def provision_initial_admin(
     granted_by_id: uuid.UUID | None,
 ) -> uuid.UUID:
     """Create user + membership + org_admin grant. Returns the new user id."""
+    validate_login_identity(login_identity)
+    validate_password(password)
     assert_login_identity_available(session, login_identity)
 
     role = session.execute(

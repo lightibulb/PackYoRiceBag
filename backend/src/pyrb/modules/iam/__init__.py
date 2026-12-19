@@ -30,6 +30,10 @@ if TYPE_CHECKING:
         resolve_permissions,
         resolve_platform_permissions,
     )
+    from pyrb.modules.iam.application.password_policy import (
+        validate_login_identity,
+        validate_password,
+    )
     from pyrb.modules.iam.application.principal import (
         Principal,
         build_auth_service,
@@ -122,6 +126,14 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.iam.application.authorization",
         "require_active_organization",
     ),
+    "validate_login_identity": (
+        "pyrb.modules.iam.application.password_policy",
+        "validate_login_identity",
+    ),
+    "validate_password": (
+        "pyrb.modules.iam.application.password_policy",
+        "validate_password",
+    ),
 }
 
 __all__ = [
@@ -159,6 +171,8 @@ __all__ = [
     "require_active_organization",
     "resolve_permissions",
     "resolve_platform_permissions",
+    "validate_login_identity",
+    "validate_password",
 ]
 
 
