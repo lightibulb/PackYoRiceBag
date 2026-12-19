@@ -56,9 +56,9 @@ def _seed(db_engine: Engine):
     session = factory()
     try:
         user = _new_user(session)
-        sess, _, _ = _service(session).login(user.login_identity, PASSWORD, None, None)
+        sess, csrf_token, _ = _service(session).login(user.login_identity, PASSWORD, None, None)
         session.commit()
-        return factory, user.id, sess.id
+        return factory, user.id, sess.id, csrf_token
     finally:
         session.close()
 
@@ -84,7 +84,7 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     unimpeded. Pausing inside the critical section would make the ordering
     depend on lock contention rather than on the intended sequence.
     """
-    factory, _user_id, session_id = _seed(db_engine)
+    factory, _user_id, session_id, csrf_token = _seed(db_engine)
     reached, release = Event(), Event()
     outcome: list[str] = []
     errors: list[BaseException] = []
@@ -116,7 +116,12 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
     def logout_worker() -> None:
         session = factory()
         try:
-            auth.handle_logout(session, SecuritySettings(), session_id=session_id)
+            auth.handle_logout(
+                session,
+                SecuritySettings(),
+                session_id=session_id,
+                csrf_token=csrf_token,
+            )
         except BaseException as exc:
             logout_errors.append(exc)
         finally:
@@ -160,7 +165,7 @@ def test_logout_committing_before_the_lock_rejects_the_delayed_request(
 def test_validation_completing_before_logout_is_accepted_then_next_is_rejected(
     db_engine: Engine,
 ) -> None:
-    factory, _user_id, session_id = _seed(db_engine)
+    factory, _user_id, session_id, csrf_token = _seed(db_engine)
     first = factory()
     try:
         user, _ = _service(first).validate_session(session_id, None, False)
@@ -171,7 +176,12 @@ def test_validation_completing_before_logout_is_accepted_then_next_is_rejected(
 
     logout = factory()
     try:
-        auth.handle_logout(logout, SecuritySettings(), session_id=session_id)
+        auth.handle_logout(
+            logout,
+            SecuritySettings(),
+            session_id=session_id,
+            csrf_token=csrf_token,
+        )
     finally:
         logout.close()
 
@@ -186,11 +196,16 @@ def test_validation_completing_before_logout_is_accepted_then_next_is_rejected(
 @pytest.mark.concurrency
 @pytest.mark.db
 def test_update_last_seen_cannot_revive_a_revoked_session(db_engine: Engine) -> None:
-    factory, _user_id, session_id = _seed(db_engine)
+    factory, _user_id, session_id, csrf_token = _seed(db_engine)
 
     logout = factory()
     try:
-        auth.handle_logout(logout, SecuritySettings(), session_id=session_id)
+        auth.handle_logout(
+            logout,
+            SecuritySettings(),
+            session_id=session_id,
+            csrf_token=csrf_token,
+        )
     finally:
         logout.close()
 
@@ -214,7 +229,7 @@ def test_update_last_seen_cannot_revive_a_revoked_session(db_engine: Engine) -> 
 @pytest.mark.concurrency
 @pytest.mark.db
 def test_deactivation_and_logout_do_not_deadlock(db_engine: Engine) -> None:
-    factory, user_id, session_id = _seed(db_engine)
+    factory, user_id, session_id, csrf_token = _seed(db_engine)
     actor_id = _platform_actor(factory)
     errors: list[BaseException] = []
     start = Event()
@@ -223,7 +238,12 @@ def test_deactivation_and_logout_do_not_deadlock(db_engine: Engine) -> None:
         session = factory()
         try:
             start.wait(timeout=20)
-            auth.handle_logout(session, SecuritySettings(), session_id=session_id)
+            auth.handle_logout(
+                session,
+                SecuritySettings(),
+                session_id=session_id,
+                csrf_token=csrf_token,
+            )
         except BaseException as exc:
             errors.append(exc)
         finally:

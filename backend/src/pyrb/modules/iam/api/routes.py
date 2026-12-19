@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi import APIRouter, Cookie, Depends, Header, Request, Response
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.api import schemas
@@ -101,6 +101,7 @@ def logout(
     response: Response,
     session: SessionDep,
     session_id: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+    x_csrf_token: Annotated[str | None, Header(alias="x-csrf-token")] = None,
 ) -> None:
     if session_id is not None:
         try:
@@ -113,6 +114,7 @@ def logout(
                 session,
                 request.app.state.settings.security,
                 session_id=parsed,
+                csrf_token=x_csrf_token,
             )
 
     response.delete_cookie(SESSION_COOKIE_NAME)

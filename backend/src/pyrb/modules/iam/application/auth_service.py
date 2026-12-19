@@ -178,6 +178,31 @@ class AuthService:
     def logout(self, session_id: uuid.UUID) -> None:
         self._sessions.revoke(session_id, datetime.now(UTC))
 
+    def check_logout(self, session_id: uuid.UUID, csrf_token: str | None) -> User | None:
+        """Revoke a live session, requiring CSRF unless it has already expired.
+
+        Nonexistent and already-revoked sessions are no-ops so a public logout
+        cannot amplify audit writes. Expired sessions may be cleared without a
+        CSRF token (logout must still succeed with an expired cookie). Lock
+        order stays iam.user before iam.session, as in validate_session.
+        """
+        candidate = self._sessions.get_by_id(session_id)
+        if candidate is None:
+            return None
+        user = self._users.get_by_id_for_key_share(candidate.user_id)
+        locked = self._sessions.get_by_id_for_update(session_id)
+        if locked is None or locked.revoked_at is not None:
+            return None
+        now = datetime.now(UTC)
+        expired = now >= locked.absolute_expires_at or now >= locked.idle_expires_at
+        if not expired:
+            if csrf_token is None:
+                raise CsrfError()
+            if not secrets.compare_digest(_hash_csrf(csrf_token), locked.csrf_token_hash):
+                raise CsrfError()
+        locked.revoked_at = now
+        return user
+
     def validate_session(
         self,
         session_id: uuid.UUID,

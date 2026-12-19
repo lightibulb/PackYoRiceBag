@@ -72,6 +72,16 @@ class SessionRepository:
     def get_by_id(self, session_id: uuid.UUID) -> SessionModel | None:
         return self._session.get(SessionModel, session_id)
 
+    def get_by_id_for_update(self, session_id: uuid.UUID) -> SessionModel | None:
+        """Lock and refresh the session row so callers decide on current state."""
+        stmt = (
+            select(SessionModel)
+            .where(SessionModel.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def add(self, session: SessionModel) -> None:
         self._session.add(session)
 
