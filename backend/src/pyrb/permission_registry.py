@@ -21,6 +21,7 @@ from typing import Final
 from pyrb.modules.config.application import permissions as config_perms
 from pyrb.modules.fiscal.application import permissions as fiscal_perms
 from pyrb.modules.iam.application.permissions import (
+    BRANCH_CATALOGUE,
     CATALOGUE,
     PLATFORM_CATALOGUE,
     PLATFORM_GRANT_CATALOGUE,
@@ -37,6 +38,7 @@ from pyrb.platform.audit import permissions as audit_perms
 # Every registered (code, description) pair, module-owned.
 _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     CATALOGUE,
+    BRANCH_CATALOGUE,
     PLATFORM_CATALOGUE,
     PLATFORM_GRANT_CATALOGUE,
     org_perms.PERMISSIONS,

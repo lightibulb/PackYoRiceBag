@@ -311,6 +311,12 @@ class Grant(Base):
             name="fk_grant_membership_org",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["branch_id", "org_id"],
+            ["org.branch.id", "org.branch.organization_id"],
+            name="fk_grant_branch_org",
+            ondelete="RESTRICT",
+        ),
         Index(
             "uq_grant_active",
             "membership_id",
@@ -318,8 +324,17 @@ class Grant(Base):
             unique=True,
             postgresql_where=text("revoked_at IS NULL"),
         ),
+        Index(
+            "uq_grant_active_branch",
+            "branch_id",
+            "role_id",
+            "membership_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL AND branch_id IS NOT NULL"),
+        ),
         Index("ix_grant_membership_id", "membership_id"),
         Index("ix_grant_role_id", "role_id"),
+        Index("ix_grant_branch_id", "branch_id"),
         {"schema": "iam"},
     )
 
@@ -331,6 +346,7 @@ class Grant(Base):
         ForeignKey("iam.role.id", name="fk_grant_role", ondelete="RESTRICT"),
         nullable=False,
     )
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     granted_by_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("iam.user.id", name="fk_grant_granted_by", ondelete="RESTRICT"),
@@ -345,6 +361,64 @@ class Grant(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+
+
+class UserBranchAssignment(Base):
+    """Explicit assignment of a user to one branch within an organization.
+
+    A user may be assigned to multiple branches. Assignment is organization-scoped:
+    the branch must belong to the same organization (composite FK).
+    """
+
+    __tablename__ = "user_branch_assignment"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id"],
+            ["iam.user.id"],
+            name="fk_user_branch_assignment_user",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["branch_id", "org_id"],
+            ["org.branch.id", "org.branch.organization_id"],
+            name="fk_user_branch_assignment_branch_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["granted_by_id"],
+            ["iam.user.id"],
+            name="fk_user_branch_assignment_granted_by",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "uq_user_branch_assignment_active",
+            "user_id",
+            "branch_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+        Index("ix_user_branch_assignment_user_id", "user_id"),
+        Index("ix_user_branch_assignment_branch_id", "branch_id"),
+        {"schema": "iam"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    branch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    granted_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class InstallationState(Base):

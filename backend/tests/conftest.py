@@ -181,7 +181,7 @@ class IamKit:
         self.session.commit()
         return role
 
-    def grant(self, membership, role, org_id):
+    def grant(self, membership, role, org_id, *, branch_id=None):
         from pyrb.modules.iam.infrastructure.models import Grant
         from pyrb.platform.ids import uuid7
 
@@ -191,10 +191,57 @@ class IamKit:
             membership_id=membership.id,
             role_id=role.id,
             granted_by_id=None,
+            branch_id=branch_id,
         )
         self.session.add(grant)
         self.session.commit()
         return grant
+
+    def branch(self, org_id, *, status: str = "active"):
+        from pyrb.modules.org.infrastructure.models import Branch
+        from pyrb.platform.ids import uuid7
+
+        branch = Branch(
+            id=uuid7(),
+            organization_id=org_id,
+            code=f"b-{uuid7()}",
+            name="Test Branch",
+            status=status,
+        )
+        self.session.add(branch)
+        self.session.commit()
+        return branch
+
+    def org(self, *, status: str = "active"):
+        from pyrb.modules.org.infrastructure.models import Organization
+        from pyrb.platform.ids import uuid7
+
+        org = Organization(
+            id=uuid7(),
+            code=f"o-{uuid7()}",
+            name="Test Organization",
+            status=status,
+        )
+        self.session.add(org)
+        self.session.commit()
+        return org
+
+    def assign_branch(self, user_id, branch, *, granted_by=None, revoked_at=None):
+        from pyrb.modules.iam.infrastructure.models import UserBranchAssignment
+        from pyrb.platform.ids import uuid7
+
+        assignment = UserBranchAssignment(
+            id=uuid7(),
+            user_id=user_id,
+            branch_id=branch.id,
+            org_id=branch.organization_id,
+            is_active=True,
+            granted_by_id=granted_by,
+            revoked_at=revoked_at,
+        )
+        self.session.add(assignment)
+        self.session.commit()
+        return assignment
 
     def context(self, user_id, org_id, codes):
         from pyrb.modules.iam.domain.authorization import AuthorizationContext

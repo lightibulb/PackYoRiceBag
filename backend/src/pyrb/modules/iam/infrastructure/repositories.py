@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
-from pyrb.modules.iam.infrastructure.models import User
+from pyrb.modules.iam.infrastructure.models import User, UserBranchAssignment
 
 
 class UserRepository:
@@ -153,3 +153,66 @@ class SessionRepository:
         sess.last_seen_at = last_seen
         sess.idle_expires_at = idle_expires_at
         return sess
+
+
+class UserBranchAssignmentRepository:
+    """Assignments of users to branches within an organization.
+
+    Methods mutate loaded ORM objects; the caller owns the commit.
+    """
+
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_by_user_and_branch(
+        self, user_id: uuid.UUID, branch_id: uuid.UUID
+    ) -> UserBranchAssignment | None:
+        """Return the (latest) assignment row for a user/branch pair, if any."""
+        stmt = (
+            select(UserBranchAssignment)
+            .where(
+                UserBranchAssignment.user_id == user_id,
+                UserBranchAssignment.branch_id == branch_id,
+            )
+            .order_by(UserBranchAssignment.created_at.desc())
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_assignment(
+        self, user_id: uuid.UUID, org_id: uuid.UUID, branch_id: uuid.UUID
+    ) -> UserBranchAssignment | None:
+        """Return the active (non-revoked) assignment for a user/branch in an org."""
+        stmt = select(UserBranchAssignment).where(
+            UserBranchAssignment.user_id == user_id,
+            UserBranchAssignment.org_id == org_id,
+            UserBranchAssignment.branch_id == branch_id,
+            UserBranchAssignment.is_active.is_(True),
+            UserBranchAssignment.revoked_at.is_(None),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_assignments_for_user(self, user_id: uuid.UUID) -> list[UserBranchAssignment]:
+        """All active branch assignments for a user."""
+        stmt = (
+            select(UserBranchAssignment)
+            .where(
+                UserBranchAssignment.user_id == user_id,
+                UserBranchAssignment.is_active.is_(True),
+                UserBranchAssignment.revoked_at.is_(None),
+            )
+            .order_by(UserBranchAssignment.branch_id)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def add(self, assignment: UserBranchAssignment) -> None:
+        self._session.add(assignment)
+
+    def revoke(
+        self, user_id: uuid.UUID, org_id: uuid.UUID, branch_id: uuid.UUID, revoked_at: datetime
+    ) -> None:
+        """Revoke the active assignment for a user/branch in an org, once."""
+        assignment = self.active_assignment(user_id, org_id, branch_id)
+        if assignment is None:
+            return
+        assignment.is_active = False
+        assignment.revoked_at = revoked_at

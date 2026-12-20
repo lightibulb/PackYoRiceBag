@@ -25,8 +25,10 @@ if TYPE_CHECKING:
     from pyrb.modules.iam.application.authorization import (
         active_membership,
         authorize,
+        authorize_branch,
         authorize_platform,
         require_active_organization,
+        resolve_branch_permissions,
         resolve_permissions,
         resolve_platform_permissions,
     )
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     )
     from pyrb.modules.iam.domain.authorization import (
         AuthorizationContext,
+        BranchContext,
         PlatformContext,
         assert_no_escalation,
         assert_platform_capability,
@@ -72,6 +75,7 @@ _LAZY: dict[str, tuple[str, str]] = {
     "AuthenticationError": ("pyrb.modules.iam.application.auth_service", "AuthenticationError"),
     "AuthorizationContext": ("pyrb.modules.iam.domain.authorization", "AuthorizationContext"),
     "AuthorizationDeniedError": ("pyrb.modules.iam.domain.errors", "AuthorizationDeniedError"),
+    "BranchContext": ("pyrb.modules.iam.domain.authorization", "BranchContext"),
     "CsrfError": ("pyrb.modules.iam.application.auth_service", "CsrfError"),
     "EscalationDeniedError": ("pyrb.modules.iam.domain.errors", "EscalationDeniedError"),
     "GrantConflictError": ("pyrb.modules.iam.domain.errors", "GrantConflictError"),
@@ -109,6 +113,7 @@ _LAZY: dict[str, tuple[str, str]] = {
         "assert_platform_capability",
     ),
     "authorize": ("pyrb.modules.iam.application.authorization", "authorize"),
+    "authorize_branch": ("pyrb.modules.iam.application.authorization", "authorize_branch"),
     "authorize_platform": ("pyrb.modules.iam.application.authorization", "authorize_platform"),
     "build_auth_service": ("pyrb.modules.iam.application.principal", "build_auth_service"),
     "hash_password": ("pyrb.modules.iam.application.auth_service", "hash_password"),
@@ -116,6 +121,10 @@ _LAZY: dict[str, tuple[str, str]] = {
     "provision_initial_admin": (
         "pyrb.modules.iam.application.provisioning",
         "provision_initial_admin",
+    ),
+    "resolve_branch_permissions": (
+        "pyrb.modules.iam.application.authorization",
+        "resolve_branch_permissions",
     ),
     "resolve_permissions": ("pyrb.modules.iam.application.authorization", "resolve_permissions"),
     "resolve_platform_permissions": (
@@ -142,6 +151,7 @@ __all__ = [
     "AuthenticationError",
     "AuthorizationContext",
     "AuthorizationDeniedError",
+    "BranchContext",
     "CsrfError",
     "EscalationDeniedError",
     "GrantConflictError",
@@ -163,12 +173,14 @@ __all__ = [
     "assert_no_escalation",
     "assert_platform_capability",
     "authorize",
+    "authorize_branch",
     "authorize_platform",
     "build_auth_service",
     "hash_password",
     "permissions",
     "provision_initial_admin",
     "require_active_organization",
+    "resolve_branch_permissions",
     "resolve_permissions",
     "resolve_platform_permissions",
     "validate_login_identity",

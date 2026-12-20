@@ -44,3 +44,20 @@ def assert_platform_capability(context: PlatformContext, permission: str) -> Non
     """Deny by default. Organization authority can never satisfy this."""
     if not context.has(permission):
         raise PlatformAuthorityRequiredError()
+
+
+@dataclass(frozen=True)
+class BranchContext:
+    """Verified actor authority within one branch of one organization.
+
+    Built server-side from the session and the user's verified branch assignment.
+    Never built from client claims. Organization scope plus verified branch scope.
+    """
+
+    user_id: uuid.UUID
+    org_id: uuid.UUID
+    branch_id: uuid.UUID
+    permissions: frozenset[str]
+
+    def has(self, permission: str) -> bool:
+        return permission in self.permissions

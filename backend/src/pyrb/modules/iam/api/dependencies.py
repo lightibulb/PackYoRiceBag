@@ -16,9 +16,11 @@ from pyrb.config import SecuritySettings
 from pyrb.modules.iam.application.auth_service import AuthService, SessionExpiredError
 from pyrb.modules.iam.application.authorization import (
     AuthorizationContext,
+    BranchContext,
     PlatformContext,
     active_membership,
     authorize,
+    authorize_branch,
     authorize_platform,
     resolve_permissions,
 )
@@ -121,6 +123,31 @@ def require_any_permission(*codes: str) -> Callable[..., AuthorizationContext]:
             raise AuthorizationDeniedError()
         return AuthorizationContext(
             user_id=principal.user_id, org_id=org_id, permissions=permissions
+        )
+
+    return dependency
+
+
+def require_branch_permission(permission: str) -> Callable[..., BranchContext]:
+    """Enforce one permission in a validated branch context.
+
+    branch_id is client-supplied but never trusted: membership, branch
+    assignment, and grants are verified server-side, so an unknown or foreign
+    branch yields no authority.
+    """
+
+    def dependency(
+        session: Annotated[SASession, Depends(session_dependency)],
+        principal: Annotated[Principal, Depends(require_authenticated)],
+        org_id: Annotated[uuid.UUID, Query(alias="org_id")],
+        branch_id: Annotated[uuid.UUID, Query(alias="branch_id")],
+    ) -> BranchContext:
+        return authorize_branch(
+            session,
+            user_id=principal.user_id,
+            org_id=org_id,
+            branch_id=branch_id,
+            permission=permission,
         )
 
     return dependency

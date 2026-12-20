@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.iam.application.permissions import PLATFORM_PREFIX
 from pyrb.modules.iam.domain.authorization import (
     AuthorizationContext,
+    BranchContext,
     PlatformContext,
     assert_no_escalation,
     assert_platform_capability,
@@ -38,15 +39,19 @@ from pyrb.modules.iam.infrastructure.models import (
     RolePermission,
     User,
 )
+from pyrb.modules.iam.infrastructure.repositories import UserBranchAssignmentRepository
 
 __all__ = [
     "AuthorizationContext",
+    "BranchContext",
     "PlatformContext",
     "active_membership",
     "assert_no_escalation",
     "authorize",
+    "authorize_branch",
     "authorize_platform",
     "require_active_organization",
+    "resolve_branch_permissions",
     "resolve_permissions",
     "resolve_platform_permissions",
 ]
@@ -168,3 +173,83 @@ def require_active_organization(session: SASession, org_id: uuid.UUID) -> None:
         raise OrganizationNotFoundError()
     if view.status != "active":
         raise OrganizationInactiveError()
+
+
+def resolve_branch_permissions(
+    session: SASession, user_id: uuid.UUID, org_id: uuid.UUID, branch_id: uuid.UUID
+) -> frozenset[str]:
+    """Branch-scoped authority for one user in one branch of one organization.
+
+    Only grants whose branch_id matches the requested branch contribute.
+    Organization-scoped grants (branch_id IS NULL) do NOT contribute, so
+    org-wide authority never implicitly widens into a branch.
+    """
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        return frozenset()
+
+    # Active membership in the organization is required.
+    if active_membership(session, user_id, org_id) is None:
+        return frozenset()
+
+    # Active assignment to the branch is required.
+    assignment = UserBranchAssignmentRepository(session).active_assignment(
+        user_id, org_id, branch_id
+    )
+    if assignment is None:
+        return frozenset()
+
+    stmt = (
+        select(Permission.code)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(Role, Role.id == RolePermission.role_id)
+        .join(Grant, Grant.role_id == Role.id)
+        .join(Membership, Membership.id == Grant.membership_id)
+        .where(
+            Membership.user_id == user_id,
+            Membership.org_id == org_id,
+            Membership.is_active.is_(True),
+            Grant.org_id == org_id,
+            Grant.revoked_at.is_(None),
+            Grant.branch_id == branch_id,
+            Role.is_active.is_(True),
+            Role.is_platform.is_(False),
+            Permission.is_active.is_(True),
+            ~Permission.code.startswith(PLATFORM_PREFIX),
+            or_(Role.org_id.is_(None), Role.org_id == org_id),
+        )
+        .distinct()
+    )
+    return frozenset(session.execute(stmt).scalars().all())
+
+
+def authorize_branch(
+    session: SASession,
+    *,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    branch_id: uuid.UUID,
+    permission: str,
+) -> BranchContext:
+    """Deny-by-default branch authorization.
+
+    Requires active org membership, active branch assignment, and the specific
+    branch-scoped permission. Organization-scoped permissions do not satisfy a
+    branch-scoped requirement.
+    """
+    if active_membership(session, user_id, org_id) is None:
+        raise MembershipRequiredError()
+
+    assignment = UserBranchAssignmentRepository(session).active_assignment(
+        user_id, org_id, branch_id
+    )
+    if assignment is None:
+        raise AuthorizationDeniedError()
+
+    permissions = resolve_branch_permissions(session, user_id, org_id, branch_id)
+    context = BranchContext(
+        user_id=user_id, org_id=org_id, branch_id=branch_id, permissions=permissions
+    )
+    if not context.has(permission):
+        raise AuthorizationDeniedError()
+    return context

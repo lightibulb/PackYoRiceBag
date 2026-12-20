@@ -34,6 +34,9 @@ MEMBERSHIPS_READ: Final = "iam:memberships.read"
 MEMBERSHIPS_GRANT: Final = "iam:memberships.grant"
 MEMBERSHIPS_REVOKE: Final = "iam:memberships.revoke"
 
+BRANCHES_ASSIGN: Final = "iam:branches.assign"
+BRANCHES_REVOKE: Final = "iam:branches.revoke"
+
 CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (USERS_READ, "List and view users within an organization."),
     (USERS_CREATE, "Create a user record."),
@@ -52,6 +55,13 @@ CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
     (MEMBERSHIPS_READ, "List organization memberships."),
     (MEMBERSHIPS_GRANT, "Add a user to the organization."),
     (MEMBERSHIPS_REVOKE, "Remove a user from the organization."),
+)
+
+# Seeded by migration 0033. Kept SEPARATE from the frozen P1.2 CATALOGUE so
+# migration 0003 replay stays deterministic (R6).
+BRANCH_CATALOGUE: Final[tuple[tuple[str, str], ...]] = (
+    (BRANCHES_ASSIGN, "Assign a user to a branch within the organization."),
+    (BRANCHES_REVOKE, "Revoke a user's branch assignment."),
 )
 
 PLATFORM_PREFIX: Final = "iam:platform."

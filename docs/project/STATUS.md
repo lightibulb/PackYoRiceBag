@@ -4,8 +4,8 @@
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   has NOT begun.** See `PHASE2-CLOSURE.md` and the dated history below.
-- **Migration head:** **0032** (`0032_hash_session_tokens.py`).
-- **Permission registry:** **78** capabilities: 71 organization-scoped, 7
+- **Migration head:** **0033** (`0033_branch_authorization.py`).
+- **Permission registry:** **80** capabilities: 73 organization-scoped, 7
   platform-scoped.
 - **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
@@ -370,3 +370,21 @@ Migration head: **0032**. Permission registry: **78**.
   DB-marked integration/concurrency tests (including rehash and HTTP
   no-store regressions) remain CI-authoritative because PostgreSQL, `argon2`,
   and `psycopg` are unavailable locally.
+
+## Branch-level authorization schema and context (D12 B2, 2026-12-20)
+Migration head: **0033**. Permission registry: **80**.
+
+- Adds `iam.user_branch_assignment` (explicit user-to-branch assignment with
+  composite FK to the branch's organization, partial unique index on active
+  assignments) and a nullable `iam.grant.branch_id` with composite FK to
+  `org.branch` and a partial unique index for active branch-scoped grants.
+- Existing grants keep `branch_id = NULL` and remain organization-scoped; no
+  data is modified and no organization authority is widened into branches.
+- Seeds `iam:branches.assign` and `iam:branches.revoke` (organization-scoped).
+- Adds `BranchContext`, `resolve_branch_permissions` (matches only grants whose
+  `branch_id` equals the verified branch; org-scoped grants never contribute),
+  `authorize_branch`, and `require_branch_permission`.
+- Local checks executed: ruff check/format on changed files and architecture/
+  unit suites. DB-marked integration tests (new `test_branch_authorization.py`
+  and schema parity) remain CI-authoritative because PostgreSQL, `argon2`, and
+  `psycopg` are unavailable locally.
