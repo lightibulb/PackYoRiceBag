@@ -12,6 +12,22 @@ from sqlalchemy.orm import Session as SASession
 from pyrb.modules.config.infrastructure.models import SettingValue
 
 
+def _valid_scope_ids(scope: str, org_id: uuid.UUID | None, branch_id: uuid.UUID | None) -> bool:
+    """Scope shape guard mirroring the database CHECK constraint (D12 B3).
+
+    Branch-scoped access always requires an explicit organization AND branch
+    identifier, so no branch query can silently widen to an organization-wide
+    or NULL-branch predicate.
+    """
+    if scope == "system":
+        return org_id is None and branch_id is None
+    if scope == "organization":
+        return org_id is not None and branch_id is None
+    if scope == "branch":
+        return org_id is not None and branch_id is not None
+    return False
+
+
 class ConfigValueRepository:
     def __init__(self, session: SASession) -> None:
         self._session = session
@@ -23,6 +39,8 @@ class ConfigValueRepository:
         org_id: uuid.UUID | None,
         branch_id: uuid.UUID | None,
     ) -> SettingValue | None:
+        if not _valid_scope_ids(scope, org_id, branch_id):
+            return None
         stmt = select(SettingValue).where(
             SettingValue.key == key,
             SettingValue.scope == scope,
@@ -38,6 +56,8 @@ class ConfigValueRepository:
         org_id: uuid.UUID | None,
         branch_id: uuid.UUID | None,
     ) -> SettingValue | None:
+        if not _valid_scope_ids(scope, org_id, branch_id):
+            return None
         stmt = (
             select(SettingValue)
             .where(
@@ -64,14 +84,12 @@ class ConfigValueRepository:
         org_id: uuid.UUID | None,
         branch_id: uuid.UUID | None,
     ) -> list[SettingValue]:
+        if not _valid_scope_ids(scope, org_id, branch_id):
+            return []
         stmt = select(SettingValue).where(SettingValue.scope == scope)
         if scope == "organization":
-            if org_id is None:
-                return []
             stmt = stmt.where(SettingValue.organization_id == org_id)
         if scope == "branch":
-            if org_id is None or branch_id is None:
-                return []
             stmt = stmt.where(
                 SettingValue.organization_id == org_id,
                 SettingValue.branch_id == branch_id,

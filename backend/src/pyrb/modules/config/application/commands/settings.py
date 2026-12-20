@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.config.application import permissions as perms
-from pyrb.modules.config.application.authorization import assert_write
+from pyrb.modules.config.application.authorization import assert_write, authorize_branch_write
 from pyrb.modules.config.application.branch_scope import assert_branch_usable
 from pyrb.modules.config.application.registry import (
     SCOPE_BRANCH,
@@ -82,8 +82,37 @@ def _translate_integrity_error(exc: IntegrityError) -> AppError:
     raise exc
 
 
-def _assert_org_permission(context: AuthorizationContext, scope: str) -> None:
+def _authorize_write(
+    session: SASession,
+    context: AuthorizationContext,
+    *,
+    scope: str,
+    org_id: uuid.UUID | None,
+    branch_id: uuid.UUID | None,
+) -> tuple[uuid.UUID, uuid.UUID | None]:
+    """Authorize one configuration write and return its verified scope keys.
+
+    Organization scope uses the organization context's config:organization.update
+    capability and never carries a branch_id. Branch scope requires a verified
+    BranchContext (active membership + active branch assignment + branch-scoped
+    config:branch.update grant); organization permissions never satisfy it. The
+    returned identifiers come from the verified context, never from the caller.
+    """
+    if scope == SCOPE_BRANCH:
+        branch_ctx = authorize_branch_write(session, context, branch_id)
+        if org_id != branch_ctx.org_id:
+            raise AuthorizationDeniedError()
+        require_active_organization(session, branch_ctx.org_id)
+        assert_branch_usable(session, branch_ctx.org_id, branch_ctx.branch_id, require_active=True)
+        return branch_ctx.org_id, branch_ctx.branch_id
+
     assert_write(context, scope)
+    # The row must land in the AUTHENTICATED organization. A caller-supplied
+    # org_id that differs from the verified context is a cross-tenant write.
+    if org_id != context.org_id or branch_id is not None:
+        raise AuthorizationDeniedError()
+    require_active_organization(session, context.org_id)
+    return context.org_id, None
 
 
 def _serialize(value: Any, defn: SettingDefinition) -> Any:
@@ -144,18 +173,17 @@ def handle_set_value(
     if scope == SCOPE_SYSTEM:
         raise ConfigScopeNotAllowedError()
     defn = _definition_for_scope(key, scope)
-    _assert_org_permission(context, scope)
-    # The row must land in the AUTHENTICATED organization. A caller-supplied org_id
-    # that differs from the verified context is a cross-tenant write attempt.
-    if org_id != context.org_id:
-        raise AuthorizationDeniedError()
-    require_active_organization(session, context.org_id)
-    if scope == SCOPE_BRANCH and branch_id is not None:
-        assert_branch_usable(session, context.org_id, branch_id, require_active=True)
+    verified_org_id, verified_branch_id = _authorize_write(
+        session,
+        context,
+        scope=scope,
+        org_id=org_id,
+        branch_id=branch_id,
+    )
 
     serialized = _serialize(defn.validate(value), defn)
     repo = ConfigValueRepository(session)
-    existing = repo.get_for_update(key, scope, org_id, branch_id)
+    existing = repo.get_for_update(key, scope, verified_org_id, verified_branch_id)
 
     previous_value = existing.value if existing is not None else None
     if existing is None:
@@ -165,8 +193,8 @@ def handle_set_value(
             id=uuid7(),
             key=key,
             scope=scope,
-            organization_id=org_id,
-            branch_id=branch_id,
+            organization_id=verified_org_id,
+            branch_id=verified_branch_id,
             value=serialized,
             version=1,
             updated_by_id=context.user_id,
@@ -189,7 +217,7 @@ def handle_set_value(
             action=ACTION_UPDATED,
             category=CATEGORY_SYSTEM_CONFIG,
             user_id=context.user_id,
-            org_id=context.org_id,
+            org_id=verified_org_id,
             resource=AuditResource(type="config_value", id=key),
             metadata=_audit_metadata(
                 key=key,
@@ -224,17 +252,16 @@ def handle_reset_value(
     if scope == SCOPE_SYSTEM:
         raise ConfigScopeNotAllowedError()
     defn = _definition_for_scope(key, scope)
-    _assert_org_permission(context, scope)
-    # The row must land in the AUTHENTICATED organization. A caller-supplied org_id
-    # that differs from the verified context is a cross-tenant write attempt.
-    if org_id != context.org_id:
-        raise AuthorizationDeniedError()
-    require_active_organization(session, context.org_id)
-    if scope == SCOPE_BRANCH and branch_id is not None:
-        assert_branch_usable(session, context.org_id, branch_id, require_active=True)
+    verified_org_id, verified_branch_id = _authorize_write(
+        session,
+        context,
+        scope=scope,
+        org_id=org_id,
+        branch_id=branch_id,
+    )
 
     repo = ConfigValueRepository(session)
-    existing = repo.get_for_update(key, scope, org_id, branch_id)
+    existing = repo.get_for_update(key, scope, verified_org_id, verified_branch_id)
     if existing is None:
         raise ConfigKeyUnknownError()
     if existing.version != expected_version:
@@ -248,7 +275,7 @@ def handle_reset_value(
             action=ACTION_RESET,
             category=CATEGORY_SYSTEM_CONFIG,
             user_id=context.user_id,
-            org_id=context.org_id,
+            org_id=verified_org_id,
             resource=AuditResource(type="config_value", id=key),
             metadata={
                 "setting_key": key,

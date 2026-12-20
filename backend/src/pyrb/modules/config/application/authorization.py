@@ -1,17 +1,24 @@
-"""Configuration authorization policy (Batch F).
+"""Configuration authorization policy (Batch F, D12 B3).
 
-One source of truth shared by the HTTP edge and the application layer, so a route
-and its command can never demand different capabilities (finding F1) and a
-registered capability can never be decorative (finding F2).
+Two distinct authority paths, with NO INHERITANCE between them:
 
-NO INHERITANCE: organization capabilities do not confer branch capabilities.
-This is explicit and deny-by-default, consistent with ADR-025, which defers
-branch-scoped grants and forbids invented inheritance semantics.
+- Organization-scoped configuration (SCOPE_ORGANIZATION) is authorized by the
+  organization context's ``config:organization.read`` / ``config:organization.update``.
+  Organization context is never accepted for a branch-scoped operation.
+- Branch-scoped configuration (SCOPE_BRANCH) requires a server-validated
+  ``BranchContext``: active organization membership, an active branch assignment,
+  and a branch-scoped grant for ``config:branch.read`` / ``config:branch.update``
+  (resolved through ``iam.authorize_branch``). An organization-scoped grant of
+  the branch capability does not satisfy it.
+
+Platform (system) configuration uses ``PlatformContext`` only.
 """
 
 from __future__ import annotations
 
 import uuid
+
+from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.config.application import permissions as perms
 from pyrb.modules.config.application.registry import (
@@ -22,16 +29,16 @@ from pyrb.modules.config.application.registry import (
 from pyrb.modules.iam import (
     AuthorizationContext,
     AuthorizationDeniedError,
+    BranchContext,
     PlatformContext,
+    authorize_branch,
 )
 
 READ_BY_SCOPE = {
     SCOPE_ORGANIZATION: perms.ORG_CONFIG_READ,
-    SCOPE_BRANCH: perms.BRANCH_CONFIG_READ,
 }
 WRITE_BY_SCOPE = {
     SCOPE_ORGANIZATION: perms.ORG_CONFIG_UPDATE,
-    SCOPE_BRANCH: perms.BRANCH_CONFIG_UPDATE,
 }
 
 ORG_READ_CAPABILITIES = frozenset(READ_BY_SCOPE.values())
@@ -43,15 +50,51 @@ def scope_for_branch(branch_id: uuid.UUID | None) -> str:
 
 
 def assert_read(context: AuthorizationContext, scope: str) -> None:
+    """Organization-scope read gate. Branch scope is denied here (D12 B3)."""
     required = READ_BY_SCOPE.get(scope)
     if required is None or required not in context.permissions:
         raise AuthorizationDeniedError()
 
 
 def assert_write(context: AuthorizationContext, scope: str) -> None:
+    """Organization-scope write gate. Branch scope is denied here (D12 B3)."""
     required = WRITE_BY_SCOPE.get(scope)
     if required is None or required not in context.permissions:
         raise AuthorizationDeniedError()
+
+
+def authorize_branch_read(
+    session: SASession,
+    context: AuthorizationContext,
+    branch_id: uuid.UUID | None,
+) -> BranchContext:
+    """Resolve a verified branch read context from the database."""
+    if branch_id is None:
+        raise AuthorizationDeniedError()
+    return authorize_branch(
+        session,
+        user_id=context.user_id,
+        org_id=context.org_id,
+        branch_id=branch_id,
+        permission=perms.BRANCH_CONFIG_READ,
+    )
+
+
+def authorize_branch_write(
+    session: SASession,
+    context: AuthorizationContext,
+    branch_id: uuid.UUID | None,
+) -> BranchContext:
+    """Resolve a verified branch write context from the database."""
+    if branch_id is None:
+        raise AuthorizationDeniedError()
+    return authorize_branch(
+        session,
+        user_id=context.user_id,
+        org_id=context.org_id,
+        branch_id=branch_id,
+        permission=perms.BRANCH_CONFIG_UPDATE,
+    )
 
 
 def assert_platform_read(context: PlatformContext) -> None:
@@ -74,5 +117,7 @@ __all__ = [
     "assert_platform_write",
     "assert_read",
     "assert_write",
+    "authorize_branch_read",
+    "authorize_branch_write",
     "scope_for_branch",
 ]

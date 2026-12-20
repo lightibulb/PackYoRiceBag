@@ -388,3 +388,37 @@ Migration head: **0033**. Permission registry: **80**.
   unit suites. DB-marked integration tests (new `test_branch_authorization.py`
   and schema parity) remain CI-authoritative because PostgreSQL, `argon2`, and
   `psycopg` are unavailable locally.
+
+## Branch-scope enforcement in config handlers and queries (D12 B3, 2026-12-20)
+Migration head: **0033**. Permission registry: **80** (no schema change).
+
+- Organization-scoped permission resolution excludes branch-scoped grants
+  (`grant.branch_id IS NULL`) for both org and platform chains, so a branch
+  grant cannot widen into org or platform authority.
+- Config read services (`resolve_effective`, `list_effective_authorized`,
+  `list_stored_authorized`) and write handlers (`handle_set_value`,
+  `handle_reset_value`) enforce branch scope themselves, not only at the HTTP
+  edge. Organization scope requires its organization capability; branch scope
+  requires a server-verified `BranchContext` via `iam.authorize_branch`
+  (active membership, active branch assignment, branch-scoped grant matching
+  the exact branch). Org grants never satisfy branch scope; branch grants never
+  satisfy org scope.
+- Handlers reject branch scope without `branch_id` and org scope carrying a
+  `branch_id`; verified `(org_id, branch_id)` from the branch context drive
+  locking, INSERT/UPDATE, and audit attribution.
+- `ConfigValueRepository` rejects malformed scope shapes and filters every
+  get/lock/list by exact `(scope, organization_id, branch_id)`, so no branch
+  query can widen to a NULL branch or another branch.
+- ADR-029 §3.5 boundary: org warehouse management remains organization-scoped
+  (no branch-scoped warehouse permission exists; config is the only implemented
+  branch-scoped resource). No API route changes in B1–B3 per ADR-029 §4, so
+  branch-scoped route adoption remains deferred; the existing edge guard is
+  stricter, not wider.
+- Updated existing branch config tests (`test_config_scope_policy.py`) to use
+  real assignment plus branch-scoped grants and added
+  `test_branch_config_authorization.py` covering direct-handler invocation,
+  org-grant non-inheritance, missing/invalid branch scope shapes, cross-branch
+  denial, revoked grant/assignment, and repository filtering.
+- Local checks executed: ruff check/format and architecture/unit suites.
+  DB-marked integration tests remain CI-authoritative because PostgreSQL,
+  `argon2`, and `psycopg` are unavailable locally.

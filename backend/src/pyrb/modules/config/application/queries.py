@@ -12,7 +12,10 @@ from typing import Any
 
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.config.application.authorization import assert_read, scope_for_branch
+from pyrb.modules.config.application.authorization import (
+    assert_read,
+    authorize_branch_read,
+)
 from pyrb.modules.config.application.dto import ResolvedValue, SettingValueView
 from pyrb.modules.config.application.registry import (
     SCOPE_BRANCH,
@@ -105,13 +108,24 @@ def resolve_effective(
     key: str,
     branch_id: uuid.UUID | None,
 ) -> dict[str, Any]:
-    """Authorized single-key resolution (Batch F2)."""
-    assert_read(context, scope_for_branch(branch_id))
+    """Authorized single-key resolution (Batch F2, D12 B3).
+
+    A branch-scoped read requires a verified BranchContext; the resolver is
+    always called with the context's verified branch_id, never a caller value.
+    """
+    if branch_id is None:
+        assert_read(context, SCOPE_ORGANIZATION)
+        verified_org_id = context.org_id
+        verified_branch_id = None
+    else:
+        branch_ctx = authorize_branch_read(session, context, branch_id)
+        verified_org_id = branch_ctx.org_id
+        verified_branch_id = branch_ctx.branch_id
     resolved = resolve(
         session,
         key=key,
-        org_id=context.org_id,
-        branch_id=branch_id,
+        org_id=verified_org_id,
+        branch_id=verified_branch_id,
     )
     return resolved_view(resolved, redact_sensitive=True)
 
@@ -122,12 +136,19 @@ def list_effective_authorized(
     *,
     branch_id: uuid.UUID | None,
 ) -> list[dict[str, Any]]:
-    """Authorized effective catalogue (Batch F2)."""
-    assert_read(context, scope_for_branch(branch_id))
+    """Authorized effective catalogue (Batch F2, D12 B3)."""
+    if branch_id is None:
+        assert_read(context, SCOPE_ORGANIZATION)
+        verified_org_id = context.org_id
+        verified_branch_id = None
+    else:
+        branch_ctx = authorize_branch_read(session, context, branch_id)
+        verified_org_id = branch_ctx.org_id
+        verified_branch_id = branch_ctx.branch_id
     return list_effective(
         session,
-        org_id=context.org_id,
-        branch_id=branch_id,
+        org_id=verified_org_id,
+        branch_id=verified_branch_id,
         redact_sensitive=True,
     )
 
@@ -139,12 +160,25 @@ def list_stored_authorized(
     scope: str,
     branch_id: uuid.UUID | None,
 ) -> list[SettingValueView]:
-    """Authorized stored-value listing (Batch F2)."""
+    """Authorized stored-value listing (Batch F2, D12 B3).
+
+    Branch scope requires a verified BranchContext and queries only the
+    context's verified (org_id, branch_id) pair.
+    """
+    if scope == SCOPE_BRANCH:
+        branch_ctx = authorize_branch_read(session, context, branch_id)
+        return list_stored_values(
+            session,
+            scope=SCOPE_BRANCH,
+            org_id=branch_ctx.org_id,
+            branch_id=branch_ctx.branch_id,
+            redact_sensitive=True,
+        )
     assert_read(context, scope)
     return list_stored_values(
         session,
         scope=scope,
         org_id=context.org_id,
-        branch_id=branch_id,
+        branch_id=None,
         redact_sensitive=True,
     )

@@ -72,7 +72,9 @@ def resolve_permissions(
     session: SASession, user_id: uuid.UUID, org_id: uuid.UUID
 ) -> frozenset[str]:
     """Organization-scoped authority. Platform roles and codes are excluded twice:
-    by role flag and by code prefix, so a mis-flagged row still cannot escalate."""
+    by role flag and by code prefix, so a mis-flagged row still cannot escalate.
+    Branch-scoped grants (branch_id IS NOT NULL) never enter the organization
+    context: organization authority must not be widened by a branch grant."""
     user = session.get(User, user_id)
     if user is None or not user.is_active:
         return frozenset()
@@ -89,6 +91,7 @@ def resolve_permissions(
             Membership.is_active.is_(True),
             Grant.org_id == org_id,
             Grant.revoked_at.is_(None),
+            Grant.branch_id.is_(None),
             Role.is_active.is_(True),
             Role.is_platform.is_(False),
             Permission.is_active.is_(True),
@@ -120,6 +123,8 @@ def resolve_platform_permissions(session: SASession, user_id: uuid.UUID) -> froz
             # The kill switches are user.is_active, role.is_active, and an
             # explicit platform-authorized grant revocation.
             Grant.revoked_at.is_(None),
+            # Platform authority is global; branch-scoped grants never confer it.
+            Grant.branch_id.is_(None),
             Role.is_active.is_(True),
             Role.is_platform.is_(True),
             Permission.is_active.is_(True),

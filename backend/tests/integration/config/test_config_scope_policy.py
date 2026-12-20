@@ -77,16 +77,57 @@ def _ctx(actor, org_id, codes):
     return AuthorizationContext(user_id=actor, org_id=org_id, permissions=codes)
 
 
+def _grant_branch_permissions(session, user_id, org_id, branch_id, codes) -> None:
+    """Real membership + assignment + branch-scoped grant (D12 B3)."""
+    from pyrb.modules.iam.infrastructure.authorization_repositories import PermissionRepository
+    from pyrb.modules.iam.infrastructure.models import (
+        Grant,
+        Membership,
+        Role,
+        RolePermission,
+        UserBranchAssignment,
+    )
+
+    membership = Membership(id=uuid7(), user_id=user_id, org_id=org_id, is_active=True)
+    assignment = UserBranchAssignment(
+        id=uuid7(), user_id=user_id, branch_id=branch_id, org_id=org_id, is_active=True
+    )
+    role = Role(
+        id=uuid7(),
+        org_id=org_id,
+        name=f"cfg-branch-{uuid7()}",
+        description="branch config role",
+        is_system=False,
+        is_active=True,
+    )
+    session.add_all([membership, assignment, role])
+    session.flush()
+    for permission in PermissionRepository(session).by_codes(frozenset(codes)):
+        session.add(RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id))
+    session.add(
+        Grant(
+            id=uuid7(),
+            org_id=org_id,
+            membership_id=membership.id,
+            role_id=role.id,
+            granted_by_id=None,
+            branch_id=branch_id,
+        )
+    )
+    session.commit()
+
+
 @pytest.mark.db
 def test_branch_write_needs_only_branch_capability(db_engine: Engine) -> None:
-    """F1: the old double gate required ORG_CONFIG_UPDATE as well."""
+    """F1/B3: a verified branch-scoped update grant works without org permissions."""
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org, branch, actor = _seed(session)
+        _grant_branch_permissions(session, actor, org.id, branch.id, {perms.BRANCH_CONFIG_UPDATE})
         row = config_commands.handle_set_value(
             session,
-            _ctx(actor, org.id, BRANCH_ONLY),
+            _ctx(actor, org.id, frozenset()),
             key="org.default_timezone",
             value="Asia/Dubai",
             scope=SCOPE_BRANCH,
@@ -95,6 +136,8 @@ def test_branch_write_needs_only_branch_capability(db_engine: Engine) -> None:
             expected_version=None,
         )
         assert row.version == 1
+        assert row.organization_id == org.id
+        assert row.branch_id == branch.id
     finally:
         session.close()
 
@@ -105,6 +148,8 @@ def test_org_capability_does_not_confer_branch_capability(db_engine: Engine) -> 
     session = factory()
     try:
         org, branch, actor = _seed(session)
+        # Active membership and branch assignment, but no branch-scoped grant.
+        _grant_branch_permissions(session, actor, org.id, branch.id, set())
         with pytest.raises(AuthorizationDeniedError):
             config_commands.handle_set_value(
                 session,
@@ -122,11 +167,12 @@ def test_org_capability_does_not_confer_branch_capability(db_engine: Engine) -> 
 
 @pytest.mark.db
 def test_branch_read_capability_is_enforced(db_engine: Engine) -> None:
-    """F2: BRANCH_CONFIG_READ was previously decorative."""
+    """F2/B3: branch read requires a verified branch-scoped read grant."""
     factory = create_session_factory(db_engine)
     session = factory()
     try:
         org, branch, actor = _seed(session)
+        _grant_branch_permissions(session, actor, org.id, branch.id, set())
         with pytest.raises(AuthorizationDeniedError):
             resolve_effective(
                 session,
@@ -134,9 +180,11 @@ def test_branch_read_capability_is_enforced(db_engine: Engine) -> None:
                 key="org.default_timezone",
                 branch_id=branch.id,
             )
+        reader = _actor(session)
+        _grant_branch_permissions(session, reader, org.id, branch.id, {perms.BRANCH_CONFIG_READ})
         row = resolve_effective(
             session,
-            _ctx(actor, org.id, BRANCH_ONLY),
+            _ctx(reader, org.id, frozenset()),
             key="org.default_timezone",
             branch_id=branch.id,
         )
@@ -178,7 +226,8 @@ def test_foreign_and_unknown_branch_do_not_widen_scope(db_engine: Engine) -> Non
     factory = create_session_factory(db_engine)
     session = factory()
     try:
-        org, _branch, actor = _seed(session)
+        org, branch, actor = _seed(session)
+        _grant_branch_permissions(session, actor, org.id, branch.id, {perms.BRANCH_CONFIG_UPDATE})
         other = Organization(id=uuid7(), code=f"o-{uuid7()}", name="O", status="active")
         session.add(other)
         session.flush()
@@ -200,10 +249,11 @@ def test_foreign_and_unknown_branch_do_not_widen_scope(db_engine: Engine) -> Non
                     org_id=org.id,
                     branch_id=bad_id,
                 )
-            with pytest.raises(ConfigBranchNotFoundError):
+            # With B3 the branch grant/assignment lookup fails closed first.
+            with pytest.raises(AuthorizationDeniedError):
                 config_commands.handle_set_value(
                     session,
-                    _ctx(actor, org.id, BOTH),
+                    _ctx(actor, org.id, frozenset()),
                     key="org.default_timezone",
                     value="Asia/Dubai",
                     scope=SCOPE_BRANCH,
@@ -224,11 +274,18 @@ def test_inactive_branch_rejects_writes_but_stays_readable(db_engine: Engine) ->
         org, branch, actor = _seed(session)
         branch.status = "inactive"
         session.commit()
+        _grant_branch_permissions(
+            session,
+            actor,
+            org.id,
+            branch.id,
+            {perms.BRANCH_CONFIG_READ, perms.BRANCH_CONFIG_UPDATE},
+        )
 
         with pytest.raises(ConfigBranchInactiveError):
             config_commands.handle_set_value(
                 session,
-                _ctx(actor, org.id, BOTH),
+                _ctx(actor, org.id, frozenset()),
                 key="org.default_timezone",
                 value="Asia/Dubai",
                 scope=SCOPE_BRANCH,
@@ -240,7 +297,7 @@ def test_inactive_branch_rejects_writes_but_stays_readable(db_engine: Engine) ->
 
         row = resolve_effective(
             session,
-            _ctx(actor, org.id, BOTH),
+            _ctx(actor, org.id, frozenset()),
             key="org.default_timezone",
             branch_id=branch.id,
         )
@@ -298,7 +355,10 @@ def test_effective_listing_omits_unset_and_is_authorized(db_engine: Engine) -> N
     session = factory()
     try:
         org, branch, actor = _seed(session)
-        rows = list_effective_authorized(session, _ctx(actor, org.id, BOTH), branch_id=branch.id)
+        _grant_branch_permissions(session, actor, org.id, branch.id, {perms.BRANCH_CONFIG_READ})
+        rows = list_effective_authorized(
+            session, _ctx(actor, org.id, frozenset()), branch_id=branch.id
+        )
         keys = {r["key"] for r in rows}
         assert "org.default_timezone" in keys
         assert "org.default_currency" not in keys
