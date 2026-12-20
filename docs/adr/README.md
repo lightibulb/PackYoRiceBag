@@ -43,6 +43,7 @@ Location: `docs/architecture/P0.1/adr/` (ADR-001 .. ADR-015)
 | ADR-026 | Two-tier module facades and owner-only writes | Accepted (owner directive 2026-12-09) |
 | ADR-027 | Platform administrator continuity and break-glass | Accepted (owner P1R-2 directive 2026-12-10) |
 | ADR-028 | Inactive-organization operation policy | Accepted (owner P1R-2 directive 2026-12-10) |
+| ADR-029 | Branch-level authorization implementation plan | Proposed (awaiting owner approval for B2-B5) |
 
 ## Promotion plan (not performed)
 
