@@ -28,12 +28,12 @@ depends_on: str | Sequence[str] | None = None
 
 _PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     (
-        "01936f00-0000-7000-8000-0000000000e1",
+        "01936f00-0000-7000-8000-0000000000f2",
         "iam:branches.assign",
         "Assign a user to a branch within the organization.",
     ),
     (
-        "01936f00-0000-7000-8000-0000000000e2",
+        "01936f00-0000-7000-8000-0000000000f3",
         "iam:branches.revoke",
         "Revoke a user's branch assignment.",
     ),
