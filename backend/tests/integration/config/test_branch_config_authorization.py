@@ -36,9 +36,9 @@ def _actor_with_branch_access(iam_kit, org_id, branches, codes=(BRANCH_READ, BRA
     """Create a real user with membership, assignments, and branch-scoped grants."""
     user = iam_kit.user()
     membership = iam_kit.membership(user, org_id)
-    role = iam_kit.role(org_id, codes=codes)
     grants = []
     for branch in branches:
+        role = iam_kit.role(org_id, codes=codes)
         iam_kit.assign_branch(user.id, branch)
         grants.append(iam_kit.grant(membership, role, org_id, branch_id=branch.id))
     return user, membership, grants
