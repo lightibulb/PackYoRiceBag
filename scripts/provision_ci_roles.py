@@ -45,6 +45,7 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "iam.role": "SELECT, INSERT, UPDATE",
     "iam.role_permission": "SELECT, INSERT, DELETE",
     "iam.membership": "SELECT, INSERT, UPDATE",
+    "iam.user_branch_assignment": "SELECT, INSERT, UPDATE",
     "iam.grant": "SELECT, INSERT, UPDATE",
     "iam.installation_state": "SELECT, INSERT",
     "org.organization": "SELECT, INSERT, UPDATE",

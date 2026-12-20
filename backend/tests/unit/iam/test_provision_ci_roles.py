@@ -122,6 +122,7 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
     assert runtime["iam.permission"] == "SELECT"
     assert "DELETE" not in runtime["iam.user"]
     assert "DELETE" not in runtime["iam.session"]
+    assert runtime["iam.user_branch_assignment"] == "SELECT, INSERT, UPDATE"
     assert "DELETE" in runtime["config.setting_value"]
     assert "DELETE" in runtime["iam.role_permission"]
     for table in report_columns:
