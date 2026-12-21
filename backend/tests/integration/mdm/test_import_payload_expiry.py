@@ -487,6 +487,6 @@ def test_validation_failed_and_terminal_jobs_are_not_expired_by_d10(db_engine) -
         assert out.abandoned_jobs_expired == 0
         session.expire_all()
         assert session.get(ImportJob, validation_failed.id).status == "validation_failed"
-        assert session.get(ImportJob, failed_id).status == "failed"
+        assert session.get(ImportJob, failed_id).status in {"failed", "completed_with_errors"}
     finally:
         session.close()

@@ -204,7 +204,7 @@ def test_populated_0034_upgrades_to_head_preserving_data(privileged_pg_url) -> N
                 for status, job_id in jobs.items():
                     stored = conn.execute(
                         sa.text(
-                            "SELECT status, file_name, byte_size, created_by_id "
+                            "SELECT status, file_name, byte_size, created_by_id::text "
                             "FROM mdm.import_job WHERE id = :i"
                         ),
                         {"i": job_id},
