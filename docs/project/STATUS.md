@@ -4,7 +4,7 @@
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
-  implemented (local unit/architecture verified; DB/CI pending); D11 deployment
+  implemented and CI-green, independent review pending; D11 deployment
   artifacts complete, live HTTPS verification pending deployment.**
 - **Migration head:** **0036** (`0036_procurement_contracts_purchase_orders.py`).
 - **Permission registry:** **95** capabilities: 88 organization-scoped, 7
@@ -700,5 +700,7 @@ platform-scoped; migration 0036 seeds 15 procurement capabilities).
 - Local verification: ruff check/format, compileall, architecture/unit subset
   (DB/argon2-dependent integration/concurrency remain CI-authoritative because
   this Termux environment lacks PostgreSQL/argon2/psycopg).
-- P3.1 status: IMPLEMENTED locally; READY FOR INDEPENDENT REVIEW only after CI
-  evidence for 0036 migration, integration, concurrency, and full suite.
+- P3.1 status: CI run `50853866212` on `dfb510e` passed Python 3.12/3.14 +
+  PostgreSQL 17 (527 unit/architecture, 446 integration/db, 63 concurrency,
+  5 legacy-upgrade, 1031/1031 marker-union, 0 skipped). READY FOR INDEPENDENT
+  REVIEW; owner acceptance not claimed.

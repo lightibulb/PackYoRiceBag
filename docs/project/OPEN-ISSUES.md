@@ -1411,10 +1411,10 @@ with a clear error rather than silently inventing roles.
 
 ## P3.1 procurement contracts and purchase orders (2026-12-21)
 
-- IMPLEMENTED locally; DB/integration/concurrency verification is CI-authoritative
-  (this Termux authoring device lacks PostgreSQL, `argon2`, and `psycopg`).
-  P3.1 is not independently accepted and CI has not yet been recorded for
-  migration 0036.
+- IMPLEMENTED and CI-green; not independently accepted. CI run `50853866212`
+  on `dfb510e` passed Python 3.12/3.14 + PostgreSQL 17 (527 unit/architecture,
+  446 integration/db, 63 concurrency, 5 legacy-upgrade, 1031/1031 marker-union,
+  0 skipped).
 - Scope delivered: contracts/contract lines/revisions, purchase orders/order
   lines, explicit lifecycle transitions, controlled amendment snapshots,
   concurrency-safe allocation, atomic document numbering, create idempotency,
@@ -1428,6 +1428,5 @@ with a clear error rather than silently inventing roles.
   Fiscal periods do not gate commercial commitments (no postings). Product
   packaging bridge conversions are not applied automatically; universal
   dimension factors are snapshotted. Only active goods products are eligible.
-- Required next evidence: CI run for migration 0036 on Python 3.12/3.14 +
-  PostgreSQL 17 (integration, concurrency, legacy/fresh migration, marker-union
-  gate), then independent owner review before calling P3.1 complete.
+- Remaining gate: independent owner review/acceptance before calling P3.1
+  complete.

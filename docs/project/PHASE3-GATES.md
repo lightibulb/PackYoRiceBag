@@ -69,8 +69,8 @@ verification remains pending actual deployment.
 P3.1 is implemented as the procurement commitment layer (contracts and purchase
 orders) with migration **0036**. It intentionally stops at commercial
 commitments: no gate entry, weighbridge, receipts, inventory, quality deduction,
-payments or accounting postings. Verification status is **IMPLEMENTED locally;
-CI/independent review pending**. DB/integration/concurrency evidence is
-CI-authoritative because the authoring Termux device lacks PostgreSQL, argon2,
-and psycopg. See `backend/src/pyrb/modules/procurement/README.md` and
-`REMEDIATION.md`.
+payments or accounting postings. Verification status is **CI-GREEN; independent
+owner review pending.** CI run `50853866212` on `dfb510e` passed Python
+3.12/3.14 + PostgreSQL 17 (527 unit/architecture, 446 integration/db, 63
+concurrency, 5 legacy-upgrade, 1031/1031 marker-union, 0 skipped). See
+`backend/src/pyrb/modules/procurement/README.md` and `REMEDIATION.md`.
