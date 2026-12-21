@@ -422,3 +422,29 @@ Migration head: **0033**. Permission registry: **80** (no schema change).
 - Local checks executed: ruff check/format and architecture/unit suites.
   DB-marked integration tests remain CI-authoritative because PostgreSQL,
   `argon2`, and `psycopg` are unavailable locally.
+
+## Branch migration preservation proof (D12 B4, 2026-12-21)
+Migration head: **0033**. Permission registry: **80** (no schema change in B4).
+
+- Migration 0033 (added in B2) is the single forward-only branch migration: it
+  adds the nullable `iam.grant.branch_id` and `iam.user_branch_assignment`
+  without modifying existing rows, so every pre-existing grant remains
+  organization-scoped (`branch_id IS NULL`) and no org-scoped permission
+  widens into branch authority.
+- Added `tests/integration/test_branch_migration.py` (owner-role scratch DBs):
+  - Fresh database: upgrades to 0033, verifies branch table/column/constraints/
+    indexes and seeded branch capability codes, confirms no assignments or
+    branch grants exist, and confirms an org-scoped grant holding
+    `config:branch.read/update` still yields empty branch permissions and
+    `authorize_branch` denial even after an assignment is added.
+  - Populated database: seeds data at 0032 (users, org, branch, custom org
+    role, system org role, platform role, memberships, grants, config values),
+    upgrades to head, and verifies every existing grant stayed
+    `branch_id IS NULL`, role-permission mappings were unchanged (only the two
+    `iam:branches.*` permission rows were added), existing permission codes
+    and config rows were preserved, `resolve_permissions` returns exactly the
+    pre-upgrade org permission set, and `resolve_branch_permissions` stays
+    empty with/without assignment because no branch-scoped grant exists.
+- Local checks executed: ruff format/check and architecture docs-consistency
+  tests. DB/legacy-upgrade tests remain CI-authoritative because PostgreSQL is
+  unavailable locally.
