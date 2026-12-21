@@ -124,6 +124,14 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
     assert "DELETE" not in runtime["iam.session"]
     assert runtime["iam.user_branch_assignment"] == "SELECT, INSERT, UPDATE"
     assert runtime["iam.login_throttle"] == "SELECT, INSERT, UPDATE, DELETE"
+    assert "procurement" in provision_script.SCHEMAS
+    assert runtime["procurement.contract"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.contract_line"] == "SELECT, INSERT, UPDATE, DELETE"
+    assert runtime["procurement.contract_revision"] == "SELECT, INSERT"
+    assert runtime["procurement.purchase_order"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.purchase_order_line"] == "SELECT, INSERT, UPDATE, DELETE"
+    assert runtime["procurement.document_sequence"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.idempotency_record"] == "SELECT, INSERT"
     assert "DELETE" in runtime["config.setting_value"]
     assert "DELETE" in runtime["iam.role_permission"]
     for table in report_columns:

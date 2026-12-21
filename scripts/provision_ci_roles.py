@@ -33,7 +33,7 @@ FORBIDDEN_PASSWORDS = frozenset(
         "postgres",
     }
 )
-SCHEMAS: tuple[str, ...] = ("iam", "org", "fiscal", "config", "audit", "mdm")
+SCHEMAS: tuple[str, ...] = ("iam", "org", "fiscal", "config", "audit", "mdm", "procurement")
 
 # Explicit runtime DML. audit.event is append-only; permission catalogue is
 # seeded by migrations and only read by the application; DELETE is limited to
@@ -70,6 +70,13 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "mdm.product_unit_conversion": "SELECT, INSERT, UPDATE",
     "mdm.import_job": "SELECT, INSERT, UPDATE",
     "mdm.import_row": "SELECT, INSERT, UPDATE",
+    "procurement.contract": "SELECT, INSERT, UPDATE",
+    "procurement.contract_line": "SELECT, INSERT, UPDATE, DELETE",
+    "procurement.contract_revision": "SELECT, INSERT",
+    "procurement.purchase_order": "SELECT, INSERT, UPDATE",
+    "procurement.purchase_order_line": "SELECT, INSERT, UPDATE, DELETE",
+    "procurement.document_sequence": "SELECT, INSERT, UPDATE",
+    "procurement.idempotency_record": "SELECT, INSERT",
     "audit.event": "SELECT, INSERT",
 }
 
@@ -268,7 +275,7 @@ def build_statements() -> tuple[str, ...]:
     for schema in SCHEMAS:
         statements.append(f"REVOKE ALL ON SCHEMA {schema} FROM pyrb_app, pyrb_report")
     statements.append(
-        "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit, mdm "
+        "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit, mdm, procurement "
         "TO pyrb_app, pyrb_report"
     )
     statements.append(
@@ -276,12 +283,10 @@ def build_statements() -> tuple[str, ...]:
     )
     for schema in SCHEMAS:
         statements.append(
-            f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA {schema} "
-            "FROM pyrb_app, pyrb_report"
+            f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA {schema} FROM pyrb_app, pyrb_report"
         )
         statements.append(
-            f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA {schema} "
-            "FROM pyrb_app, pyrb_report"
+            f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA {schema} FROM pyrb_app, pyrb_report"
         )
     for table, privileges in sorted(RUNTIME_TABLE_PRIVILEGES.items()):
         statements.append(f"GRANT {privileges} ON TABLE {table} TO pyrb_app")
@@ -293,10 +298,8 @@ def build_statements() -> tuple[str, ...]:
         statements.append(f"GRANT SELECT ON TABLE {table} TO pyrb_report")
     for table, columns in sorted(REPORT_COLUMN_PRIVILEGES.items()):
         column_list = ", ".join(columns)
-        statements.append(
-            f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report"
-        )
-    for schema in ("iam", "org", "fiscal", "config", "mdm"):
+        statements.append(f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report")
+    for schema in ("iam", "org", "fiscal", "config", "mdm", "procurement"):
         statements.append(
             f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} "
             "GRANT SELECT, INSERT, UPDATE ON TABLES TO pyrb_app"
@@ -372,9 +375,7 @@ def main() -> int:
         except SQLAlchemyError as exc:
             state = getattr(getattr(exc, "orig", None), "sqlstate", None)
             suffix = f" (sqlstate {state})" if state else ""
-            sys.stderr.write(
-                f"provisioning failed{suffix}; credentials are not shown\n"
-            )
+            sys.stderr.write(f"provisioning failed{suffix}; credentials are not shown\n")
             return 1
     finally:
         engine.dispose()
