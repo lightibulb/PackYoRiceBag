@@ -1294,7 +1294,15 @@ with a clear error rather than silently inventing roles.
   and dependencies outside this workstream. Scaling to multiple workers or
   replicas requires shared limiter storage and an Accepted ADR. Live deployment
   verification remains D11 / Workstream 4.
-- P11C-12 DOCUMENTED / ACCEPTED. Read-only GET/HEAD requests do not persist a
-  sliding idle-expiry extension; only successful writes do (P11C-07/P11C-09).
-  This is accepted UX/security behavior for P1.1c, not a defect, but remains a
-  visible product decision if read-activity extension is requested later.
+- P11C-12 DECIDED — keep accepted product behavior; no runtime/schema change.
+  Read-only GET/HEAD/OPTIONS requests validate the session and persist
+  expiry-driven revocation when already expired (P11C-07), but a successful
+  read-only request does not persist a sliding idle-expiry extension. Only
+  successful state-changing requests whose command handler commits slide
+  `last_seen_at`/`idle_expires_at` (P11C-09). Accepted for P1.1c as explicit
+  product/security behavior: idle expiry tracks active write work rather than
+  an open read tab, and avoids a session write on every read. Changing this to
+  extend on read activity is a product change requiring explicit review of the
+  commit path and read load. Regression tests in
+  `tests/integration/iam/test_session_read_maintenance.py` pin both the
+  no-extension GET path and the committed state-changing slide.

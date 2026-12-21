@@ -547,3 +547,25 @@ only; no runtime behavior or schema change).
 - Live deployment verification remains D11 / Workstream 4; artifacts must
   encode this contract.
 - Local checks: ruff check/format and architecture/unit tests (no DB required).
+
+## Auth residual decision: read-only idle expiry (Workstream 3 P11C-12, 2026-12-21)
+
+Migration head: **0034**. Permission registry: **80** (no runtime, schema, or
+permission change; docstring/docs/tests only).
+
+- Kept the accepted product decision: successful read-only GET/HEAD/OPTIONS
+  requests validate the session but do not persist a sliding idle-expiry
+  extension. Only successful state-changing requests whose command handler
+  commits slide `last_seen_at`/`idle_expires_at`; expired read-only requests
+  still commit expiry-driven revocation (P11C-07).
+- Rationale: idle expiry tracks active write work rather than an open read tab
+  and avoids a session write on every read. Changing it to extend on read
+  activity would be a product change requiring explicit review of commit-path
+  and read-load effects.
+- Recorded in `docs/project/OPEN-ISSUES.md` P11C-12, `docs/project/P1.1c-AUTH-SESSIONS.md`,
+  and the `AuthService.validate_session` docstring.
+- Added regressions in `tests/integration/iam/test_session_read_maintenance.py`:
+  HTTP GET read-only validation leaves persisted `last_seen_at`/`idle_expires_at`
+  unchanged; committed state-changing validation slides them.
+- Local checks: ruff check/format, compileall, architecture/unit tests (504
+  passed). DB tests CI-authoritative (no PostgreSQL/argon2 locally).

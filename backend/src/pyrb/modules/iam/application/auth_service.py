@@ -290,6 +290,12 @@ class AuthService:
         Lock order is iam.user BEFORE iam.session (B2). FOR KEY SHARE on the user
         is the lock an audit-event foreign key takes later in the request, acquired
         early so a concurrent platform deactivation cannot form a cycle.
+
+        Read-only requests (is_state_changing=False) do not persist an idle-expiry
+        extension: the staged last_seen/idle update is discarded because the
+        read-only dependency path does not commit on success (P11C-12 product
+        decision). Only a successful state-changing command commits the slide.
+        Expiry-driven revocation is committed separately by handle_validate_session.
         """
         candidate = self._sessions.get_by_token_hash(_hash_session_token(session_token))
         if candidate is None or candidate.revoked_at is not None:
