@@ -448,3 +448,48 @@ Migration head: **0033**. Permission registry: **80** (no schema change in B4).
 - Local checks executed: ruff format/check and architecture docs-consistency
   tests. DB/legacy-upgrade tests remain CI-authoritative because PostgreSQL is
   unavailable locally.
+
+## Cross-branch isolation tests (D12 B5, 2026-12-21)
+Migration head: **0033**. Permission registry: **80** (test-only batch; no
+runtime or schema change).
+
+- Added `tests/integration/iam/test_branch_isolation.py` (real PostgreSQL):
+  - HTTP cross-branch isolation (`TestClient` + real sessions): branch A actor
+    with organization + branch A authority can read/write branch A, while
+    branch B `resolve`, `effective`, `values`, PUT and DELETE all return 403
+    `iam.forbidden`, do not leak branch B's value/row id, and leave branch B's
+    row unchanged. Unknown and foreign-organization branch IDs return the same
+    problem fingerprint as an unassigned branch (no existence oracle). Explicit
+    branch scope without `branch_id` returns 422; org `resolve` without
+    `branch_id` returns the default, never a branch value.
+  - Branch-only actors are denied at the org-gated config HTTP edge (ADR-029
+    §4), and organization-only actors cannot read or write any branch while
+    their org-scope operations still succeed.
+  - Nested resource: a branch-only actor assigned to branch A cannot list,
+    create, or deactivate a warehouse nested in branch B through HTTP or direct
+    org warehouse handlers (including forged branch-capability claims). A
+    separate test records that `org:warehouses.*` remains organization-scoped
+    per ADR-029 §3.5, so an org warehouse reader without branch assignment can
+    still list org warehouses.
+  - Privilege escalation: a branch-scoped grant holding elevated codes
+    (`iam:users.create`, `iam:roles.create`, role-permission assign,
+    role/membership grant, branch config) resolves to empty organization
+    permissions; direct IAM commands deny and create no user/role/grant.
+  - Direct handler invocation: even a forged `AuthorizationContext` claiming all
+    org/branch config capabilities cannot write, reset, resolve, list effective,
+    or list stored branch B data; mismatched org parameter vs verified branch
+    org is denied; foreign/unknown branches denied without writes.
+- Added `tests/concurrency/test_branch_isolation_concurrency.py` (real
+  PostgreSQL, one connection per thread/session):
+  - Same user concurrently updates branch A and branch B: thread A is paused
+    after locking its branch row while thread B commits its own branch write
+    without blocking; final values/versions stay isolated per branch.
+  - Committed revocation of a user's branch assignment is observed immediately
+    by the next handler call on the already-open session and on a fresh session;
+    writes are denied and the earlier authorized row is preserved.
+  - Committed revocation of the branch-scoped grant similarly denies the next
+    call across connections and preserves the row.
+- Local checks executed: ruff format/check and `compileall`. Local integration
+  collection is blocked by the known missing `argon2` module; DB/concurrency
+  suites are CI-authoritative because PostgreSQL, `argon2`, and `psycopg` are
+  unavailable locally.
