@@ -1,0 +1,1 @@
+"""Procurement persistence infrastructure."""

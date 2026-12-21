@@ -33,6 +33,7 @@ from pyrb.modules.mdm.application import product_permissions as mdm_product_perm
 from pyrb.modules.mdm.application import uom_permissions as mdm_uom_perms
 from pyrb.modules.org.application import location_permissions as org_loc_perms
 from pyrb.modules.org.application import permissions as org_perms
+from pyrb.modules.procurement.application import permissions as procurement_perms
 from pyrb.platform.audit import permissions as audit_perms
 
 # Every registered (code, description) pair, module-owned.
@@ -52,6 +53,7 @@ _SOURCES: Final[tuple[tuple[tuple[str, str], ...], ...]] = (
     mdm_product_perms.PERMISSIONS,
     mdm_uom_perms.PERMISSIONS,
     mdm_import_perms.PERMISSIONS,
+    procurement_perms.PERMISSIONS,
 )
 
 ALL_PERMISSIONS: Final[tuple[tuple[str, str], ...]] = tuple(

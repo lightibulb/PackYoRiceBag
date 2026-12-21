@@ -1,13 +1,14 @@
 # Project Status
 
-## Current snapshot (2026-12-19)
+## Current snapshot (2026-12-21)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
-  entry gate passed (D12 closed); Workstreams 2–3 implemented/accepted; D11
-  deployment artifacts complete, live HTTPS verification pending deployment.**
-- **Migration head:** **0035** (`0035_mdm_import_expiration.py`).
-- **Permission registry:** **80** capabilities: 73 organization-scoped, 7
-  platform-scoped. Migration 0035 seeds no new capabilities.
+  entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
+  implemented (local unit/architecture verified; DB/CI pending); D11 deployment
+  artifacts complete, live HTTPS verification pending deployment.**
+- **Migration head:** **0036** (`0036_procurement_contracts_purchase_orders.py`).
+- **Permission registry:** **95** capabilities: 88 organization-scoped, 7
+  platform-scoped. Migration 0036 seeds 15 procurement capabilities.
 - **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
   Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
@@ -664,3 +665,40 @@ deployment; D11 remains OPEN.**
 - Local checks: ruff check/format, compileall, architecture/unit suite
   (516 passed); Docker build/Compose runtime and live HTTPS verification are not
   executable in this Termux environment and remain operator/CI-static only.
+
+## P3.1 procurement contracts and purchase orders (2026-12-21)
+
+Migration head: **0036** (`0036_procurement_contracts_purchase_orders.py`).
+Permission registry: **95** capabilities (88 organization-scoped, 7
+platform-scoped; migration 0036 seeds 15 procurement capabilities).
+
+- Added full `procurement` module (domain/application/infrastructure/api) with
+  lazy facades, import-linter domain-purity contract, composition-root router
+  and Alembic metadata registration.
+- Added `procurement.contract`, `contract_line`, `contract_revision`,
+  `purchase_order`, `purchase_order_line`, `document_sequence`, and
+  `idempotency_record` with org-scoped composite FKs, active branch validation,
+  immutable approved revision snapshots, server-calculated line/document
+  amounts, and Decimal `NUMERIC(18,3)`/`(18,6)`/`(18,2)` precision.
+- Implemented lifecycle state machines, draft editing, explicit submit/approve/
+  issue/cancel/close commands, controlled amendments, live concurrency-safe
+  contract allocation (approved/issued consume; cancellation releases;
+  tolerance explicit; opposing quantity reductions rejected), atomic document
+  numbering, and optional create idempotency keys. Every mutation records
+  same-transaction audit events from the central catalogue.
+- Documented decisions/ambiguities in `REMEDIATION.md` and the module README:
+  P3.1 permissions are organization-scoped while branch_id is required and
+  validated (ADR-029 branch-grant provisioning remains deferred); create and
+  approve are distinct capabilities but same-actor approval is permitted; no
+  fiscal-period coupling (no ledger posting); universal dimension conversion
+  snapshot only; goods products only; no receipts/inventory/accounting.
+- Added pure unit tests for calculation/rounding/snapshots/allocation/lifecycle/
+  validation; HTTP integration tests for lifecycle, audit, permissions,
+  org isolation, filters, idempotency, amendments, supplier deactivation, and
+  maund/kg conversion; concurrency proof tests for over-allocation, numbering
+  races, and approve-vs-cancel.
+- Local verification: ruff check/format, compileall, architecture/unit subset
+  (DB/argon2-dependent integration/concurrency remain CI-authoritative because
+  this Termux environment lacks PostgreSQL/argon2/psycopg).
+- P3.1 status: IMPLEMENTED locally; READY FOR INDEPENDENT REVIEW only after CI
+  evidence for 0036 migration, integration, concurrency, and full suite.

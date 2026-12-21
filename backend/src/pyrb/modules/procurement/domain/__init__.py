@@ -1,0 +1,1 @@
+"""Procurement pure domain rules."""

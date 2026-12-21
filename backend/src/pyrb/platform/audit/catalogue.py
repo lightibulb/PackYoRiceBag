@@ -158,3 +158,19 @@ MDM_IMPORT_PAYLOADS_PURGED: Final = "mdm.import.payloads_purged"
 
 # --- D10: abandoned import expiration lifecycle transition ---
 MDM_IMPORT_EXPIRED: Final = "mdm.import.expired"
+
+# --- P3.1: procurement contracts and purchase orders ---
+PROCUREMENT_CONTRACT_CREATED: Final = "procurement.contract.created"
+PROCUREMENT_CONTRACT_UPDATED: Final = "procurement.contract.updated"
+PROCUREMENT_CONTRACT_SUBMITTED: Final = "procurement.contract.submitted"
+PROCUREMENT_CONTRACT_APPROVED: Final = "procurement.contract.approved"
+PROCUREMENT_CONTRACT_AMENDED: Final = "procurement.contract.amended"
+PROCUREMENT_CONTRACT_CANCELLED: Final = "procurement.contract.cancelled"
+PROCUREMENT_CONTRACT_CLOSED: Final = "procurement.contract.closed"
+PROCUREMENT_PURCHASE_ORDER_CREATED: Final = "procurement.purchase_order.created"
+PROCUREMENT_PURCHASE_ORDER_UPDATED: Final = "procurement.purchase_order.updated"
+PROCUREMENT_PURCHASE_ORDER_SUBMITTED: Final = "procurement.purchase_order.submitted"
+PROCUREMENT_PURCHASE_ORDER_APPROVED: Final = "procurement.purchase_order.approved"
+PROCUREMENT_PURCHASE_ORDER_ISSUED: Final = "procurement.purchase_order.issued"
+PROCUREMENT_PURCHASE_ORDER_CANCELLED: Final = "procurement.purchase_order.cancelled"
+PROCUREMENT_ALLOCATION_CHANGED: Final = "procurement.allocation.changed"

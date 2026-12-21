@@ -63,3 +63,14 @@ or loopback 413) does not close it. Deployment artifacts are complete
 (`Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`, worker entry, and
 `docs/guides/deployment.md` with the exact operator command/output); live
 verification remains pending actual deployment.
+
+## P3.1 procurement (2026-12-21)
+
+P3.1 is implemented as the procurement commitment layer (contracts and purchase
+orders) with migration **0036**. It intentionally stops at commercial
+commitments: no gate entry, weighbridge, receipts, inventory, quality deduction,
+payments or accounting postings. Verification status is **IMPLEMENTED locally;
+CI/independent review pending**. DB/integration/concurrency evidence is
+CI-authoritative because the authoring Termux device lacks PostgreSQL, argon2,
+and psycopg. See `backend/src/pyrb/modules/procurement/README.md` and
+`REMEDIATION.md`.

@@ -26,6 +26,7 @@ from pyrb.modules.mdm.api.routes import router as mdm_router
 from pyrb.modules.mdm.api.uom_routes import router as mdm_uom_router
 from pyrb.modules.org.api.location_routes import router as org_location_router
 from pyrb.modules.org.api.routes import router as org_router
+from pyrb.modules.procurement.api.routes import router as procurement_router
 from pyrb.platform.db import create_database_engine, create_session_factory
 from pyrb.platform.log import configure_logging
 from pyrb.platform.web.body_limit import RequestBodyLimitMiddleware
@@ -96,5 +97,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(mdm_product_router)
     application.include_router(mdm_uom_router)
     application.include_router(mdm_import_router)
+    application.include_router(procurement_router)
 
     return application

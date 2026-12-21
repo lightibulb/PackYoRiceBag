@@ -31,7 +31,11 @@ if TYPE_CHECKING:
         ProductInactiveError,
         ProductNotFoundError,
     )
-    from pyrb.modules.mdm.application.product_queries import get_product, list_products
+    from pyrb.modules.mdm.application.product_queries import (
+        get_product,
+        get_variant,
+        list_products,
+    )
     from pyrb.modules.mdm.application.product_rules import PRODUCT_TYPES
     from pyrb.modules.mdm.application.queries import get_party, has_active_role
     from pyrb.modules.mdm.application.rules import ROLE_CODES
@@ -70,6 +74,7 @@ _LAZY: dict[str, tuple[str, str]] = {
     "ProductInactiveError": ("pyrb.modules.mdm.application.product_errors", "ProductInactiveError"),
     "ProductNotFoundError": ("pyrb.modules.mdm.application.product_errors", "ProductNotFoundError"),
     "get_product": ("pyrb.modules.mdm.application.product_queries", "get_product"),
+    "get_variant": ("pyrb.modules.mdm.application.product_queries", "get_variant"),
     "list_products": ("pyrb.modules.mdm.application.product_queries", "list_products"),
     "DIMENSION_CODES": ("pyrb.modules.mdm.application.uom_catalogue", "DIMENSION_CODES"),
     "ConversionView": ("pyrb.modules.mdm.application.uom_dto", "ConversionView"),
@@ -112,6 +117,7 @@ __all__ = [
     "get_product",
     "get_product_base_unit",
     "get_unit",
+    "get_variant",
     "has_active_role",
     "list_products",
 ]

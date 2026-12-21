@@ -79,3 +79,16 @@ forbidden_modules =
     sqlalchemy
     fastapi
     pyrb.modules.mdm.infrastructure
+
+[importlinter:contract:procurement-domain-purity]
+name = procurement domain must stay pure (no ORM, no HTTP, no outer layers)
+type = forbidden
+source_modules =
+    pyrb.modules.procurement.domain
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.platform.db
+    pyrb.modules.procurement.infrastructure
+    pyrb.modules.procurement.application
+    pyrb.modules.procurement.api

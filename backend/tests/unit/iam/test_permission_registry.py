@@ -76,6 +76,21 @@ EXPECTED_ORG_CODES = frozenset(
         "mdm:imports.execute",
         "mdm:imports.retention.manage",
         "mdm:master_data.export",
+        "procurement:contracts.read",
+        "procurement:contracts.create",
+        "procurement:contracts.update",
+        "procurement:contracts.submit",
+        "procurement:contracts.approve",
+        "procurement:contracts.amend",
+        "procurement:contracts.cancel",
+        "procurement:contracts.close",
+        "procurement:purchase_orders.read",
+        "procurement:purchase_orders.create",
+        "procurement:purchase_orders.update",
+        "procurement:purchase_orders.submit",
+        "procurement:purchase_orders.approve",
+        "procurement:purchase_orders.issue",
+        "procurement:purchase_orders.cancel",
     }
 )
 

@@ -23,6 +23,7 @@ from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models
 from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models
 from pyrb.modules.org.infrastructure import location_models as org_loc_models
 from pyrb.modules.org.infrastructure import models as org_models
+from pyrb.modules.procurement.infrastructure import models as procurement_models
 from pyrb.platform.audit import models as audit_models
 
 _TABLES = (
@@ -58,6 +59,13 @@ _TABLES = (
     org_loc_models.StorageLocation.__table__,
     mdm_import_models.ImportJob.__table__,
     mdm_import_models.ImportRow.__table__,
+    procurement_models.Contract.__table__,
+    procurement_models.ContractLine.__table__,
+    procurement_models.ContractRevision.__table__,
+    procurement_models.PurchaseOrder.__table__,
+    procurement_models.PurchaseOrderLine.__table__,
+    procurement_models.DocumentSequence.__table__,
+    procurement_models.IdempotencyRecord.__table__,
 )
 
 _CONSTRAINT_SQL = text(

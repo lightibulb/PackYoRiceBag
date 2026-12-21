@@ -1408,3 +1408,26 @@ with a clear error rather than silently inventing roles.
   dispose/failure/clean shutdown.
 - Live verification remains OPEN until the operator deploys the stack and the
   real public HTTPS probe exits 0. Static artifact tests and CI do not close D11.
+
+## P3.1 procurement contracts and purchase orders (2026-12-21)
+
+- IMPLEMENTED locally; DB/integration/concurrency verification is CI-authoritative
+  (this Termux authoring device lacks PostgreSQL, `argon2`, and `psycopg`).
+  P3.1 is not independently accepted and CI has not yet been recorded for
+  migration 0036.
+- Scope delivered: contracts/contract lines/revisions, purchase orders/order
+  lines, explicit lifecycle transitions, controlled amendment snapshots,
+  concurrency-safe allocation, atomic document numbering, create idempotency,
+  organization/branch/party/product/UoM validation, same-transaction audit, and
+  permission-controlled APIs. No receipts, inventory, quality deductions,
+  weighbridge, payments, or accounting postings exist.
+- Deferred/known limitations: ADR-029 branch-scoped grant provisioning has no
+  API, so P3.1 permissions remain organization-scoped while every document
+  requires a validated branch_id (same D12 B3 boundary as org warehouses).
+  Same-actor create/approve is allowed when both distinct capabilities are held.
+  Fiscal periods do not gate commercial commitments (no postings). Product
+  packaging bridge conversions are not applied automatically; universal
+  dimension factors are snapshotted. Only active goods products are eligible.
+- Required next evidence: CI run for migration 0036 on Python 3.12/3.14 +
+  PostgreSQL 17 (integration, concurrency, legacy/fresh migration, marker-union
+  gate), then independent owner review before calling P3.1 complete.

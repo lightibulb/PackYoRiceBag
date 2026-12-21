@@ -281,6 +281,45 @@ code. HTTP 413 (or legacy HTTP 422) with platform.request_body_too_large means
 only the application layer fired: configure the ingress and re-run. Anything
 else is a FAIL.
 
+## Procurement contracts and purchase orders (P3.1)
+
+Migration 0036 adds the `procurement` schema and seeds 15 organization-scoped
+capabilities (`procurement:contracts.*`, `procurement:purchase_orders.*`). After
+`python -m alembic upgrade head`, re-run `python scripts/provision_ci_roles.py`
+as owner and re-run the org-admin bootstrap so org_admin attaches the new
+capabilities. All `/api/v1/procurement` routes use `org_id`, session cookie +
+CSRF, and branch_id validated inside the organization.
+
+Workflow:
+1. `POST /api/v1/procurement/contracts` creates a draft (`PC-YYYY-NNNNNN`).
+   Optional `Idempotency-Key` replays same-payload creation; unique
+   `external_ref` per organization rejects duplicates.
+2. `POST /contracts/{id}/lines` adds lines. Provide product (goods), quantity +
+   UoM, price + price-basis quantity/UoM. Decimal inputs are strings/decimals,
+   never binary floats; line amounts and totals are server-computed with
+   Decimal context 28 and final `ROUND_HALF_EVEN` to 2dp. Unit codes and
+   `factor_to_canonical` are snapshotted on each line.
+3. `POST /contracts/{id}/submit` then `.../approve`. Approved contracts are
+   read-only; `.../amend` with a reason changes allowed header terms/dates and
+   line quantity/price/tolerance/window/notes, writes a new immutable
+   `contract_revision` snapshot, and rejects reductions below consumed
+   allocation. `.../cancel` and `.../close` are explicit terminal transitions.
+4. `POST /api/v1/procurement/purchase-orders` creates standalone or
+   contract-linked orders (`PO-YYYY-NNNNNN`); linked orders must match the
+   contract's supplier/branch/currency and order date window, and linked lines
+   must reference compatible contract lines. `.../submit`, `.../approve`,
+   `.../issue`, `.../cancel`.
+5. Only `approved`/`issued` purchase orders consume contract allocation;
+   drafts do not reserve quantity. Allocation is derived from live rows under a
+   contract advisory lock + row lock, so concurrent approvals cannot exceed the
+   contract line quantity (plus optional approved `quantity_tolerance_percent`).
+   Cancellation releases allocation; history is preserved.
+
+Contracts/POs are commercial commitments only: no gate entry, weighbridge,
+quality deductions, physical receipts, inventory, or accounting postings are
+created. See `backend/src/pyrb/modules/procurement/README.md` for the full
+domain/lifecycle/allocation/API contract and P3.2 integration boundary.
+
 ## Pool capacity for imports (P2RES §10)
 Import execution holds TWO connections: the work Session keeps one after
 organization authorization, and the advisory lock owns a dedicated physical
