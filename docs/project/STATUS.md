@@ -522,3 +522,28 @@ Migration head: **0034** (`0034_login_source_throttling.py`). Permission registr
 - Local checks: ruff check/format, compileall, architecture/unit suite
   (503 passed). DB/concurrency tests CI-authoritative (no PostgreSQL/argon2
   locally).
+
+## Auth residual decision: single-worker + trusted proxy (Workstream 3 P11C-11, 2026-12-21)
+
+Migration head: **0034**. Permission registry: **80** (documentation/docstring
+only; no runtime behavior or schema change).
+
+- Chose **documented single-worker deployment + trusted-proxy configuration**
+  over shared limiter storage. `TokenBucket` stays in-process per ADR-010.
+- Why: single-host deployment target; ADR-010 already accepts in-process
+  limiting initially; shared storage would add new infrastructure/dependency
+  (e.g. Redis) outside this workstream. Failed-login throttle state is already
+  DB-backed (`iam.login_throttle`, migration 0034); only the login request
+  token bucket is per-worker.
+- Contract recorded in `docs/guides/getting-started.md`: exactly one uvicorn
+  worker (no `--workers > 1`, no multiple app replicas); bind `127.0.0.1`;
+  `--proxy-headers --forwarded-allow-ips 127.0.0.1` (or actual proxy address);
+  Caddy is sole ingress and ignores/overwrites untrusted forwarding headers;
+  never expose port 8000 directly. Scaling requires shared storage and an
+  Accepted ADR.
+- Updated `backend/src/pyrb/modules/iam/application/rate_limit.py` docstring,
+  `deploy/Caddyfile.example` comment, `docs/project/OPEN-ISSUES.md` P11C-11,
+  and `docs/project/P1.1c-AUTH-SESSIONS.md`.
+- Live deployment verification remains D11 / Workstream 4; artifacts must
+  encode this contract.
+- Local checks: ruff check/format and architecture/unit tests (no DB required).

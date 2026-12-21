@@ -1277,12 +1277,23 @@ with a clear error rather than silently inventing roles.
   `test_lockout_rollback.py`, `test_password_rehash.py`,
   `concurrency/test_scenario_r3_failed_login.py`, `unit/iam/test_orm_metadata.py`,
   `integration/test_schema_parity.py`, `unit/iam/test_provision_ci_roles.py`.
-- P11C-11 OPEN — DEPLOYMENT DEPENDENCY. `TokenBucket` rate-limit state is
-  in-process and per worker (`rate_limit.py`); with multiple uvicorn workers
-  the effective login limit multiplies. Behind a reverse proxy, client-IP
-  forwarding/trusted-proxy configuration must be set correctly or all clients
-  share the proxy address (or spoofed forwarding headers are trusted). Neither
-  condition is proven by local middleware tests; deployment must verify it.
+- P11C-11 DECIDED — single-worker deployment + trusted-proxy configuration
+  (not shared limiter storage). `TokenBucket` remains in-process per ADR-010.
+  Contract: exactly one uvicorn worker per deployment/host (no `--workers`
+  greater than 1 and no multiple app replicas); app bound to loopback behind
+  Caddy as sole ingress; `--proxy-headers --forwarded-allow-ips 127.0.0.1`
+  (or the actual proxy address) so client IP comes from the trusted proxy, not
+  spoofed headers; never expose port 8000 directly; Caddy must overwrite or
+  ignore client-supplied forwarding headers from untrusted upstreams. Documented
+  in `docs/guides/getting-started.md` ("Production deployment contract
+  (P11C-11)") and `deploy/Caddyfile.example`. Failed-login lockout state is
+  DB-backed (`iam.login_throttle`, migration 0034), so only the login request
+  token bucket is per-worker. Shared storage was not chosen because the
+  deployment target is a single host, ADR-010 accepts an in-process limiter
+  initially, and adding Redis or another shared store would add infrastructure
+  and dependencies outside this workstream. Scaling to multiple workers or
+  replicas requires shared limiter storage and an Accepted ADR. Live deployment
+  verification remains D11 / Workstream 4.
 - P11C-12 DOCUMENTED / ACCEPTED. Read-only GET/HEAD requests do not persist a
   sliding idle-expiry extension; only successful writes do (P11C-07/P11C-09).
   This is accepted UX/security behavior for P1.1c, not a defect, but remains a

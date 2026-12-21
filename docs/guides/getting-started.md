@@ -50,6 +50,38 @@ Health endpoints:
 - GET /healthz, liveness, never needs the database
 - GET /readyz, readiness, needs a live PostgreSQL, returns 503 problem+json otherwise
 
+### Production deployment contract (P11C-11)
+
+The login request rate limiter (`TokenBucket`) is in-process. The chosen
+deployment model is a **single uvicorn worker on one host behind the trusted
+Caddy reverse proxy**, not shared limiter storage:
+
+- Run exactly one worker process (no `--workers` greater than 1, no multiple
+  app replicas). Multiple workers multiply the effective login rate limit.
+- Bind the app to loopback (`--host 127.0.0.1`) so only the reverse proxy can
+  reach it. Never publish or expose port 8000 directly.
+- Enable proxy headers and trust only the proxy address, for example:
+
+      python -m uvicorn pyrb.main:create_app --factory \
+        --host 127.0.0.1 --port 8000 --workers 1 \
+        --proxy-headers --forwarded-allow-ips 127.0.0.1
+
+  Caddy is the sole ingress. Configure it so client-supplied forwarding
+  headers from untrusted upstreams are ignored/overwritten (do not add
+  untrusted `trusted_proxies`). Before go-live, verify the application sees
+  the real client IP, not the proxy address or a spoofed value.
+- Failed-login lockout state is DB-backed (`iam.login_throttle`, migration
+  0034) and shared across database connections; only the login request token
+  bucket is per-worker.
+- Scaling beyond one worker or replica requires shared limiter storage and an
+  Accepted ADR before it is enabled. Shared storage was not chosen now because
+  the deployment target is a single host, ADR-010 accepts an in-process limiter
+  initially, and adding Redis or another shared store would introduce new
+  infrastructure/dependency outside this workstream.
+
+Live deployment verification remains D11 / Workstream 4; the deployment
+artifacts must encode this contract.
+
 ## 6. Run tests
 
 No database needed for the fast subset:

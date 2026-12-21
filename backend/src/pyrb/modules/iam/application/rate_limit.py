@@ -1,8 +1,14 @@
 """In-process token-bucket rate limiting for auth endpoints (ADR-010, P0.1 D11-B).
 
-Single-host assumption: state lives in process memory and is NOT shared across
-workers or hosts. This is intentional and documented. A distributed limiter would
-require new infrastructure and an Accepted ADR (P0.1 rule 31).
+Single-host, single-worker assumption (P11C-11 decision): state lives in process
+memory and is NOT shared across workers or hosts. The deployment contract is
+exactly one uvicorn worker behind the trusted reverse proxy, with proxy headers
+accepted only from that proxy and the app bound to loopback. Multiple workers or
+replicas would multiply the effective login rate limit; scaling requires shared
+limiter storage and an Accepted ADR (P0.1 rule 31). Failed-login lockout state
+is separate and DB-backed (iam.login_throttle, migration 0034).
+
+See docs/guides/getting-started.md "Production deployment contract (P11C-11)".
 """
 
 from __future__ import annotations

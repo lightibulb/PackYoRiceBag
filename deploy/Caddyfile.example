@@ -16,6 +16,10 @@ erp.example.com {
 	}
 
 	reverse_proxy 127.0.0.1:8000 {
+		# P11C-11 trusted-proxy contract: Caddy is the only ingress. Keep the
+		# app bound to loopback and run one uvicorn worker with proxy headers
+		# trusted only from this proxy address. Do not expose port 8000 directly
+		# or trust client-supplied forwarding headers from untrusted upstreams.
 		transport http {
 			read_timeout 120s
 			write_timeout 120s
