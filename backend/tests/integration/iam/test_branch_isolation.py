@@ -119,7 +119,9 @@ def test_http_cross_branch_config_denied_without_inference(
         name="Foreign",
         status="active",
     )
-    db_session.add_all([other_org, foreign_branch])
+    db_session.add(other_org)
+    db_session.commit()
+    db_session.add(foreign_branch)
     db_session.commit()
 
     with _logged_in(db_settings, actor_a) as (client, csrf):
@@ -609,7 +611,9 @@ def test_direct_config_handlers_ignore_supplied_permission_claims(
         name="Foreign",
         status="active",
     )
-    db_session.add_all([other_org, foreign_branch])
+    db_session.add(other_org)
+    db_session.commit()
+    db_session.add(foreign_branch)
     db_session.commit()
 
     # Even a caller claiming every config capability cannot bypass the database
