@@ -189,7 +189,6 @@ def test_fresh_database_0033_creates_branch_schema_without_branch_authority(
                 display_name="User",
                 is_active=True,
             )
-            membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
             role = Role(
                 id=uuid7(),
                 org_id=org.id,
@@ -199,7 +198,10 @@ def test_fresh_database_0033_creates_branch_schema_without_branch_authority(
                 is_platform=False,
                 is_active=True,
             )
-            session.add_all([org, branch, user, membership, role])
+            session.add_all([org, branch, user, role])
+            session.flush()
+            membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
+            session.add(membership)
             session.flush()
             perms = PermissionRepository(session).by_codes(
                 frozenset({"config:branch.read", "config:branch.update"})
