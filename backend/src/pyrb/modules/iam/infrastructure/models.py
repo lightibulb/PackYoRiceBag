@@ -72,6 +72,48 @@ class User(Base):
     )
 
 
+class LoginThrottle(Base):
+    """Per-source failed-login counter for one account (P11C-10).
+
+    State is keyed by (user_id, source_hash) so a single source cannot lock the
+    account for every other source. source_hash is a SHA-256 digest of the
+    normalized client IP (or the literal missing-source marker), matching the
+    no-plaintext-credential handling used for session tokens.
+    """
+
+    __tablename__ = "login_throttle"
+    __table_args__ = (
+        CheckConstraint("failed_login_count >= 0", name="failed_login_count"),
+        CheckConstraint("source_hash ~ '^[0-9a-f]{64}$'", name="source_hash_format"),
+        ForeignKeyConstraint(
+            ["user_id"],
+            ["iam.user.id"],
+            name="fk_login_throttle_user",
+            ondelete="CASCADE",
+        ),
+        {"schema": "iam"},
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    source_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    failed_login_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
 class Session(Base):
     __tablename__ = "session"
     __table_args__ = (

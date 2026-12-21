@@ -15,9 +15,10 @@ from pyrb.modules.iam.application.auth_service import (
     AuthenticationError,
     AuthService,
     hash_password,
+    login_source_hash,
 )
+from pyrb.modules.iam.infrastructure.models import LoginThrottle, User
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
-from pyrb.modules.iam.infrastructure.models import User
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
 
@@ -101,8 +102,9 @@ def _run_concurrent(factory, identity, password, max_failed, attempts):
 def _counter(factory, user_id):
     session = factory()
     try:
-        row = session.get(User, user_id)
-        assert row is not None
+        row = session.get(LoginThrottle, (user_id, login_source_hash(None)))
+        if row is None:
+            return 0, None
         return row.failed_login_count, row.locked_until
     finally:
         session.close()

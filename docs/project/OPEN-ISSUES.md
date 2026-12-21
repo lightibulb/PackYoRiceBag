@@ -1267,13 +1267,16 @@ with a clear error rather than silently inventing roles.
 
 ## Authentication residual design risks (Finding 6 hardening, 2026-12-19)
 
-- P11C-10 OPEN — ACCEPTED AVAILABILITY RISK. Lockout is global per login
-  identity: `lockout_max_failed_attempts` (default 5) locks the account for
-  `lockout_duration_minutes` (default 15) from ANY source IP, and a locked
-  account rejects even the correct password without incrementing the counter.
-  Anyone who knows an administrator identity can therefore deny that account
-  repeatedly. Accepted for P1.1c; revisit with per-source throttling, account
-  notification, or owner-approved unlock procedure.
+- P11C-10 RESOLVED — per-source throttling implemented (migration 0034). Lockout
+  state moved from global `iam.user.failed_login_count`/`locked_until` (now inert)
+  to `iam.login_throttle(user_id, source_hash)`, keyed by account + SHA-256 digest
+  of normalized client IP. One source can lock only itself; legitimate users on
+  other sources are unaffected. Legacy lock state cleared on upgrade. New table
+  granted to `pyrb_app` (SELECT, INSERT, UPDATE, DELETE) and excluded from
+  `pyrb_report` reads. Covered by `tests/integration/iam/test_lockout.py`,
+  `test_lockout_rollback.py`, `test_password_rehash.py`,
+  `concurrency/test_scenario_r3_failed_login.py`, `unit/iam/test_orm_metadata.py`,
+  `integration/test_schema_parity.py`, `unit/iam/test_provision_ci_roles.py`.
 - P11C-11 OPEN — DEPLOYMENT DEPENDENCY. `TokenBucket` rate-limit state is
   in-process and per worker (`rate_limit.py`); with multiple uvicorn workers
   the effective login limit multiplies. Behind a reverse proxy, client-IP

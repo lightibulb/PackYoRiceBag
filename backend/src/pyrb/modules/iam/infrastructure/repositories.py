@@ -17,8 +17,8 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session as SASession
 
+from pyrb.modules.iam.infrastructure.models import LoginThrottle, User, UserBranchAssignment
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
-from pyrb.modules.iam.infrastructure.models import User, UserBranchAssignment
 
 
 class UserRepository:
@@ -63,6 +63,31 @@ class UserRepository:
 
     def add(self, user: User) -> None:
         self._session.add(user)
+
+
+class LoginThrottleRepository:
+    """Per-source failed-login state. Caller owns the transaction."""
+
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_for_update(self, user_id: uuid.UUID, source_hash: str) -> LoginThrottle | None:
+        stmt = (
+            select(LoginThrottle)
+            .where(
+                LoginThrottle.user_id == user_id,
+                LoginThrottle.source_hash == source_hash,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: LoginThrottle) -> None:
+        self._session.add(row)
+
+    def delete(self, row: LoginThrottle) -> None:
+        self._session.delete(row)
 
 
 class SessionRepository:

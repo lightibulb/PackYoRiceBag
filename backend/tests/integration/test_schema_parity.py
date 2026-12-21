@@ -27,6 +27,7 @@ from pyrb.platform.audit import models as audit_models
 
 _TABLES = (
     iam_models.User.__table__,
+    iam_models.LoginThrottle.__table__,
     iam_models.Session.__table__,
     iam_models.Permission.__table__,
     iam_models.Role.__table__,

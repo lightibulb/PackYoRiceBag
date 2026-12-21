@@ -13,8 +13,9 @@ from pyrb.modules.iam.application.auth_service import (
     AuthenticationError,
     AuthService,
     hash_password,
+    login_source_hash,
 )
-from pyrb.modules.iam.infrastructure.models import User
+from pyrb.modules.iam.infrastructure.models import LoginThrottle, User
 from pyrb.modules.iam.infrastructure.repositories import SessionRepository
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -54,7 +55,7 @@ def test_rollback_after_counter_reset_leaves_state_untouched(
                 service.login(identity, WRONG, None, None)
             session.commit()
 
-        before = session.get(User, user_id)
+        before = session.get(LoginThrottle, (user_id, login_source_hash(None)))
         assert before is not None
         assert before.failed_login_count == 2
 
@@ -71,7 +72,7 @@ def test_rollback_after_counter_reset_leaves_state_untouched(
 
     verify = factory()
     try:
-        row = verify.get(User, user_id)
+        row = verify.get(LoginThrottle, (user_id, login_source_hash(None)))
         assert row is not None
         assert row.failed_login_count == 2
     finally:

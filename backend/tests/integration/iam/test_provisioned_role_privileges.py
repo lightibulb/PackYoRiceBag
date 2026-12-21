@@ -45,6 +45,7 @@ def test_report_role_cannot_read_credentials_or_sensitive_audit_columns(
         "SELECT client_ip FROM audit.event LIMIT 1",
         "SELECT request_id FROM audit.event LIMIT 1",
         "SELECT correlation_id FROM audit.event LIMIT 1",
+        "SELECT source_hash FROM iam.login_throttle LIMIT 1",
     ):
         _assert_denied(privileged_engine, "pyrb_report", query)
 

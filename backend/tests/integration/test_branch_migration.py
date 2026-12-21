@@ -86,7 +86,7 @@ def test_fresh_database_0033_creates_branch_schema_without_branch_authority(
     privileged_pg_url,
 ) -> None:
     with _scratch_database(privileged_pg_url) as url:
-        _alembic(url, "upgrade", "head")
+        _alembic(url, "upgrade", "0033")
 
         engine = sa.create_engine(url)
         try:
@@ -441,7 +441,7 @@ def test_populated_0032_upgrade_preserves_org_authority_without_branch_widening(
         finally:
             engine.dispose()
 
-        _alembic(url, "upgrade", "head")
+        _alembic(url, "upgrade", "0033")
 
         engine = sa.create_engine(url)
         try:

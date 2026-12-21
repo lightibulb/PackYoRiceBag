@@ -1,7 +1,15 @@
 """Authentication service (P1.1c, ADR-010; concurrency hardened by P1.2-R3).
 
 Server-side sessions with Argon2id verification, CSRF issuance, idle and absolute
-expiry, immediate revocation, failed-login lockout, and timing-equalized responses.
+expiry, immediate revocation, per-source failed-login throttling, and
+timing-equalized responses.
+
+Failed-login locking is scoped PER SOURCE (client IP digest + account), never
+globally per account (P11C-10). An attacker from one source can lock only that
+source out for the account; legitimate users on other sources are unaffected.
+The persisted counter/lock lives in iam.login_throttle keyed by
+(user_id, source_hash). Legacy iam.user.failed_login_count/locked_until columns
+are inert after migration 0034.
 
 Concurrency strategy (audit finding R3):
   1. Look up the identity with NO lock. Unknown identities still pay an Argon2 verify
@@ -10,17 +18,19 @@ Concurrency strategy (audit finding R3):
      would serialise the whole login path and risk lock timeouts.
   3. Acquire SELECT ... FOR UPDATE on iam.user with populate_existing, which both
      serialises contenders and refreshes the identity map from the locked row.
+     The source throttle row is locked after iam.user, preserving one lock order.
   4. Re-read the clock and take EVERY counter and lockout decision inside that one
      critical section, so the increment and the threshold comparison can never
      observe different states.
 
-A locked account rejects even a correct password and does NOT increment the counter,
-so hammering a locked account cannot extend its lockout. An expired lock grants a
-fresh window. A successful login clears the counter.
+A source-locked account rejects even a correct password from THAT source and does
+NOT increment the counter, so hammering a locked source cannot extend its lockout.
+An expired lock grants a fresh window. A successful login clears only that source's
+state.
 
-Canonical lock order is iam.user BEFORE iam.session, matching handle_set_user_active.
-validate_session takes FOR KEY SHARE on iam.user (Batch B2) before locking the
-session, so it cannot form a cycle with platform deactivation.
+Canonical lock order is iam.user BEFORE iam.login_throttle / iam.session, matching
+handle_set_user_active. validate_session takes FOR KEY SHARE on iam.user (Batch B2)
+before locking the session, so it cannot form a cycle with platform deactivation.
 
 The service never commits; the calling command handler owns the transaction
 (P0.1 rule 22). The row lock is released when that handler commits or rolls back.
@@ -30,6 +40,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import ipaddress
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -39,11 +50,32 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from sqlalchemy.orm import Session as SASession
 
+from pyrb.modules.iam.infrastructure.models import LoginThrottle, User
 from pyrb.modules.iam.infrastructure.models import Session as SessionModel
-from pyrb.modules.iam.infrastructure.models import User
-from pyrb.modules.iam.infrastructure.repositories import SessionRepository, UserRepository
+from pyrb.modules.iam.infrastructure.repositories import (
+    LoginThrottleRepository,
+    SessionRepository,
+    UserRepository,
+)
 from pyrb.platform.errors import AppError
 from pyrb.platform.ids import uuid7
+
+
+def login_source_hash(ip_address: str | None) -> str:
+    """Digest the normalized client source for per-source throttle keying.
+
+    The raw address is not stored in throttle state. IPv6 textual variants collapse
+    to one canonical form; absent/blank sources share the literal 'unknown' bucket.
+    """
+    raw = (ip_address or "").strip()
+    if raw:
+        try:
+            normalized = str(ipaddress.ip_address(raw))
+        except ValueError:
+            normalized = raw.lower()
+    else:
+        normalized = "unknown"
+    return hashlib.sha256(f"pyrb-login-source:{normalized}".encode()).hexdigest()
 
 
 class AuthenticationError(AppError):
@@ -122,6 +154,7 @@ class AuthService:
         self._session = session
         self._users = UserRepository(session)
         self._sessions = SessionRepository(session)
+        self._throttles = LoginThrottleRepository(session)
         self._idle_timeout = idle_timeout
         self._absolute_timeout = absolute_timeout
         self._max_failed_attempts = max_failed_attempts
@@ -153,17 +186,29 @@ class AuthService:
         if user is None:
             raise AuthenticationError()
         now = datetime.now(UTC)
+        source_hash = login_source_hash(ip_address)
+        throttle = self._throttles.get_for_update(user.id, source_hash)
 
-        if user.locked_until is not None:
-            if now < user.locked_until:
+        if throttle is not None and throttle.locked_until is not None:
+            if now < throttle.locked_until:
                 raise AuthenticationError()
-            user.failed_login_count = 0
-            user.locked_until = None
+            throttle.failed_login_count = 0
+            throttle.locked_until = None
 
         if not password_ok:
-            user.failed_login_count += 1
-            if user.failed_login_count >= self._max_failed_attempts:
-                user.locked_until = now + self._lockout_duration
+            if throttle is None:
+                throttle = LoginThrottle(
+                    user_id=user.id,
+                    source_hash=source_hash,
+                    failed_login_count=0,
+                    locked_until=None,
+                    updated_at=now,
+                )
+                self._throttles.add(throttle)
+            throttle.failed_login_count += 1
+            throttle.updated_at = now
+            if throttle.failed_login_count >= self._max_failed_attempts:
+                throttle.locked_until = now + self._lockout_duration
                 self._session.flush()
                 raise AccountLockedError()
             self._session.flush()
@@ -179,8 +224,8 @@ class AuthService:
         if replacement_hash is not None and user.password_hash == verified_hash:
             user.password_hash = replacement_hash
 
-        user.failed_login_count = 0
-        user.locked_until = None
+        if throttle is not None:
+            self._throttles.delete(throttle)
 
         session_token, token_hash = _generate_session_token()
         csrf_token, csrf_hash = _generate_csrf_token()

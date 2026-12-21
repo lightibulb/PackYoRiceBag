@@ -123,7 +123,27 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
     assert "DELETE" not in runtime["iam.user"]
     assert "DELETE" not in runtime["iam.session"]
     assert runtime["iam.user_branch_assignment"] == "SELECT, INSERT, UPDATE"
+    assert runtime["iam.login_throttle"] == "SELECT, INSERT, UPDATE, DELETE"
     assert "DELETE" in runtime["config.setting_value"]
     assert "DELETE" in runtime["iam.role_permission"]
     for table in report_columns:
         assert table in runtime
+    assert "iam.login_throttle" not in report_columns
+    assert "iam.login_throttle" not in provision_script.REPORT_TABLE_PRIVILEGES
+
+
+def test_reporting_config_grant_is_blocked_if_a_sensitive_key_exists(
+    provision_script: ModuleType,
+) -> None:
+    """Workstream 3 review guardrail: setting_value JSON is only report-readable
+    while the registered catalogue contains no sensitive key. Adding one must
+    remove the table grant (or replace it with a safe view) first."""
+    from pyrb.modules.config.application.registry import definitions
+
+    sensitive = [defn.key for defn in definitions() if defn.sensitive]
+    grant = "config.setting_value" in provision_script.REPORT_TABLE_PRIVILEGES
+    if sensitive:
+        assert not grant, (
+            "sensitive settings exist but pyrb_report still has SELECT on "
+            f"config.setting_value: {sorted(sensitive)}"
+        )

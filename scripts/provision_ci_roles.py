@@ -40,6 +40,7 @@ SCHEMAS: tuple[str, ...] = ("iam", "org", "fiscal", "config", "audit", "mdm")
 # the two tables whose application paths actually delete rows.
 RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "iam.user": "SELECT, INSERT, UPDATE",
+    "iam.login_throttle": "SELECT, INSERT, UPDATE, DELETE",
     "iam.session": "SELECT, INSERT, UPDATE",
     "iam.permission": "SELECT",
     "iam.role": "SELECT, INSERT, UPDATE",

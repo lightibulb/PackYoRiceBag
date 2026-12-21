@@ -132,6 +132,13 @@ def test_populated_0010_upgrades_to_head_preserving_data(privileged_pg_url) -> N
                 {"id": ids["rp_plat"], "r": ids["r_plat"], "p": str(pplat)},
             )
             c.execute(
+                sa.text(
+                    "UPDATE iam.user SET failed_login_count = 3, "
+                    "locked_until = now() + interval '15 minutes' WHERE id = :id"
+                ),
+                {"id": ids["u2"]},
+            )
+            c.execute(
                 sa.text("INSERT INTO iam.membership (id, user_id, org_id) VALUES (:id, :u, :o)"),
                 {"id": ids["m1"], "u": ids["u1"], "o": ids["org"]},
             )
@@ -200,6 +207,12 @@ def test_populated_0010_upgrades_to_head_preserving_data(privileged_pg_url) -> N
             assert (
                 c.execute(sa.text("SELECT count(*) FROM iam.installation_state")).scalar_one() == 0
             )
+            legacy_lock = c.execute(
+                sa.text("SELECT failed_login_count, locked_until FROM iam.user WHERE id = :id"),
+                {"id": ids["u2"]},
+            ).one()
+            assert tuple(legacy_lock) == (0, None)
+            assert c.execute(sa.text("SELECT count(*) FROM iam.login_throttle")).scalar_one() == 0
             assert (
                 c.execute(
                     sa.text(

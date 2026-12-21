@@ -12,8 +12,9 @@ from pyrb.modules.iam.application.auth_service import (
     AuthService,
     hash_password,
     hasher,
+    login_source_hash,
 )
-from pyrb.modules.iam.infrastructure.models import User
+from pyrb.modules.iam.infrastructure.models import LoginThrottle, User
 from pyrb.modules.iam.infrastructure.repositories import UserRepository
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -32,14 +33,13 @@ def _service(session) -> AuthService:
     )
 
 
-def _legacy_user(identity: str, *, active: bool = True, locked: bool = False) -> User:
+def _legacy_user(identity: str, *, active: bool = True) -> User:
     return User(
         id=uuid7(),
         login_identity=identity,
         password_hash=_LEGACY_HASHER.hash(PASSWORD),
         display_name="Rehash User",
         is_active=active,
-        locked_until=(datetime.now(UTC) + timedelta(minutes=15) if locked else None),
     )
 
 
@@ -82,8 +82,19 @@ def test_failed_login_does_not_rehash_inactive_or_locked_user(db_engine: Engine)
     session = factory()
     try:
         inactive = _legacy_user(f"inactive-{uuid7()}@example.com", active=False)
-        locked = _legacy_user(f"locked-{uuid7()}@example.com", locked=True)
-        session.add_all([inactive, locked])
+        locked = _legacy_user(f"locked-{uuid7()}@example.com")
+        session.add_all(
+            [
+                inactive,
+                locked,
+                LoginThrottle(
+                    user_id=locked.id,
+                    source_hash=login_source_hash(None),
+                    failed_login_count=1,
+                    locked_until=datetime.now(UTC) + timedelta(minutes=15),
+                ),
+            ]
+        )
         session.commit()
         inactive_hash = inactive.password_hash
         locked_hash = locked.password_hash

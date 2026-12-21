@@ -3,10 +3,10 @@
 ## Current snapshot (2026-12-19)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
-  has NOT begun.** See `PHASE2-CLOSURE.md` and the dated history below.
-- **Migration head:** **0033** (`0033_branch_authorization.py`).
+  entry gate passed (D12 closed); Workstream 3 auth residuals in progress.**
+- **Migration head:** **0034** (`0034_login_source_throttling.py`).
 - **Permission registry:** **80** capabilities: 73 organization-scoped, 7
-  platform-scoped.
+  platform-scoped. Migration 0034 seeds no new capabilities.
 - **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
   Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
@@ -16,7 +16,7 @@
   SPA; only `deploy/Caddyfile.example` exists as a non-deployed template. CI
   role/grant tests prove least-privilege configuration against a test database,
   not a production deployment.
-- **Phase 3 entry gate:** branch-level authorization **OPEN (D12, hard gate)**.
+- **Phase 3 entry gate:** branch-level authorization **CLOSED (D12 B1–B5 complete)**.
 
 Everything below this snapshot is a dated chronological record. Earlier entries
 describing migration head `0029` / 77 capabilities or claiming the deployment
@@ -493,3 +493,32 @@ runtime or schema change).
   collection is blocked by the known missing `argon2` module; DB/concurrency
   suites are CI-authoritative because PostgreSQL, `argon2`, and `psycopg` are
   unavailable locally.
+
+## Per-source login throttling (Workstream 3 P11C-10, 2026-12-21)
+
+Migration head: **0034** (`0034_login_source_throttling.py`). Permission registry:
+**80** (unchanged; migration seeds no new capabilities).
+
+- Replaces global per-account lockout with per-source (account + source digest)
+  throttling, resolving OPEN-ISSUES P11C-10. One client source can lock only
+  itself out for an account; legitimate users on other sources are unaffected.
+- Added `iam.login_throttle` table (PK: user_id + source_hash), keyed by SHA-256
+  digest of the normalized client IP. Raw IP is never stored.
+- Legacy `iam.user.failed_login_count`/`locked_until` columns become inert after
+  migration 0034; all existing lock state is cleared on upgrade.
+- `AuthService.login` locks `iam.user` then `iam.login_throttle` (canonical lock
+  order), takes every counter/lockout decision inside the critical section, and
+  clears only the successful source's throttle row.
+- `scripts/provision_ci_roles.py` grants `iam.login_throttle` (SELECT, INSERT,
+  UPDATE, DELETE) to `pyrb_app`; `pyrb_report` has no read on it.
+- Test coverage: `tests/integration/iam/test_lockout.py` (source isolation,
+  expired lock fresh window, IPv6 canonicalization), `test_lockout_rollback.py`
+  (transaction safety), `test_password_rehash.py` (inert legacy lock), 
+  `concurrency/test_scenario_r3_failed_login.py` (no lost increments),
+  `integration/test_schema_parity.py` (ORM vs live schema), 
+  `unit/iam/test_orm_metadata.py` (constraint names),
+  `unit/iam/test_provision_ci_roles.py` (least-privilege grants + reporting
+  exclusion guardrail).
+- Local checks: ruff check/format, compileall, architecture/unit suite
+  (503 passed). DB/concurrency tests CI-authoritative (no PostgreSQL/argon2
+  locally).

@@ -18,6 +18,14 @@ def test_user_metadata() -> None:
     assert "uq_user_login_identity" in names
 
 
+def test_login_throttle_metadata() -> None:
+    constraints = _constraint_names(models.LoginThrottle.__table__)
+    assert "pk_login_throttle" in constraints
+    assert "fk_login_throttle_user" in constraints
+    assert "ck_login_throttle_failed_login_count" in constraints
+    assert "ck_login_throttle_source_hash_format" in constraints
+
+
 def test_session_metadata() -> None:
     assert "fk_session_user" in _constraint_names(models.Session.__table__)
     assert "ix_session_user_id" in _index_names(models.Session.__table__)
