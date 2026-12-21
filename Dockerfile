@@ -1,0 +1,40 @@
+# PackYoRiceBag application image (D11 deployment artifact).
+# Build from repository root:
+#   docker build -t pyrb:local .
+# Production runs this image as non-root; secrets are injected at runtime.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system pyrb \
+    && useradd --system --gid pyrb --no-create-home --home-dir /app \
+       --shell /usr/sbin/nologin pyrb
+
+WORKDIR /app/backend
+
+# Pinned dependency lock is the same one used by CI. Install the package without
+# re-resolving dependencies so the image matches the locked versions.
+COPY backend/requirements.lock backend/pyproject.toml /app/backend/
+COPY backend/src /app/backend/src
+COPY backend/alembic /app/backend/alembic
+COPY backend/alembic.ini /app/backend/alembic.ini
+COPY scripts/provision_ci_roles.py /app/scripts/provision_ci_roles.py
+
+RUN pip install --no-cache-dir -r /app/backend/requirements.lock \
+    && pip install --no-cache-dir --no-deps /app/backend \
+    && chown -R pyrb:pyrb /app
+
+USER pyrb
+
+EXPOSE 8000
+
+# Safe local-container default: loopback-only single worker. Compose overrides
+# the bind address to its private network and enables trusted Caddy proxy headers.
+CMD ["python", "-m", "uvicorn", "pyrb.main:create_app", "--factory", \
+     "--host", "127.0.0.1", "--port", "8000", "--workers", "1"]

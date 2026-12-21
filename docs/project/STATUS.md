@@ -3,8 +3,8 @@
 ## Current snapshot (2026-12-19)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
-  entry gate passed (D12 closed); Workstream 3 auth residuals complete; D10
-  abandoned-import expiration implemented awaiting owner acceptance.**
+  entry gate passed (D12 closed); Workstreams 2–3 implemented/accepted; D11
+  deployment artifacts complete, live HTTPS verification pending deployment.**
 - **Migration head:** **0035** (`0035_mdm_import_expiration.py`).
 - **Permission registry:** **80** capabilities: 73 organization-scoped, 7
   platform-scoped. Migration 0035 seeds no new capabilities.
@@ -12,11 +12,12 @@
   success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
   Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
   are CI-authoritative; DB tests remain not runnable in this Termux environment.
-- **Deployment status:** production ingress verification **OPEN (D11)**. This
-  repository snapshot has no Dockerfile, Compose stack, `worker.py`, or frontend
-  SPA; only `deploy/Caddyfile.example` exists as a non-deployed template. CI
-  role/grant tests prove least-privilege configuration against a test database,
-  not a production deployment.
+- **Deployment status:** **deployment artifacts complete; live HTTPS verification
+  pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
+  `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
+  `deploy/Caddyfile.example`, minimal `backend/src/pyrb/worker.py`, and
+  `docs/guides/deployment.md`. No deployed runtime has been verified; CI
+  role/grant and static artifact tests prove configuration only.
 - **Phase 3 entry gate:** branch-level authorization **CLOSED (D12 B1–B5 complete)**.
 
 Everything below this snapshot is a dated chronological record. Earlier entries
@@ -626,3 +627,40 @@ Migration head: **0035** (`0035_mdm_import_expiration.py`). Permission registry:
 - Local checks: ruff check/format, compileall, architecture/unit suite
   (508 passed). DB/concurrency/migration tests CI-authoritative (no
   PostgreSQL/argon2 locally). Live scheduler installation remains D11/operator.
+
+## D11 deployment artifacts (Workstream 4, 2026-12-21)
+
+Migration head: **0035**. Permission registry: **80** (no migration, schema, or
+capability change). **Artifacts complete; live HTTPS verification pending
+deployment; D11 remains OPEN.**
+
+- Added root `Dockerfile` (non-root `pyrb`, `python:3.12-slim`, libpq5, pinned
+  `backend/requirements.lock`), `.dockerignore`, `docker-compose.yml`,
+  `.env.example`, `deploy/Caddyfile`, and `backend/src/pyrb/worker.py`.
+- Compose services: `postgres` (17, private volume), one-shot `migrate` (alembic
+  upgrade head then least-privilege role provisioning via
+  `scripts/provision_ci_roles.py`), `app` (private port 8000, single uvicorn
+  worker, production settings, app role), minimal `worker` (config/DB check,
+  lifecycle logs, signal wait), and `caddy` (sole published 80/443 ingress,
+  automatic HTTPS for `PYRB_SITE_ADDRESS`, 1 MiB request_body limit, security
+  headers).
+- Trusted-proxy/client-IP: app port not published; private Compose bridge
+  `172.30.0.0/24`; Caddy static IP `172.30.0.10`; app command uses
+  `--workers 1 --proxy-headers --forwarded-allow-ips 172.30.0.10`. P11C-11
+  single-worker contract preserved; scaling still requires shared limiter
+  storage and Accepted ADR.
+- Added `docs/guides/deployment.md` with topology, `.env` prerequisites, deploy
+  commands, security boundaries, and exact D11 operator verification command:
+  `python scripts/verify_ingress_limit.py --base-url https://<domain>`.
+  Expected success exit 0 output: `http_status=413 host=<host> loopback=False`
+  plus `INGRESS_VERIFIED: the deployed ingress rejected the oversized body.`;
+  application-only/loopback/no rejection exit 2 (NOT PROVEN); unreachable exit 1.
+- Recorded live status in OPEN-ISSUES, PHASE2-DECISIONS, PHASE3-GATES,
+  PHASE2-CLOSURE, architecture deployment/directory docs, getting-started, and
+  rate_limit/main docstrings. D11 is NOT closed; operator must deploy and run
+  the public HTTPS probe and record exact output/URL/config/commit.
+- Added static tests in `tests/architecture/test_deployment_artifacts.py` and
+  worker unit tests in `tests/unit/platform/test_worker_entrypoint.py`.
+- Local checks: ruff check/format, compileall, architecture/unit suite
+  (516 passed); Docker build/Compose runtime and live HTTPS verification are not
+  executable in this Termux environment and remain operator/CI-static only.

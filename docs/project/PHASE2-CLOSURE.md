@@ -36,8 +36,11 @@ alone was never accepted as proof.
   window approved as policy only; Phase 2 retained `uploaded` and
   `preview_ready` payloads indefinitely. Phase 3 Workstream 2 later implemented
   expiration via migration 0035 (`expired` state); see `PHASE3-GATES.md`.
-- **D11 — production ingress: OPEN.** Not closed by middleware or by CI. Requires
-  deployed configuration plus a passing probe against the deployed endpoint.
+- **D11 — production ingress: OPEN.** Deployment artifacts are now present
+  (Dockerfile, Compose, Caddyfile, worker entry, deployment guide), but this is
+  not closed by middleware, CI, or static artifact checks. Requires deploying
+  the stack and a passing `verify_ingress_limit.py` probe against the real public
+  HTTPS endpoint.
 - **D12 — ADR-025 branch authorization: OPEN, HARD PHASE 3 GATE.** Organization
   authorization is not branch authorization. See `PHASE3-GATES.md`.
 

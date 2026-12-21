@@ -2,13 +2,18 @@
 
 ## Initial deployment (ADR-013 — Proposed pending field validation)
 
-**Deployment status: TARGET ARCHITECTURE, NOT YET IMPLEMENTED.** This repository
-snapshot does not contain Dockerfiles, Compose files, `worker.py`, a frontend SPA,
-or any deployed runtime. `deploy/Caddyfile.example` exists only as a non-deployed
-ingress template. ADR-013 describes the intended single-host compose stack
-(`caddy` + `app` + `worker` + `postgres`) for VPS or on-prem hosting; production
-body-size protection is unverified until the ingress is deployed and
-`scripts/verify_ingress_limit.py` passes against it (PHASE2-DECISIONS D11, OPEN).
+**Deployment status: DEPLOYMENT ARTIFACTS COMPLETE; LIVE PRODUCTION VERIFICATION
+PENDING. D11 OPEN.** The repository now contains `Dockerfile`, `.dockerignore`,
+`docker-compose.yml`, `.env.example`, `deploy/Caddyfile` (plus the standalone
+`deploy/Caddyfile.example`), `backend/src/pyrb/worker.py`, and
+`docs/guides/deployment.md`. The single-host compose topology is `caddy` + `app`
++ `worker` + `postgres` with Caddy as the only published ingress and a private app
+port; `worker.py` is a minimal lifecycle/connectivity entrypoint (no job queue or
+scheduler yet). No frontend SPA or deployed production runtime exists in this
+snapshot. ADR-013 remains Proposed pending host-profile validation (VPS vs
+on-prem mini-PC + UPS). Production body-size protection is UNVERIFIED until the
+stack is deployed and `scripts/verify_ingress_limit.py` passes against the public
+HTTPS endpoint (PHASE2-DECISIONS D11, OPEN).
 - **Profile C (cloud VPS)**: ~€4–8/month class provider [A-estimate]. Pros: uptime, remote access,
   no mill hardware. Cons: mill operations depend on internet — weighbridge entry stalls on outage.
 - **Profile L (on-prem mini-PC at mill)**: one-time hardware + UPS for load-shedding; LAN keeps

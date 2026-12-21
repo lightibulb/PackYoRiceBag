@@ -59,4 +59,7 @@ Phase 3 delivery requirements for D10:
 Phase 3 design or entry, but production body-size protection remains **unverified**
 until `scripts/verify_ingress_limit.py` exits **0** against the deployed https
 endpoint. Exit 2 (application-only 413 with platform.request_body_too_large,
-or loopback 413) does not close it.
+or loopback 413) does not close it. Deployment artifacts are complete
+(`Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`, worker entry, and
+`docs/guides/deployment.md` with the exact operator command/output); live
+verification remains pending actual deployment.

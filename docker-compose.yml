@@ -1,0 +1,157 @@
+# PackYoRiceBag single-host Compose topology (D11 deployment artifact).
+# Host profile (cloud VPS vs on-prem) remains ADR-013 Proposed; live HTTPS
+# ingress verification remains D11 OPEN until verify_ingress_limit.py exits 0
+# against the deployed public endpoint. See docs/guides/deployment.md.
+#
+# Copy .env.example to .env, replace every placeholder, chmod 600 .env, then:
+#   docker compose up -d --build
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pyrb}
+      POSTGRES_USER: ${POSTGRES_OWNER_USER:-pyrb_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env}
+    volumes:
+      - pyrb_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - pyrb
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pyrb:local
+    restart: "no"
+    environment:
+      # Owner connection: applies migrations, then provisions least-privilege
+      # pyrb_app / pyrb_report roles before the app starts.
+      PYRB_DATABASE__URL: "postgresql+psycopg://${POSTGRES_OWNER_USER:-pyrb_owner}:${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-pyrb}"
+      PYRB_APP__ENVIRONMENT: production
+      PYRB_APP__DOCS_ENABLED: "false"
+      PYRB_SECURITY__COOKIE_SECURE: "true"
+      PYRB_LOGGING__FORMAT: json
+      PYRB_APP_PASSWORD: ${PYRB_APP_PASSWORD:?set PYRB_APP_PASSWORD in .env}
+      PYRB_REPORT_PASSWORD: ${PYRB_REPORT_PASSWORD:?set PYRB_REPORT_PASSWORD in .env}
+    command:
+      - sh
+      - -c
+      - python -m alembic upgrade head && python ../scripts/provision_ci_roles.py
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pyrb
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pyrb:local
+    restart: unless-stopped
+    environment:
+      PYRB_DATABASE__URL: "postgresql+psycopg://pyrb_app:${PYRB_APP_PASSWORD:?set PYRB_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-pyrb}"
+      PYRB_APP__ENVIRONMENT: production
+      PYRB_APP__DOCS_ENABLED: "false"
+      PYRB_SECURITY__COOKIE_SECURE: "true"
+      PYRB_LOGGING__FORMAT: json
+    # Single worker + trusted-proxy contract (P11C-11). Port 8000 is NOT
+    # published to the host; only the Caddy container can reach it on the
+    # private network. Proxy headers are trusted only from Caddy's static IP.
+    command:
+      - python
+      - -m
+      - uvicorn
+      - pyrb.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "172.30.0.10"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - pyrb
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pyrb:local
+    restart: unless-stopped
+    environment:
+      PYRB_DATABASE__URL: "postgresql+psycopg://pyrb_app:${PYRB_APP_PASSWORD:?set PYRB_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-pyrb}"
+      PYRB_APP__ENVIRONMENT: production
+      PYRB_APP__DOCS_ENABLED: "false"
+      PYRB_SECURITY__COOKIE_SECURE: "true"
+      PYRB_LOGGING__FORMAT: json
+    # Minimal worker entrypoint: validates config/DB and waits for SIGTERM.
+    # No outbox/job handlers exist yet; scheduled retention remains the
+    # documented daily operator cron/CLI.
+    command: ["python", "-m", "pyrb.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - pyrb
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PYRB_SITE_ADDRESS: ${PYRB_SITE_ADDRESS:-erp.example.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      pyrb:
+        ipv4_address: 172.30.0.10
+
+volumes:
+  pyrb_pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  pyrb:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

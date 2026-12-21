@@ -58,8 +58,10 @@ Caddy reverse proxy**, not shared limiter storage:
 
 - Run exactly one worker process (no `--workers` greater than 1, no multiple
   app replicas). Multiple workers multiply the effective login rate limit.
-- Bind the app to loopback (`--host 127.0.0.1`) so only the reverse proxy can
-  reach it. Never publish or expose port 8000 directly.
+- Keep the app private: for a host process bind loopback (`--host 127.0.0.1`);
+  in the Compose stack port 8000 is not published to the host, the app listens
+  only on the private bridge network, and only Caddy's fixed IP is trusted.
+  Never publish or expose port 8000 directly.
 - Enable proxy headers and trust only the proxy address, for example:
 
       python -m uvicorn pyrb.main:create_app --factory \
@@ -79,8 +81,13 @@ Caddy reverse proxy**, not shared limiter storage:
   initially, and adding Redis or another shared store would introduce new
   infrastructure/dependency outside this workstream.
 
-Live deployment verification remains D11 / Workstream 4; the deployment
-artifacts must encode this contract.
+Live deployment verification remains **D11 OPEN — deployment artifacts
+complete; live HTTPS verification pending deployment**. The Compose stack
+(`Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`, `.env.example`,
+`pyrb.worker`) and the exact operator ingress-verification sequence are in
+`docs/guides/deployment.md`. Deployment artifacts and static tests do not close
+D11; only `scripts/verify_ingress_limit.py` exiting 0 against the deployed
+public HTTPS endpoint does.
 
 ## 6. Run tests
 

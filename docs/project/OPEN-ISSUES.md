@@ -1367,5 +1367,44 @@ with a clear error rather than silently inventing roles.
   `tests/unit/mdm/test_import_expiration_policy.py` (fixed 90-day policy and
   statuses).
 - Residual risk: no live deployment scheduler is installed in this repository
-  snapshot (D11 deployment artifacts/operator cron remain), and DB/migration
+  snapshot (D11 now provides a minimal worker entry but no job queue/scheduler;
+  scheduled retention remains the documented operator cron), and DB/migration
   coverage is CI-authoritative locally.
+
+## D11 deployment artifacts (Workstream 4, 2026-12-21)
+
+- ARTIFACTS COMPLETE — live HTTPS verification pending deployment; **D11 remains
+  OPEN**. Added `Dockerfile` (non-root, pinned `backend/requirements.lock`,
+  libpq5 runtime), `.dockerignore`, `docker-compose.yml` (postgres 17, one-shot
+  migrate + least-privilege role provisioning, app, minimal worker, Caddy),
+  `.env.example`, `deploy/Caddyfile`, and `backend/src/pyrb/worker.py`.
+- Topology documented in `docs/guides/deployment.md`: single-host Compose stack
+  (`caddy` + `app` + `worker` + `postgres`) matching ADR-013 direction; host
+  profile remains Proposed. Caddy is the sole published ingress (80/443),
+  terminates automatic HTTPS for `PYRB_SITE_ADDRESS`, enforces the 1 MiB
+  `request_body` limit and security headers, and proxies to private `app:8000`.
+- Trusted-proxy contract: app port 8000 is not published; the app runs one
+  uvicorn worker (`--workers 1`) on the private Compose network and trusts proxy
+  headers only from Caddy's static IP `172.30.0.10` via
+  `--forwarded-allow-ips`. No multiple app replicas; scaling still requires
+  shared limiter storage and an Accepted ADR.
+- `worker.py` is a minimal composition entry: validates production config,
+  checks PostgreSQL connectivity, logs startup/shutdown and waits for
+  SIGTERM/SIGINT. No outbox/job tables or scheduler are implemented; daily D10
+  retention remains the documented operator CLI/cron.
+- Operator verification (not run by agent; D11 cannot close locally):
+  `python scripts/verify_ingress_limit.py --base-url https://<deployed-domain>`.
+  Expected success exit 0 output:
+  `http_status=413 host=<host> loopback=False` followed by
+  `INGRESS_VERIFIED: the deployed ingress rejected the oversized body.` with
+  recording instructions. Application-only 413/422
+  (`platform.request_body_too_large`), loopback 413, or no rejection exits 2
+  (NOT PROVEN); unreachable exits 1. Record exact command, exit code, output,
+  URL, commit and deployed Caddy config with D11 evidence.
+- Tests: `tests/architecture/test_deployment_artifacts.py` pins Compose
+  service/private-network/single-worker/trusted-Caddy-IP, Caddy 1MiB/HTTPS
+  directives, non-root locked Dockerfile, and exact operator verification docs;
+  `tests/unit/platform/test_worker_entrypoint.py` covers worker DB check,
+  dispose/failure/clean shutdown.
+- Live verification remains OPEN until the operator deploys the stack and the
+  real public HTTPS probe exits 0. Static artifact tests and CI do not close D11.

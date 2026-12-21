@@ -1,7 +1,7 @@
 """Application composition root (P0.2 D4).
 
-One of the three permitted wide-import files, alongside worker.py (not yet created)
-and alembic/env.py. Contains wiring only: no business logic, no import-time connections,
+One of the three permitted wide-import files, alongside worker.py and
+alembic/env.py. Contains wiring only: no business logic, no import-time connections,
 no startup auto-migration (P0.3 D12).
 """
 

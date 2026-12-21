@@ -3,12 +3,15 @@
 Single-host, single-worker assumption (P11C-11 decision): state lives in process
 memory and is NOT shared across workers or hosts. The deployment contract is
 exactly one uvicorn worker behind the trusted reverse proxy, with proxy headers
-accepted only from that proxy and the app bound to loopback. Multiple workers or
-replicas would multiply the effective login rate limit; scaling requires shared
-limiter storage and an Accepted ADR (P0.1 rule 31). Failed-login lockout state
-is separate and DB-backed (iam.login_throttle, migration 0034).
+accepted only from that proxy. For a host process the app binds loopback; in the
+Compose stack port 8000 is unpublished on the private network and only Caddy's
+fixed IP is trusted. Multiple workers or replicas would multiply the effective
+login rate limit; scaling requires shared limiter storage and an Accepted ADR
+(P0.1 rule 31). Failed-login lockout state is separate and DB-backed
+(iam.login_throttle, migration 0034).
 
-See docs/guides/getting-started.md "Production deployment contract (P11C-11)".
+See docs/guides/getting-started.md "Production deployment contract (P11C-11)"
+and docs/guides/deployment.md.
 """
 
 from __future__ import annotations

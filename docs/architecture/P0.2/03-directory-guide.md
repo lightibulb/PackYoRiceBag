@@ -7,10 +7,12 @@ RT = runtime code; DEV = development infrastructure (never imported by runtime).
 | backend/src/pyrb | deployable application | tests, seeds, scripts | itself | RT |
 | platform | shared kernel per D7 | any rice-mill rule; module imports | all modules (pure parts: domain too) | RT |
 
-**RT/DEV note:** the `worker.py`, `frontend/`, `infra/compose/*`, and `Dockerfile`
-entries in P0.2 D2 describe the TARGET deployment stack. This repository snapshot
-does not yet ship those artifacts; ADR-013 remains Proposed and D11 production
-ingress verification remains OPEN (see PHASE2-DECISIONS.md).
+**RT/DEV note:** deployment artifacts now present are `Dockerfile`,
+`.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
+`backend/src/pyrb/worker.py`, and `docs/guides/deployment.md` (the architecture
+target tree's `infra/compose/` path is not used). `frontend/`, `e2e/`, and a
+deployed production runtime are still absent; ADR-013 remains Proposed and D11
+live HTTPS verification remains OPEN (see PHASE2-DECISIONS.md).
 | modules/<m> | one bounded context | foreign internals; cross-schema writes | own; foreigners via facade | RT |
 | modules/<m>/domain | pure invariants, aggregates, VOs, events | SQLAlchemy, FastAPI, Session, ORM | own module | RT |
 | modules/<m>/application | command handlers (txn owners), queries, ports, DTOs, jobs | route decorators; foreign-table access | own; facade re-exports | RT |

@@ -6,6 +6,8 @@
 # is INCOMPLETE. Do not report it as production-verified without evidence.
 #
 # Caddy: request_body max_size rejects before the body is proxied.
+# The Compose stack uses deploy/Caddyfile (reverse_proxy app:8000); this file
+# remains the standalone/host-process example (reverse_proxy 127.0.0.1:8000).
 
 erp.example.com {
 	encode zstd gzip
