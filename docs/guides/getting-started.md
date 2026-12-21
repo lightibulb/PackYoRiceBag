@@ -240,21 +240,28 @@ create capability IN ADDITION to mdm:imports.execute — e.g. a unit import also
 needs mdm:units.manage, a product import also needs mdm:products.create. Preview
 enforces the same requirement, so it will not approve work you cannot perform.
 
-## Payload retention operations (P2R-25)
+## Payload retention and abandonment expiration (P2R-25 / D10)
 Terminal import rows (created / already_exists / blocked) have their raw payload
-cleared automatically. Retryable rows (pending / failed) keep it until an operator
-purges them with an EXPLICIT window; there is no default in code.
+cleared automatically. Retryable rows (pending / failed) in terminal jobs keep
+their payload until an operator purges them with an EXPLICIT window; there is no
+default in code (D1: 30 days, run daily).
 
-Adopted (D1/D2, see docs/project/PHASE2-DECISIONS.md): 30 days, daily.
-This window applies ONLY to retryable rows in terminal jobs. Abandoned
-uploaded/preview_ready jobs are retained indefinitely in Phase 2; the
-approved 90-day abandonment window (D10) is a Phase 3 implementation.
+D10 abandonment expiration is implemented with the owner-approved fixed 90-day
+window. An `uploaded` or `preview_ready` import job whose last job update is
+older than 90 days transitions to the terminal `expired` state; payload bytes
+are removed, pending rows become `failed` with `mdm.import_payload_expired`, and
+the job, row, and audit history are preserved. Expired jobs cannot be previewed,
+approved, or executed. `approved` and `processing` jobs are never expired, and a
+concurrent approval/preview that wins the parent-job lock causes expiration to
+skip the job.
+
+The same daily call runs D1 payload purging and D10 expiration:
 
     PYRB_BASE_URL=https://erp.example.com PYRB_LOGIN=... PYRB_PASSWORD=... \
       python scripts/purge_import_payloads.py --org-id UUID --older-than-days 30
 
-'approved' and 'processing' jobs are never purged. An expired pending row becomes
-failed with mdm.import_payload_expired; re-upload the file to retry it.
+An expired pending row becomes failed with mdm.import_payload_expired; re-upload
+the file to retry it.
 
 ## Verifying the ingress body limit (F6)
 The application middleware caps bodies at 1 MiB, but the ingress limit is the
@@ -274,16 +281,18 @@ connection. Size the pool as `2 x concurrent_imports + ordinary traffic`.
 `pool_size=1, max_overflow=0` is unsupported and fails with a controlled
 SQLAlchemy pool timeout, never an indefinite hang.
 
-## Retention operations (D1/D2/D3)
+## Retention operations (D1/D2/D3/D10)
 Recommended: purge daily with `--older-than-days 30`, using an account that
-holds `mdm:imports.retention.manage` (org_admin by default). `uploaded` and
-`preview_ready` jobs are never purged; `approved` and `processing` are never
-purged. Expired retryable rows become `failed` with
-`mdm.import_payload_expired`; re-upload the file to retry them.
+holds `mdm:imports.retention.manage` (org_admin by default). This runs D1 on
+retryable rows in terminal jobs and D10 on `uploaded`/`preview_ready` jobs idle
+past 90 days. `approved` and `processing` jobs are never purged or expired.
+Expired retryable rows become `failed` with `mdm.import_payload_expired`;
+re-upload the file to retry them.
 
 ## Retention scheduling (F09)
 Run daily, off-peak, as an account holding `mdm:imports.retention.manage`
-(org_admin by default). Example cron:
+(org_admin by default). The same scheduled call covers both the 30-day D1
+payload purge and the fixed 90-day D10 abandonment expiration. Example cron:
 
     15 3 * * * cd /srv/pyrb && PYRB_BASE_URL=https://erp.example.com \
       PYRB_LOGIN=... PYRB_PASSWORD=... \
@@ -291,9 +300,10 @@ Run daily, off-peak, as an account holding `mdm:imports.retention.manage`
 
 Output is a single structured line, counters only, never payload content:
 
-    purge_ok older_than_days=30 purged=4 jobs_examined=6 jobs_skipped=2 jobs_affected=3
+    purge_ok older_than_days=30 abandonment_window_days=90 purged=4 jobs_examined=6 jobs_skipped=2 jobs_affected=3 abandoned_jobs_examined=2 abandoned_jobs_skipped=0 abandoned_jobs_expired=1 abandoned_rows_cleared=7
 
-Exit 0 = success (including a legitimate zero-deletion run). Exit 1 = failure;
-`purge_failed http_status=...` is written to stderr. Re-running is always safe.
-A successful run also emits an `mdm.import.payloads_purged` audit event when
-rows were actually purged; a zero-row run emits none.
+Exit 0 = success (including a legitimate zero-deletion/zero-expiration run).
+Exit 1 = failure; `purge_failed http_status=...` is written to stderr. Re-running
+is always safe. A successful run emits `mdm.import.payloads_purged` when rows
+were purged and one `mdm.import.expired` audit event per expired job in the same
+transaction; a zero-mutation run emits none.

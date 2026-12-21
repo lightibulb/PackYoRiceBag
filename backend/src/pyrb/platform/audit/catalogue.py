@@ -155,3 +155,6 @@ MDM_IMPORT_APPROVED: Final = "mdm.import.approved"
 
 # --- P2R-F5: raw import payload retention enforcement ---
 MDM_IMPORT_PAYLOADS_PURGED: Final = "mdm.import.payloads_purged"
+
+# --- D10: abandoned import expiration lifecycle transition ---
+MDM_IMPORT_EXPIRED: Final = "mdm.import.expired"

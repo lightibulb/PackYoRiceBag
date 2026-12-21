@@ -43,8 +43,9 @@ from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.mdm.infrastructure.import_repositories import (
     ImportJobRepository,
     ImportRowRepository,
-    PurgeOutcome,
+    RetentionOutcome,
     clear_terminal_payloads,
+    expire_abandoned_jobs,
     expired_row_count,
     purge_expired_payloads,
 )
@@ -53,6 +54,7 @@ from pyrb.platform.audit.catalogue import (
     MDM_IMPORT_APPROVED,
     MDM_IMPORT_CREATED,
     MDM_IMPORT_EXECUTED,
+    MDM_IMPORT_EXPIRED,
     MDM_IMPORT_FAILED,
     MDM_IMPORT_FINISHED,
     MDM_IMPORT_PAYLOADS_PURGED,
@@ -68,6 +70,8 @@ EXECUTABLE_FROM = frozenset({"approved", "processing", "failed", "completed_with
 TERMINAL_OK = "completed"
 TERMINAL_PARTIAL = "completed_with_errors"
 TERMINAL_FAILED = "failed"
+# Owner-approved D10 policy: abandoned pre-approval jobs expire after 90 days.
+ABANDONMENT_WINDOW_DAYS = 90
 
 
 def _resource(job_id: uuid.UUID) -> AuditResource:
@@ -501,38 +505,73 @@ def handle_purge_import_payloads(
     *,
     older_than_days: int,
     limit: int = 1000,
-) -> PurgeOutcome:
-    """P2RES §4/§5/§7C: retention is a DISTINCT privilege from execution.
+) -> RetentionOutcome:
+    """P2RES §4/§5/§7C + D10: retention is a DISTINCT privilege from execution.
 
-    The window is supplied by the OPERATOR; no default exists in code. Purge
-    locks each parent job in the same order as preview/approve/execute and
-    re-checks eligibility under that lock. Idempotent; a zero-row run emits no
-    audit event. Only payload bytes are removed -- jobs, rows and audit events
-    are never deleted.
+    The D1 retryable-row window is supplied by the OPERATOR; no default exists in
+    code. D10 expiration uses the owner-approved fixed 90-day abandonment window
+    for uploaded/preview_ready jobs. Both operations lock each parent job in the
+    same order as preview/approve/execute and re-check eligibility under that
+    lock. Idempotent; a zero-mutation run emits no audit event. Only payload
+    bytes are removed -- jobs, rows and audit events are never deleted. Each
+    expired job records its own audit event in the same transaction.
     """
     if not context.has(perms.IMPORTS_RETENTION_MANAGE):
         raise AuthorizationDeniedError()
     require_active_organization(session, context.org_id)
     if older_than_days < 1:
         raise ImportStateError("older_than_days must be at least 1.")
-    outcome = purge_expired_payloads(session, context.org_id, older_than_days, limit)
-    if outcome.rows_purged == 0:
-        return outcome
-    AuditRecorder(session).record(
-        user_action_spec(
-            action=MDM_IMPORT_PAYLOADS_PURGED,
-            category=CATEGORY_BUSINESS,
-            user_id=context.user_id,
-            org_id=context.org_id,
-            resource=AuditResource(type="import_payload_retention", id=str(context.org_id)),
-            metadata={
-                "older_than_days": older_than_days,
-                "jobs_examined": outcome.jobs_examined,
-                "jobs_skipped": outcome.jobs_skipped,
-                "jobs_affected": outcome.jobs_affected,
-                "rows_purged": outcome.rows_purged,
-            },
-        )
+    purge_outcome = purge_expired_payloads(session, context.org_id, older_than_days, limit)
+    expire_outcome = expire_abandoned_jobs(
+        session,
+        context.org_id,
+        ABANDONMENT_WINDOW_DAYS,
+        limit,
     )
-    session.commit()
-    return outcome
+    if purge_outcome.rows_purged:
+        AuditRecorder(session).record(
+            user_action_spec(
+                action=MDM_IMPORT_PAYLOADS_PURGED,
+                category=CATEGORY_BUSINESS,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=AuditResource(type="import_payload_retention", id=str(context.org_id)),
+                metadata={
+                    "older_than_days": older_than_days,
+                    "jobs_examined": purge_outcome.jobs_examined,
+                    "jobs_skipped": purge_outcome.jobs_skipped,
+                    "jobs_affected": purge_outcome.jobs_affected,
+                    "rows_purged": purge_outcome.rows_purged,
+                },
+            )
+        )
+    for expired_job in expire_outcome.expired_jobs:
+        AuditRecorder(session).record(
+            user_action_spec(
+                action=MDM_IMPORT_EXPIRED,
+                category=CATEGORY_BUSINESS,
+                user_id=context.user_id,
+                org_id=context.org_id,
+                resource=_resource(expired_job.job_id),
+                metadata={
+                    "entity_type": expired_job.entity_type,
+                    "previous_status": expired_job.previous_status,
+                    "outcome": "expired",
+                    "row_count": expired_job.row_count,
+                    "rows_cleared": expired_job.rows_cleared,
+                    "abandonment_window_days": ABANDONMENT_WINDOW_DAYS,
+                },
+            )
+        )
+    if purge_outcome.rows_purged or expire_outcome.jobs_expired:
+        session.commit()
+    return RetentionOutcome(
+        jobs_examined=purge_outcome.jobs_examined,
+        jobs_skipped=purge_outcome.jobs_skipped,
+        jobs_affected=purge_outcome.jobs_affected,
+        rows_purged=purge_outcome.rows_purged,
+        abandoned_jobs_examined=expire_outcome.jobs_examined,
+        abandoned_jobs_skipped=expire_outcome.jobs_skipped,
+        abandoned_jobs_expired=expire_outcome.jobs_expired,
+        abandoned_rows_cleared=expire_outcome.rows_cleared,
+    )

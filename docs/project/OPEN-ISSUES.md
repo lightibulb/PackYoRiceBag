@@ -1329,3 +1329,43 @@ with a clear error rather than silently inventing roles.
   non-sensitive scalar strings; every validator rejects non-scalar JSON) and
   an allowed-projection check in
   `tests/integration/iam/test_provisioned_role_privileges.py`.
+
+## D10 abandoned-import expiration (Workstream 2, 2026-12-21)
+
+- IMPLEMENTED — migration `0035_mdm_import_expiration.py` adds the explicit
+  terminal `expired` import-job status and legal transitions only from
+  `uploaded`/`preview_ready` to `expired`; approved, processing, and terminal
+  jobs can never transition to expired. No permission seed; registry remains 80.
+- The existing daily retention operation (`POST /api/v1/mdm/imports/purge-payloads`
+  / `scripts/purge_import_payloads.py`) keeps the D1 explicit-window purge for
+  retryable rows in terminal jobs and additionally applies the owner-approved
+  fixed 90-day D10 window to `uploaded`/`preview_ready` jobs. Eligibility uses
+  the parent job's `updated_at` (last job activity), not row age.
+- Expiration locks the parent job `FOR UPDATE` in the canonical order
+  (`org.organization` -> `mdm.import_job` -> `mdm.import_row`) and re-checks
+  status and `updated_at` under that lock. A concurrent preview/approval that
+  wins the lock changes the job status/activity so expiration skips it; an
+  expiration that wins first transitions to terminal `expired`, so approval and
+  execution fail with `mdm.import_state_invalid`.
+- Each expired job records one `mdm.import.expired` audit event in the same
+  transaction as the transition and payload clearing (no payload content in
+  metadata). Only payload bytes are cleared: the job, its rows, and existing
+  audit history are preserved; pending rows become `failed` with
+  `mdm.import_payload_expired`. `approved`/`processing` jobs are never expired
+  or purged.
+- Observability: the API response and CLI structured output include
+  `abandonment_window_days`, `abandoned_jobs_examined`, `abandoned_jobs_skipped`,
+  `abandoned_jobs_expired`, and `abandoned_rows_cleared` alongside D1 counters.
+  A zero-mutation run commits no audit event. The existing daily off-peak cron
+  (`docs/guides/getting-started.md`) runs both windows in one call.
+- Tests: `tests/integration/mdm/test_import_payload_expiry.py`,
+  `test_retention_lifecycle.py` (eligibility boundary, terminal refusal, payload
+  removal, preserved history, audit rollback/idempotency, org scope),
+  `tests/concurrency/test_retention_concurrency.py` (lock-wait skip and barrier
+  approval race), `tests/integration/test_import_expiration_migration.py`
+  (fresh and populated 0034->head), and
+  `tests/unit/mdm/test_import_expiration_policy.py` (fixed 90-day policy and
+  statuses).
+- Residual risk: no live deployment scheduler is installed in this repository
+  snapshot (D11 deployment artifacts/operator cron remain), and DB/migration
+  coverage is CI-authoritative locally.

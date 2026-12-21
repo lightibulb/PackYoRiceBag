@@ -51,7 +51,20 @@ class _Handler(BaseHTTPRequestHandler):
             return
         type(self).seen["purge_cookie"] = self.headers.get("Cookie")
         type(self).seen["purge_csrf"] = self.headers.get("x-csrf-token")
-        body = b'{"older_than_days":30,"purged_count":0}'
+        body = json.dumps(
+            {
+                "older_than_days": 30,
+                "abandonment_window_days": 90,
+                "purged_count": 0,
+                "jobs_examined": 0,
+                "jobs_skipped": 0,
+                "jobs_affected": 0,
+                "abandoned_jobs_examined": 0,
+                "abandoned_jobs_skipped": 0,
+                "abandoned_jobs_expired": 0,
+                "abandoned_rows_cleared": 0,
+            }
+        ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))

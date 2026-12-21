@@ -3,10 +3,11 @@
 ## Current snapshot (2026-12-19)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
-  entry gate passed (D12 closed); Workstream 3 auth residuals in progress.**
-- **Migration head:** **0034** (`0034_login_source_throttling.py`).
+  entry gate passed (D12 closed); Workstream 3 auth residuals complete; D10
+  abandoned-import expiration implemented awaiting owner acceptance.**
+- **Migration head:** **0035** (`0035_mdm_import_expiration.py`).
 - **Permission registry:** **80** capabilities: 73 organization-scoped, 7
-  platform-scoped. Migration 0034 seeds no new capabilities.
+  platform-scoped. Migration 0035 seeds no new capabilities.
 - **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
   Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
@@ -596,3 +597,32 @@ grant change).
   provisioning script comment. Local checks: ruff check/format, compileall,
   architecture/unit tests (505 passed); DB test CI-authoritative (no
   PostgreSQL/argon2 locally).
+
+## D10 abandoned-import expiration (Workstream 2, 2026-12-21)
+
+Migration head: **0035** (`0035_mdm_import_expiration.py`). Permission registry:
+**80** (migration 0035 seeds no capabilities).
+
+- Adds the real terminal `expired` import-job state via migration 0035:
+  status CHECK includes `expired`, and `mdm.fn_import_job_guard` permits only
+  `uploaded`/`preview_ready` -> `expired`; approved/processing/terminal jobs
+  cannot become expired or leave expired.
+- Extends the existing daily retention operation to apply the owner-approved
+  fixed 90-day D10 abandonment window alongside the D1 explicit-window purge.
+  Eligibility is job `updated_at` age on `uploaded`/`preview_ready`; job lock
+  `FOR UPDATE` in canonical order with recheck under lock prevents racing
+  preview/approval from being expired. Approved/processing jobs are never
+  expired or purged.
+- Expiration records one `mdm.import.expired` audit event per job in the same
+  transaction, clears only payload bytes (pending rows become `failed` with
+  `mdm.import_payload_expired`), and preserves job/row/audit history.
+- API/CLI counters expose abandonment window and expired job/row counts; CLI
+  structured output updated; guide cron schedule runs both D1 and D10.
+- Updated docs: `OPEN-ISSUES.md`, `PHASE2-DECISIONS.md`, `PHASE3-GATES.md`,
+  `PHASE2-INVARIANTS.md`, `docs/guides/getting-started.md`, `mdm/README.md`.
+- Tests: integration expiration/audit/rollback/idempotency/eligibility, D10
+  concurrency lock/barrier races, fresh/populated migration 0035 coverage, and
+  pure policy constants.
+- Local checks: ruff check/format, compileall, architecture/unit suite
+  (508 passed). DB/concurrency/migration tests CI-authoritative (no
+  PostgreSQL/argon2 locally). Live scheduler installation remains D11/operator.

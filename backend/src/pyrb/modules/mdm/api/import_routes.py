@@ -205,14 +205,19 @@ def purge_import_payloads(
     older_than_days: Annotated[int, Query(ge=1, le=3650)],
     limit: Annotated[int, Query(ge=1, le=5000)] = 1000,
 ) -> schemas.ImportPayloadPurgeResponse:
-    """P2RES §4/§7C: dedicated retention privilege; observable counters."""
+    """P2RES §4/§7C + D10: dedicated retention privilege; observable counters."""
     outcome = imports.handle_purge_import_payloads(
         session, context, older_than_days=older_than_days, limit=limit
     )
     return schemas.ImportPayloadPurgeResponse(
         older_than_days=older_than_days,
+        abandonment_window_days=imports.ABANDONMENT_WINDOW_DAYS,
         purged_count=outcome.rows_purged,
         jobs_examined=outcome.jobs_examined,
         jobs_skipped=outcome.jobs_skipped,
         jobs_affected=outcome.jobs_affected,
+        abandoned_jobs_examined=outcome.abandoned_jobs_examined,
+        abandoned_jobs_skipped=outcome.abandoned_jobs_skipped,
+        abandoned_jobs_expired=outcome.abandoned_jobs_expired,
+        abandoned_rows_cleared=outcome.abandoned_rows_cleared,
     )

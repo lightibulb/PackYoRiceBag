@@ -36,8 +36,13 @@ and is corrected here.
 - Its implementation is **scheduled inside Phase 3**.
 - It must be completed and verified **before any Phase 3 feature is enabled that
   relies on automatic abandonment expiry**.
-- Until then, Phase 2 semantics apply: `uploaded` and `preview_ready` payloads are
-  retained indefinitely, and no `expired` state exists.
+- **Status: IMPLEMENTED (2026-12-21) — owner review/acceptance pending.**
+  Migration `0035_mdm_import_expiration.py` adds the explicit terminal `expired`
+  job state and legal transitions; the existing daily retention operation
+  expires abandoned `uploaded`/`preview_ready` jobs after the fixed 90-day
+  window under the parent-job lock, records same-transaction audit, and removes
+  only payload bytes while preserving job/row/audit history. Fresh and populated
+  migration tests plus integration/concurrency coverage are in CI.
 
 Phase 3 delivery requirements for D10:
 

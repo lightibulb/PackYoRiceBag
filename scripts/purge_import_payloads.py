@@ -10,8 +10,11 @@ Set-Cookie is captured and replayed automatically to the SAME origin. Redirects
 are REFUSED: following one would forward the x-csrf-token header to another
 origin. Credentials, cookies and tokens are never printed.
 
-The retention window is REQUIRED. No default exists here or in the application:
-the period is an owner decision (see docs/project/PHASE2-DECISIONS.md).
+The D1 retryable-row retention window is REQUIRED. No default exists here or in
+the application: the period is an owner decision. The same daily run also
+applies the owner-approved fixed 90-day D10 abandonment window to uploaded and
+preview_ready import jobs; expired jobs keep their job/row/audit history while
+payload bytes are removed. See docs/project/PHASE2-DECISIONS.md.
 
 Usage:
     PYRB_BASE_URL=https://erp.example.com PYRB_LOGIN=... PYRB_PASSWORD=... \\
@@ -120,10 +123,15 @@ def main() -> int:
     sys.stdout.write(
         "purge_ok"
         f" older_than_days={result.get('older_than_days')}"
+        f" abandonment_window_days={result.get('abandonment_window_days')}"
         f" purged={result.get('purged_count')}"
         f" jobs_examined={result.get('jobs_examined')}"
         f" jobs_skipped={result.get('jobs_skipped')}"
-        f" jobs_affected={result.get('jobs_affected')}\n"
+        f" jobs_affected={result.get('jobs_affected')}"
+        f" abandoned_jobs_examined={result.get('abandoned_jobs_examined')}"
+        f" abandoned_jobs_skipped={result.get('abandoned_jobs_skipped')}"
+        f" abandoned_jobs_expired={result.get('abandoned_jobs_expired')}"
+        f" abandoned_rows_cleared={result.get('abandoned_rows_cleared')}\n"
     )
     return 0
 

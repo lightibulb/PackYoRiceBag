@@ -32,9 +32,10 @@ alone was never accepted as proof.
 
 ## Gates
 
-- **D10 — abandoned uploads: DEFERRED to Phase 3.** 90-day window approved as
-  policy only. Phase 2 retains `uploaded` and `preview_ready` payloads
-  indefinitely. No `expired` state exists.
+- **D10 — abandoned uploads: DEFERRED to Phase 3 at Phase 2 closure.** 90-day
+  window approved as policy only; Phase 2 retained `uploaded` and
+  `preview_ready` payloads indefinitely. Phase 3 Workstream 2 later implemented
+  expiration via migration 0035 (`expired` state); see `PHASE3-GATES.md`.
 - **D11 — production ingress: OPEN.** Not closed by middleware or by CI. Requires
   deployed configuration plus a passing probe against the deployed endpoint.
 - **D12 — ADR-025 branch authorization: OPEN, HARD PHASE 3 GATE.** Organization

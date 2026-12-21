@@ -232,7 +232,10 @@ The lock is released in finally. A second executor gets mdm.import_busy.
 CSV only, raw text/csv body (no multipart dependency, P25-04). Uploaded files are
 NEVER written to disk. Limits: 1 MiB, 1000 rows, 32 columns, 2000 chars/cell,
 UTF-8 (BOM tolerated), NUL rejected, strict CSV dialect. Only the bounded mapped
-payload is persisted, and it is cleared once a row is created.
+payload is persisted, and it is cleared once a row is created. Abandoned
+`uploaded`/`preview_ready` jobs expire to the terminal `expired` state after the
+owner-approved 90-day window (D10); payload bytes are removed while job, row,
+and audit history remain.
 
 ### Security
 Headers ARE field names, validated against a code-owned registry. Protected
@@ -242,9 +245,10 @@ another tenant's UUID. Export neutralizes spreadsheet formula injection by
 prefixing a quote in the generated CSV; stored values are never altered.
 
 ### Audit
-6 actions: import.created/previewed/executed/finished/failed, master_data.exported.
-Category business, staged in the same transaction as the metadata change. File
-contents are never logged. Governance scans are read-only and unaudited (P1.4).
+Actions: import.created/previewed/approved/executed/finished/failed/expired,
+import.payloads_purged, master_data.exported. Category business, staged in the
+same transaction as the metadata change. File contents are never logged.
+Governance scans are read-only and unaudited (P1.4).
 
 ### Required capabilities (P25-31)
 An import is NOT a privilege-escalation path. Every write delegates to the

@@ -134,8 +134,16 @@ def test_cli_captures_the_real_set_cookie_and_purges(db_settings, db_engine) -> 
         assert status == 200, body
         result = json.loads(body)
         assert result["older_than_days"] == 30
+        assert result["abandonment_window_days"] == 90
         assert result["purged_count"] == 0
         assert "jobs_examined" in result
+        for key in (
+            "abandoned_jobs_examined",
+            "abandoned_jobs_skipped",
+            "abandoned_jobs_expired",
+            "abandoned_rows_cleared",
+        ):
+            assert key in result
         # No secret material in the response body.
         assert PASSWORD not in body
         assert csrf not in body

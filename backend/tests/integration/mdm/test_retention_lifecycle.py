@@ -17,7 +17,8 @@ from pyrb.modules.mdm.application import product_permissions as product_perms
 from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import imports
 from pyrb.modules.mdm.application.import_errors import ImportStateError
-from pyrb.modules.mdm.infrastructure.import_models import ImportRow
+from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
+from pyrb.modules.mdm.infrastructure.import_repositories import PAYLOAD_EXPIRED_CODE
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -104,6 +105,12 @@ def _rows(s, job_id):
 def _age(s, job_id, days=400):
     s.execute(
         text(
+            "UPDATE mdm.import_job SET updated_at = now() - make_interval(days => :d) WHERE id = :j"
+        ),
+        {"d": days, "j": job_id},
+    )
+    s.execute(
+        text(
             "UPDATE mdm.import_row SET updated_at = now() - make_interval(days => :d) "
             "WHERE job_id = :j"
         ),
@@ -138,15 +145,17 @@ def _failed_row_job(s, ctx):
     return job.id
 
 
-def test_uploaded_job_is_not_purged_and_stays_previewable(db_engine) -> None:
+def test_recent_uploaded_job_stays_usable_inside_abandonment_window(db_engine) -> None:
     seed = _seed(db_engine)
     s = seed.factory()
     try:
         job = _upload(s, seed.ctx)
-        _age(s, job.id)
+        _age(s, job.id, days=89)
         out = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)
         assert out.rows_purged == 0
+        assert out.abandoned_jobs_expired == 0
         s.expire_all()
+        assert s.get(ImportJob, job.id).status == "uploaded"
         assert _rows(s, job.id)[0].payload is not None
         ready = imports.handle_preview_import(s, seed.ctx, job_id=job.id)
         assert ready.status == "preview_ready"
@@ -154,18 +163,51 @@ def test_uploaded_job_is_not_purged_and_stays_previewable(db_engine) -> None:
         s.close()
 
 
-def test_preview_ready_job_is_not_purged(db_engine) -> None:
+def test_abandoned_uploaded_job_expires_and_stays_terminal(db_engine) -> None:
+    seed = _seed(db_engine)
+    s = seed.factory()
+    try:
+        job = _upload(s, seed.ctx)
+        _age(s, job.id, days=91)
+        out = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)
+        assert out.rows_purged == 0
+        assert out.abandoned_jobs_expired == 1
+        assert out.abandoned_rows_cleared == 1
+        s.expire_all()
+        assert s.get(ImportJob, job.id).status == "expired"
+        row = _rows(s, job.id)[0]
+        assert row.payload is None
+        assert row.status == "failed"
+        assert row.error_code == PAYLOAD_EXPIRED_CODE
+        with pytest.raises(ImportStateError):
+            imports.handle_preview_import(s, seed.ctx, job_id=job.id)
+        s.rollback()
+        with pytest.raises(ImportStateError):
+            imports.handle_approve_import(s, seed.ctx, job_id=job.id)
+        s.rollback()
+    finally:
+        s.close()
+
+
+def test_abandoned_preview_ready_job_expires_and_cannot_execute(db_engine) -> None:
     seed = _seed(db_engine)
     s = seed.factory()
     try:
         job = _upload(s, seed.ctx)
         imports.handle_preview_import(s, seed.ctx, job_id=job.id)
-        _age(s, job.id)
-        assert (
-            imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30).rows_purged == 0
-        )
+        _age(s, job.id, days=91)
+        out = imports.handle_purge_import_payloads(s, seed.ctx, older_than_days=30)
+        assert out.rows_purged == 0
+        assert out.abandoned_jobs_expired == 1
         s.expire_all()
-        assert _rows(s, job.id)[0].payload is not None
+        assert s.get(ImportJob, job.id).status == "expired"
+        assert _rows(s, job.id)[0].payload is None
+        with pytest.raises(ImportStateError):
+            imports.handle_approve_import(s, seed.ctx, job_id=job.id)
+        s.rollback()
+        with pytest.raises(ImportStateError):
+            imports.handle_execute_import(s, seed.ctx, job_id=job.id)
+        s.rollback()
     finally:
         s.close()
 

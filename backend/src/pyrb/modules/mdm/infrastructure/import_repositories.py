@@ -124,20 +124,19 @@ class ImportRowRepository:
 # Rows in these states can NEVER need their raw input again.
 TERMINAL_ROW_STATUSES = ("created", "already_exists", "blocked")
 
-# P2RES §3: 'uploaded' and 'preview_ready' are EXCLUDED.
-#   uploaded      -> preview still parses the payload; clearing it left the job
-#                    permanently unusable while still advertising preview.
-#   preview_ready -> approve/execute still advertised; clearing destroyed the
-#                    data those operations require.
-#   approved / processing -> committed to execute.
-# Abandoned pre-approval jobs therefore retain payloads. Deleting them requires an
-# EXPLICIT expiration transition and an owner-approved policy, not a silent clear.
+# D1: terminal jobs whose retryable row payloads may be purged explicitly.
+# 'uploaded' and 'preview_ready' are NOT purged here; they are expired only by
+# the D10 abandonment transition below after the owner-approved 90-day window.
 PURGEABLE_JOB_STATUSES = (
     "validation_failed",
     "completed",
     "completed_with_errors",
     "failed",
 )
+
+# D10: only abandoned pre-approval jobs may transition to 'expired'.
+# approved/processing are committed to execute and are never eligibility targets.
+ABANDONABLE_JOB_STATUSES = ("uploaded", "preview_ready")
 
 PAYLOAD_EXPIRED_CODE = "mdm.import_payload_expired"
 _EXPIRED_DETAIL = (
@@ -153,6 +152,40 @@ class PurgeOutcome:
     jobs_skipped: int
     jobs_affected: int
     rows_purged: int
+
+
+@dataclass(frozen=True)
+class ExpiredJobRecord:
+    """One job moved to the terminal expired state; never payload content."""
+
+    job_id: uuid.UUID
+    previous_status: str
+    entity_type: str
+    row_count: int
+    rows_cleared: int
+
+
+@dataclass(frozen=True)
+class ExpireOutcome:
+    jobs_examined: int
+    jobs_skipped: int
+    jobs_expired: int
+    rows_cleared: int
+    expired_jobs: tuple[ExpiredJobRecord, ...]
+
+
+@dataclass(frozen=True)
+class RetentionOutcome:
+    """Combined D1 payload purge + D10 abandonment expiration counters."""
+
+    jobs_examined: int
+    jobs_skipped: int
+    jobs_affected: int
+    rows_purged: int
+    abandoned_jobs_examined: int
+    abandoned_jobs_skipped: int
+    abandoned_jobs_expired: int
+    abandoned_rows_cleared: int
 
 
 def clear_terminal_payloads(session: SASession, job_id: uuid.UUID) -> int:
@@ -255,3 +288,88 @@ def purge_expired_payloads(
         affected += 1
         purged += len(rows)
     return PurgeOutcome(examined, skipped, affected, purged)
+
+
+def expire_abandoned_jobs(
+    session: SASession,
+    org_id: uuid.UUID,
+    older_than_days: int,
+    limit: int,
+) -> ExpireOutcome:
+    """Expire abandoned uploaded/preview_ready jobs under the D10 policy.
+
+    Organization-scoped, bounded, idempotent, never commits. Uses the canonical
+    lock order: caller holds org.organization FOR SHARE, then this function locks
+    mdm.import_job FOR UPDATE and re-checks eligibility under that lock before
+    touching rows. An approval or preview that won the lock first changes status
+    and updated_at, so the job is skipped instead of expired.
+
+    Only payload bytes are removed; the job, its rows, and audit history remain.
+    Pending rows transition to failed with mdm.import_payload_expired (legal in
+    migration 0030), while other row statuses are preserved.
+    """
+    session.flush()
+    cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
+    candidate = (
+        select(ImportJob.id)
+        .where(
+            ImportJob.organization_id == org_id,
+            ImportJob.status.in_(ABANDONABLE_JOB_STATUSES),
+            ImportJob.updated_at < cutoff,
+        )
+        .order_by(ImportJob.id)
+        .limit(limit)
+    )
+    job_ids = list(session.execute(candidate).scalars().all())
+    jobs = ImportJobRepository(session)
+    examined = skipped = expired = cleared_total = 0
+    records: list[ExpiredJobRecord] = []
+    for job_id in job_ids:
+        examined += 1
+        job = jobs.get_for_update(job_id, org_id)
+        if job is None or job.status not in ABANDONABLE_JOB_STATUSES or job.updated_at >= cutoff:
+            skipped += 1
+            continue
+        stmt = (
+            select(ImportRow)
+            .where(
+                ImportRow.job_id == job_id,
+                ImportRow.organization_id == org_id,
+            )
+            .order_by(ImportRow.row_number)
+            .execution_options(populate_existing=True)
+        )
+        rows = list(session.execute(stmt).scalars().all())
+        previous_status = job.status
+        cleared_here = 0
+        for row in rows:
+            had_payload = row.payload is not None
+            if had_payload:
+                row.payload = None
+                cleared_here += 1
+            if row.status == "pending":
+                row.status = "failed"
+                row.error_code = PAYLOAD_EXPIRED_CODE
+                row.error_detail = _EXPIRED_DETAIL
+            elif row.status == "failed" and had_payload:
+                row.error_code = PAYLOAD_EXPIRED_CODE
+                row.error_detail = _EXPIRED_DETAIL
+        job.status = "expired"
+        expired += 1
+        cleared_total += cleared_here
+        records.append(
+            ExpiredJobRecord(
+                job_id=job.id,
+                previous_status=previous_status,
+                entity_type=job.entity_type,
+                row_count=job.row_count,
+                rows_cleared=cleared_here,
+            )
+        )
+    return ExpireOutcome(
+        jobs_examined=examined,
+        jobs_skipped=skipped,
+        jobs_expired=expired,
+        rows_cleared=cleared_total,
+        expired_jobs=tuple(records),
+    )

@@ -40,7 +40,7 @@ class ImportJob(Base):
         CheckConstraint("mode IN ('create_only')", name="mode_allowed"),
         CheckConstraint(
             "status IN ('uploaded','preview_ready','validation_failed','approved',"
-            "'processing','completed','completed_with_errors','failed')",
+            "'processing','completed','completed_with_errors','failed','expired')",
             name="status_allowed",
         ),
         CheckConstraint("file_sha256 ~ '^[0-9a-f]{64}$'", name="sha_format"),

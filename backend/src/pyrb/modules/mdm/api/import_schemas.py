@@ -27,6 +27,7 @@ ImportStatusFilter = Literal[
     "completed",
     "completed_with_errors",
     "failed",
+    "expired",
 ]
 RowStatusFilter = Literal["pending", "blocked", "created", "failed", "already_exists"]
 
@@ -108,10 +109,15 @@ class MasterDataExportResponse(BaseModel):
 
 
 class ImportPayloadPurgeResponse(BaseModel):
-    """P2R-F5 result. The window is echoed so the operator can audit what ran."""
+    """D1 purge + D10 expiration counters. Windows are echoed for audit."""
 
     older_than_days: int
+    abandonment_window_days: int
     purged_count: int
     jobs_examined: int
     jobs_skipped: int
     jobs_affected: int
+    abandoned_jobs_examined: int
+    abandoned_jobs_skipped: int
+    abandoned_jobs_expired: int
+    abandoned_rows_cleared: int

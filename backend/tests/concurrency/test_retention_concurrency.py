@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from threading import Barrier, Thread
 
 import pytest
@@ -15,7 +16,7 @@ from pyrb.modules.mdm.application import product_permissions as product_perms
 from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import imports
 from pyrb.modules.mdm.application.import_errors import ImportStateError
-from pyrb.modules.mdm.infrastructure.import_models import ImportRow
+from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -151,12 +152,54 @@ def _failed_row_job(s, ctx):
 def _age(s, job_id, days=400):
     s.execute(
         text(
+            "UPDATE mdm.import_job SET updated_at = now() - make_interval(days => :d) WHERE id = :j"
+        ),
+        {"d": days, "j": job_id},
+    )
+    s.execute(
+        text(
             "UPDATE mdm.import_row SET updated_at = now() - make_interval(days => :d) "
             "WHERE job_id = :j"
         ),
         {"d": days, "j": job_id},
     )
     s.commit()
+
+
+def _preview_ready_job(factory, ctx, *, days: int = 400):
+    s = factory()
+    try:
+        job = imports.handle_create_import(
+            s, ctx, entity_type="unit", file_name="rc.csv", content=CSV
+        )
+        imports.handle_preview_import(s, ctx, job_id=job.id)
+        _age(s, job.id, days)
+        return job.id
+    finally:
+        s.close()
+
+
+def _await_lock_wait(factory, timeout: float = 30.0) -> None:
+    """Block until another backend of THIS role is waiting on a lock."""
+    probe = factory()
+    try:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE usename = current_user "
+                    "  AND pid <> pg_backend_pid() "
+                    "  AND wait_event_type = 'Lock'"
+                )
+            ).scalar_one()
+            probe.rollback()
+            if waiting:
+                return
+            time.sleep(0.05)
+        raise AssertionError("no backend entered a lock wait within the timeout")
+    finally:
+        probe.close()
 
 
 def test_two_simultaneous_purges_are_serialized(db_engine) -> None:
@@ -223,6 +266,13 @@ def test_purge_skips_job_that_became_processing(db_engine) -> None:
         s.execute(text("UPDATE mdm.import_job SET status='processing' WHERE id=:i"), {"i": job_id})
         s.execute(
             text(
+                "UPDATE mdm.import_job SET updated_at = now() - make_interval(days=>400) "
+                "WHERE id=:j"
+            ),
+            {"j": job_id},
+        )
+        s.execute(
+            text(
                 "UPDATE mdm.import_row SET updated_at = now() - make_interval(days=>400) "
                 "WHERE job_id=:j"
             ),
@@ -231,8 +281,114 @@ def test_purge_skips_job_that_became_processing(db_engine) -> None:
         s.commit()
         out = imports.handle_purge_import_payloads(s, ctx, older_than_days=30)
         assert out.rows_purged == 0
+        assert out.abandoned_jobs_expired == 0
         s.expire_all()
+        job = s.get(ImportJob, job_id)
+        assert job is not None and job.status == "processing"
         rows = s.execute(select(ImportRow).where(ImportRow.job_id == job_id)).scalars().all()
         assert all(r.payload is not None for r in rows)
+    finally:
+        s.close()
+
+
+def test_approval_holding_lock_prevents_abandonment_expiration(db_engine) -> None:
+    factory, ctx = _seed(db_engine)
+    job_id = _preview_ready_job(factory, ctx)
+    holder = factory()
+    outcome = []
+    errors: list[BaseException] = []
+    try:
+        holder.execute(
+            text("SELECT id FROM mdm.import_job WHERE id = :i FOR UPDATE"),
+            {"i": job_id},
+        )
+
+        def purger() -> None:
+            s = factory()
+            try:
+                outcome.append(imports.handle_purge_import_payloads(s, ctx, older_than_days=30))
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                s.close()
+
+        thread = Thread(target=purger, daemon=True)
+        thread.start()
+        _await_lock_wait(factory)
+        holder.execute(
+            text(
+                "UPDATE mdm.import_job SET status = 'approved', approved_at = now(), "
+                "approved_by_id = :u WHERE id = :i"
+            ),
+            {"u": ctx.user_id, "i": job_id},
+        )
+        holder.commit()
+        thread.join(timeout=90)
+        assert not thread.is_alive(), "purger hung"
+        assert not errors, errors
+        assert outcome and outcome[0].abandoned_jobs_expired == 0
+        assert outcome[0].abandoned_jobs_skipped == 1
+        holder.expire_all()
+        job = holder.get(ImportJob, job_id)
+        assert job is not None and job.status == "approved"
+        rows = holder.execute(select(ImportRow).where(ImportRow.job_id == job_id)).scalars().all()
+        assert rows and all(r.payload is not None for r in rows)
+    finally:
+        holder.rollback()
+        holder.close()
+
+
+def test_race_expiration_and_approval_barrier(db_engine) -> None:
+    factory, ctx = _seed(db_engine)
+    job_id = _preview_ready_job(factory, ctx)
+    barrier = Barrier(2)
+    errors: list[BaseException] = []
+    outcome: list[object] = []
+
+    def expire() -> None:
+        s = factory()
+        try:
+            barrier.wait(timeout=30)
+            outcome.append(imports.handle_purge_import_payloads(s, ctx, older_than_days=30))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            s.close()
+
+    def approve() -> None:
+        s = factory()
+        try:
+            barrier.wait(timeout=30)
+            imports.handle_approve_import(s, ctx, job_id=job_id)
+        except TOLERATED:
+            pass
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            s.close()
+
+    threads = [Thread(target=expire), Thread(target=approve)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=90)
+    assert not any(t.is_alive() for t in threads), "worker hung: probable deadlock"
+    assert not errors, errors
+    assert outcome
+
+    s = factory()
+    try:
+        s.expire_all()
+        job = s.get(ImportJob, job_id)
+        assert job is not None
+        assert job.status in {"expired", "approved"}
+        rows = s.execute(select(ImportRow).where(ImportRow.job_id == job_id)).scalars().all()
+        if job.status == "expired":
+            assert rows and all(r.payload is None for r in rows)
+            with pytest.raises(ImportStateError):
+                imports.handle_approve_import(s, ctx, job_id=job_id)
+            s.rollback()
+        else:
+            assert rows and all(r.payload is not None for r in rows)
     finally:
         s.close()
