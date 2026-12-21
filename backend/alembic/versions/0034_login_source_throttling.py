@@ -58,11 +58,11 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "failed_login_count >= 0",
-            name="ck_login_throttle_failed_login_count",
+            name="failed_login_count",
         ),
         sa.CheckConstraint(
             "source_hash ~ '^[0-9a-f]{64}$'",
-            name="ck_login_throttle_source_hash_format",
+            name="source_hash_format",
         ),
         schema="iam",
     )

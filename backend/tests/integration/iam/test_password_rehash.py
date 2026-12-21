@@ -83,17 +83,15 @@ def test_failed_login_does_not_rehash_inactive_or_locked_user(db_engine: Engine)
     try:
         inactive = _legacy_user(f"inactive-{uuid7()}@example.com", active=False)
         locked = _legacy_user(f"locked-{uuid7()}@example.com")
-        session.add_all(
-            [
-                inactive,
-                locked,
-                LoginThrottle(
-                    user_id=locked.id,
-                    source_hash=login_source_hash(None),
-                    failed_login_count=1,
-                    locked_until=datetime.now(UTC) + timedelta(minutes=15),
-                ),
-            ]
+        session.add_all([inactive, locked])
+        session.flush()  # users must exist before the throttle row (FK)
+        session.add(
+            LoginThrottle(
+                user_id=locked.id,
+                source_hash=login_source_hash(None),
+                failed_login_count=1,
+                locked_until=datetime.now(UTC) + timedelta(minutes=15),
+            )
         )
         session.commit()
         inactive_hash = inactive.password_hash
