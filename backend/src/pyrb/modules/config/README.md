@@ -64,7 +64,15 @@ assumption pending owner decision.
 - No key is marked `sensitive`; the redaction plumbing is untested against a real
   sensitive key.
 - No encryption or secret-management integration. Deployment secrets stay in
-  `pyrb/config.py`.
+  `pyrb/config.py`, not in `config.setting_value`.
+- Workstream 3 review (2026-12-21): all registered keys are non-sensitive scalar
+  strings and app writes reject non-scalar JSON, so `pyrb_report` may keep
+  SELECT on `config.setting_value` while that remains true. JSONB can still hold
+  arbitrary JSON via direct database writes or future definitions, and
+  `sensitive` redaction is API/audit-only, not a database grant. Adding any
+  sensitive key requires removing the reporting table grant or replacing it with
+  a safe view/projection first; a unit guardrail in
+  `tests/unit/iam/test_provision_ci_roles.py` enforces that.
 - Three paths lack tests: branch-FK error translation, `handle_set_system_value`,
   and `GET /api/v1/config/effective`.
 

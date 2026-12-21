@@ -74,6 +74,9 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
 }
 
 # Non-sensitive domain tables readable by the reporting role.
+# config.setting_value is JSONB but the registered catalogue is non-sensitive
+# scalar strings; test_reporting_config_grant_is_blocked_if_a_sensitive_key_exists
+# forces this grant to be removed or replaced before any sensitive key is added.
 REPORT_TABLE_PRIVILEGES: tuple[str, ...] = (
     "org.organization",
     "org.branch",

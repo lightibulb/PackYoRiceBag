@@ -10,6 +10,7 @@ from pyrb.modules.config.application.registry import (
     ConfigInvalidValueError,
     SettingDefinition,
     all_keys,
+    definitions,
     get,
     register,
     unregister_test_keys,
@@ -25,6 +26,17 @@ def test_foundation_keys_are_registered() -> None:
         "org.default_unit",
         "org.locale",
     }
+
+
+def test_current_catalogue_has_no_secret_settings_or_non_scalar_json_values() -> None:
+    catalogue = definitions()
+    assert catalogue
+    for defn in catalogue:
+        assert defn.sensitive is False, defn.key
+        assert defn.value_type == "string", defn.key
+        for bad in ({}, [], 0, 1.5, True, None):
+            with pytest.raises(ConfigInvalidValueError):
+                defn.validate(bad)
 
 
 def test_timezone_accepts_branch_scope() -> None:

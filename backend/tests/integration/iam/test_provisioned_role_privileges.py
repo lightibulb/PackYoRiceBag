@@ -60,6 +60,7 @@ def test_report_role_can_read_only_narrow_allowed_projections(
         "SELECT action, outcome FROM audit.event LIMIT 1",
         "SELECT id, code FROM org.organization LIMIT 1",
         "SELECT id, display_name FROM mdm.party LIMIT 1",
+        "SELECT key, value FROM config.setting_value LIMIT 1",
     ):
         _select_as(privileged_engine, "pyrb_report", query)
 

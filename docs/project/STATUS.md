@@ -569,3 +569,30 @@ permission change; docstring/docs/tests only).
   unchanged; committed state-changing validation slides them.
 - Local checks: ruff check/format, compileall, architecture/unit tests (504
   passed). DB tests CI-authoritative (no PostgreSQL/argon2 locally).
+
+## Config setting_value reporting grant review (Workstream 3, 2026-12-21)
+
+Migration head: **0034**. Permission registry: **80** (no schema, runtime, or
+grant change).
+
+- Reviewed whether `config.setting_value` JSONB can contain secrets before
+  keeping `pyrb_report` table-level SELECT. Current registered catalogue has
+  five non-sensitive scalar-string keys validated by the registry; the app write
+  path rejects unknown keys and non-string JSON (object/array/number/bool/null).
+  Deployment secrets remain in environment/config settings, not config values.
+- Limitation recorded: JSONB can physically store arbitrary JSON through a
+  direct database write or future definition; `SettingDefinition.sensitive`
+  redaction applies only to API/audit views, not database grants. Keeping the
+  reporting grant therefore depends on the catalogue having no sensitive key.
+  The existing guardrail test in `tests/unit/iam/test_provision_ci_roles.py`
+  fails if a sensitive key is added while the grant remains; future sensitive
+  keys must first remove the grant or introduce a safe view/projection.
+- Added local unit coverage in `tests/unit/config/test_registry.py` (all
+  current definitions non-sensitive scalar strings; all validators reject
+  non-scalar JSON) and an allowed-report projection check for
+  `config.setting_value` in
+  `tests/integration/iam/test_provisioned_role_privileges.py`.
+- Updated `docs/project/OPEN-ISSUES.md`, the config module charter, and the
+  provisioning script comment. Local checks: ruff check/format, compileall,
+  architecture/unit tests (505 passed); DB test CI-authoritative (no
+  PostgreSQL/argon2 locally).

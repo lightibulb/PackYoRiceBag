@@ -1306,3 +1306,26 @@ with a clear error rather than silently inventing roles.
   commit path and read load. Regression tests in
   `tests/integration/iam/test_session_read_maintenance.py` pin both the
   no-extension GET path and the committed state-changing slide.
+
+## Config setting_value reporting review (Workstream 3, 2026-12-21)
+
+- DECIDED — keep `pyrb_report` SELECT on `config.setting_value` for now. The
+  registered catalogue contains five keys, all non-sensitive scalar strings
+  validated by the registry (timezone, currency enum, date-format pattern,
+  unit enum, locale). The application write path rejects unknown keys and
+  non-string JSON values (object/array/number/bool/null); deployment secrets
+  stay in environment/config settings, never in `config.setting_value`.
+- Limitation: `config.setting_value.value` is JSONB and can physically hold
+  arbitrary JSON via a direct database write or a future definition.
+  `SettingDefinition.sensitive` redacts API responses and audit metadata only;
+  it is not a database grant and does not protect `pyrb_report` from reading
+  the raw row. Reporting table-level SELECT is therefore safe only while no
+  sensitive key is registered. Any future sensitive key must remove the
+  `config.setting_value` report grant or replace it with a safe view/projection
+  in the same change.
+- Guarded by `tests/unit/iam/test_provision_ci_roles.py`
+  (`test_reporting_config_grant_is_blocked_if_a_sensitive_key_exists`), plus
+  registry coverage in `tests/unit/config/test_registry.py` (all current keys
+  non-sensitive scalar strings; every validator rejects non-scalar JSON) and
+  an allowed-projection check in
+  `tests/integration/iam/test_provisioned_role_privileges.py`.
