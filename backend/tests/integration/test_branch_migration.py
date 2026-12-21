@@ -198,10 +198,12 @@ def test_fresh_database_0033_creates_branch_schema_without_branch_authority(
                 is_platform=False,
                 is_active=True,
             )
-            session.add_all([org, branch, user, role])
-            session.flush()
             membership = Membership(id=uuid7(), user_id=user.id, org_id=org.id, is_active=True)
-            session.add(membership)
+            session.add(org)
+            session.flush()
+            session.add_all([branch, user])
+            session.flush()
+            session.add_all([role, membership])
             session.flush()
             perms = PermissionRepository(session).by_codes(
                 frozenset({"config:branch.read", "config:branch.update"})
