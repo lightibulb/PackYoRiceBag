@@ -2131,6 +2131,29 @@ def test_draft_specification_retire_allows_policy_retirement(db_settings, db_eng
     )
     assert retired_policy.status_code == 200, retired_policy.text
     assert retired_policy.json()["status"] == "retired"
+    session = seed["factory"]()
+    try:
+        reasons = {
+            row[0]: row[1].get("reason")
+            for row in session.execute(
+                select(AuditEvent.action, AuditEvent.metadata_).where(
+                    AuditEvent.org_id == seed["org_id"],
+                    AuditEvent.action.in_(
+                        (
+                            "procurement.quality_specification.retired",
+                            "procurement.quality_deduction_policy.retired",
+                        )
+                    ),
+                )
+            ).all()
+        }
+        assert reasons["procurement.quality_specification.retired"] in (
+            "Abandoned draft",
+            "Superseded standard",
+        )
+        assert reasons["procurement.quality_deduction_policy.retired"] == "Superseded policy"
+    finally:
+        session.close()
 
 
 def test_inspection_product_must_match_linked_po_and_contract_lines(db_settings, db_engine) -> None:

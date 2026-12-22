@@ -590,6 +590,13 @@ def handle_transition_policy(
         raise DeductionPolicyInvalidError("Unsupported policy transition.")
     row.updated_by_id = context.user_id
     row.version += 1
+    metadata = {
+        "code": row.code,
+        "policy_version": row.policy_version,
+        "status": row.status,
+    }
+    if target == DOCUMENT_STATUS_RETIRED:
+        metadata["reason"] = cleaned_reason
     _audit(
         session,
         context,
@@ -597,11 +604,7 @@ def handle_transition_policy(
         resource_type="procurement_quality_deduction_policy",
         resource_id=row.id,
         branch_id=row.branch_id,
-        metadata={
-            "code": row.code,
-            "policy_version": row.policy_version,
-            "status": row.status,
-        },
+        metadata=metadata,
     )
     session.commit()
     return row
@@ -1386,6 +1389,13 @@ def handle_transition_specification(
         raise QualitySpecificationInvalidError("Unsupported specification transition.")
     row.updated_by_id = context.user_id
     row.version += 1
+    metadata = {
+        "code": row.code,
+        "spec_version": row.spec_version,
+        "status": row.status,
+    }
+    if target == DOCUMENT_STATUS_RETIRED:
+        metadata["reason"] = cleaned_reason
     _audit(
         session,
         context,
@@ -1393,7 +1403,7 @@ def handle_transition_specification(
         resource_type="procurement_quality_specification",
         resource_id=row.id,
         branch_id=row.branch_id,
-        metadata={"code": row.code, "spec_version": row.spec_version, "status": row.status},
+        metadata=metadata,
     )
     session.commit()
     return row
