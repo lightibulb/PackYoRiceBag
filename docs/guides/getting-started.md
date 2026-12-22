@@ -360,6 +360,20 @@ Workflow:
    inventory movements, lots, payments, AP/GL, tax, or hardware integration exist
    in P3.2; those belong to P3.3/P3.4.
 
+Operational queries and policies:
+- `GET /gate-entries/incomplete` lists departed/cancelled visits with no
+  finalized ticket. Gate/ticket lists accept repeated `statuses` (for example
+  `?statuses=registered&statuses=weighing`) for on-site/awaiting views.
+- Measurement history (`GET /tickets/{id}/measurements`, `.../detail`) is
+  bounded with `limit`/`offset` (max 200); it is never returned unbounded.
+- `measured_at` is actual measurement time (not the audit clock) and must be at
+  or after gate arrival (60s skew tolerance) and not in the future; a reweigh
+  may not precede the measurement it supersedes. Voiding a ticket deactivates
+  its measurements while preserving history. `GET /tickets/{id}/replacement`
+  returns a replacement ticket for a source ticket.
+- One ticket is bound to one station; cross-station first/second weighing is not
+  supported in P3.2. Vehicle identity is locked once weighing starts.
+
 Permissions: `gate_entries.{read,register,depart}`,
 `weighbridge_stations.{read,manage}`, `weighbridge_tickets.{read,create,weigh,
 reweigh,finalize,void}`, and `operations.read` are all organization-scoped and

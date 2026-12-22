@@ -12,13 +12,15 @@
 - **Permission registry:** **107** capabilities: 100 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities
   (gate entries, weighbridge stations/tickets/measurements, operations read).
-- **Latest full-suite CI evidence:** run `50985119130` on commit `cbf579b` —
+- **Latest full-suite CI evidence:** run `51025806405` on commit `4746ef7` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.2 gate entry and
-  weighbridge operations): 537 unit/architecture, 466 integration/db, 72
-  concurrency, 5 legacy-upgrade, marker-union gate 1070/1070 executed, 0
-  skipped/xfailed. Prior P3.1 full-suite green: run `50853866212` on `dfb510e`
-  (and P3.1 evidence run `50855631573` on `4c1d333`). These runs are
-  CI-authoritative; DB tests remain not runnable in this Termux environment.
+  weighbridge operations incl. post-audit remediation): 542 unit/architecture,
+  478 integration/db, 75 concurrency, 5 legacy-upgrade, marker-union gate
+  1090/1090 executed, 0 skipped/xfailed. Prior green P3.2 evidence: run
+  `50985119130` on `cbf579b` (537/466/72/5). Prior P3.1 full-suite green: run
+  `50853866212` on `dfb510e` (and P3.1 evidence run `50855631573` on
+  `4c1d333`). These runs are CI-authoritative; DB tests remain not runnable in
+  this Termux environment.
 - **Deployment status:** **deployment artifacts complete; live HTTPS verification
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
   `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,

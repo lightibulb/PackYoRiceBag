@@ -116,9 +116,9 @@ tables in schema `procurement`:
   historical results.
 
 **Verification status:** **CI-GREEN; independent owner review pending.** CI run
-`50985119130` on commit `cbf579b` passed Python 3.12/3.14 + PostgreSQL 17:
-537 unit/architecture, 466 integration/db, 72 concurrency, 5 legacy-upgrade,
-marker-union gate 1070/1070 executed, 0 skipped/xfailed (format, lint, mypy,
+`51025806405` on commit `4746ef7` passed Python 3.12/3.14 + PostgreSQL 17:
+542 unit/architecture, 478 integration/db, 75 concurrency, 5 legacy-upgrade,
+marker-union gate 1090/1090 executed, 0 skipped/xfailed (format, lint, mypy,
 import-linter, bandit, dependency audit, least-privilege role probe,
 fresh/mid-revision/populated migrations, OpenAPI export all passed).
 Measurements, reweighs, and finalization are refused after visit departure or

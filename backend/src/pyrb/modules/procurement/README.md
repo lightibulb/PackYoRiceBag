@@ -88,6 +88,44 @@ A cancelled/departed visit cannot be edited or re-opened. A visit may exist
 without a finalized ticket; a vehicle that leaves without completing weighing is
 recorded as departed/cancelled with no zero-weight ticket fabricated.
 
+#### Gate-entry transition matrix
+
+| From | To | Permission | Preconditions | Audit | Failure |
+|---|---|---|---|---|---|
+| registered | weighing | `weighbridge_tickets.weigh` | first active measurement on the visit's ticket; visit not departed/cancelled | `procurement.weighment.recorded` (side effect reflected in ticket status) | 409 invalid transition after departure/cancellation |
+| registered | departed | `gate_entries.depart` | visit exists; optional `expected_version` | `procurement.gate_entry.departed` | 409 invalid transition/version |
+| registered | cancelled | `gate_entries.register` | no active ticket; required reason | `procurement.gate_entry.cancelled` | 409 active ticket/version |
+| weighing | weighment_completed | `weighbridge_tickets.finalize` | active loaded+empty pair; loaded > empty; visit not ended | `procurement.weighbridge_ticket.finalized` | 409/422 missing/pair/transition/version |
+| weighing | departed | `gate_entries.depart` | incomplete visit allowed | `procurement.gate_entry.departed` | none beyond version |
+| weighment_completed | departed | `gate_entries.depart` | finalized or voided ticket retained | `procurement.gate_entry.departed` | none beyond version |
+| weighment_completed | weighing | `weighbridge_tickets.void` (on the finalized ticket) | non-empty void reason; on-site visit | `procurement.weighbridge_ticket.voided` | 409/422 |
+
+No other gate transitions exist. Status is never settable through an update
+endpoint.
+
+#### Incomplete / abandoned visits
+
+- Departure is allowed from `registered`, `weighing`, or `weighment_completed`.
+- A vehicle that leaves before finalization leaves an unfinished ticket and an
+  incomplete visit; the system never fabricates a second measurement or a
+  zero-weight ticket.
+- `GET /gate-entries/incomplete` lists departed/cancelled visits without a
+  finalized ticket (permission `procurement:operations.read`).
+- Cancellation is only allowed for `registered` visits with no active ticket; a
+  departed/cancelled visit cannot be reopened.
+
+#### Vehicle configuration consistency
+
+- `loaded` and `empty` measurements are always paired inside one ticket, one
+  gate-entry visit, one organization, and one branch. There is no API that can
+  pair events from different visits.
+- Vehicle identity fields (`vehicle_registration`, `trailer_registration`,
+  `vehicle_type`, transporter, procurement references) are editable only while
+  the gate entry is `registered` and has no active ticket. After the first
+  measurement the visit is `weighing` and identity is locked, so both readings
+  belong to the same documented vehicle configuration.
+- The ticket and its events retain `gate_entry_id`; provenance is never rewritten.
+
 ### Weighbridge ticket
 
 ```
@@ -104,7 +142,14 @@ any non-voided state -> voided
 Reweigh is pre-finalization only: supersedes the active measurement for a role
 rather than overwriting it. Measurements, reweighs, and finalization are refused
 once the visit has departed or been cancelled; departure serializes against
-ticket mutations on the gate-entry row lock.
+ticket mutations on the gate-entry row lock. Voiding a ticket clears the
+`is_active` flag on its measurements (rows are preserved), so voided readings
+can never be consumed as active evidence.
+
+Ticket transitions are audited through the action that causes them: create
+(`open`), each measurement (`first_weighment_recorded`/`ready_for_finalization`),
+finalize (`finalized`), and void (`voided`). There is no ordinary ticket-update
+endpoint; finalized measurements can only be changed by void-and-replacement.
 
 ### Weighment event (measurement)
 
@@ -115,6 +160,10 @@ ticket mutations on the gate-entry row lock.
   `unit_factor_snapshot` are preserved forever. Reweigh deactivates the prior
   event (`is_active = false`), links `supersedes_event_id`, records
   `reweigh_reason`, and inserts a new active event.
+- The event carries provenance (`recorded_by_id`, `recorded_at`,
+  `measured_at`, `entry_source='manual'`); idempotency linkage is via
+  `procurement.idempotency_record.resource_id` (there is no idempotency column
+  on the event itself).
 
 ## Loaded-first and empty-first workflows
 
@@ -144,12 +193,34 @@ finalized regardless of which role arrives first.
 - Unit must be active and have dimension `mass`; count/piece units are
   incompatible (`procurement.measurement_unit_incompatible`).
 
+## Measurement time and backdating policy
+
+- `measured_at` is the actual measurement time supplied by the operator; it is
+  not trusted as an audit timestamp.
+- `recorded_at` is the server recording time (`now()`), and audit `occurred_at`
+  is server-generated. These are authoritative for provenance.
+- Policy enforced by `weighbridge_tickets.weigh`/`.reweigh`:
+  - `measured_at` may not be in the future (hard rejection).
+  - `measured_at` must fall at/after the gate arrival, with a 60-second
+    clock-skew tolerance.
+  - A reweigh must not precede the active measurement it supersedes (60-second
+    tolerance).
+  - Loaded/empty order is by explicit role, not by timestamp; empty-first and
+    loaded-first visits both permit the two measurements to occur in either
+    real-time order.
+- Backdated manual measurements are therefore supported only within the open
+  visit window (arrival → now) under the same weigh/reweigh permission. There is
+  no separate backdating approval role; violations return
+  `422 procurement.measurement_sequence_invalid`.
+
 ## Historical conversion strategy
 
 The conversion basis (`unit_code_snapshot` + `unit_factor_snapshot`) is
-snapshotted on every weighment event. A later change to unit configuration
-cannot silently alter finalized historical tickets: canonical weight and net
-load remain exactly as computed at measurement time.
+snapshotted on every weighment event. P2.3 unit definitions are immutable
+(DB trigger rejects factor changes); a later configuration change means
+deactivating an old unit and introducing a new conversion. Historical tickets
+retain their snapshotted basis, so canonical weight and net load remain exactly
+as computed at measurement time.
 
 ## Reweigh and correction policy
 
@@ -164,6 +235,19 @@ load remain exactly as computed at measurement time.
 - Ordinary PATCH cannot rewrite finalized measurements; finalized tickets are
   protected from ordinary edits.
 
+### Correction rules
+
+| Field group | Before weighing (`registered`, no ticket) | After weighing starts / ticket active | After finalization |
+|---|---|---|---|
+| Vehicle identity, trailer, transporter | editable via `PATCH /gate-entries/{id}` | locked (409) | locked |
+| Supplier/contract/PO/line/product references | editable via `PATCH` (validated) | locked (409) | locked |
+| Entry purpose / remarks | editable | locked while a ticket is active (409) | locked |
+| Measurement weight/unit/time | n/a | controlled reweigh only (never PATCH) | void-and-replacement only |
+| Status, numbers, net weight, actors | never request-writable | never request-writable | never request-writable |
+
+Unknown request fields are rejected (`extra="forbid"`) so protected/calculated
+values cannot be smuggled in.
+
 ## Voiding and replacement policy
 
 - `void` (permission `weighbridge_tickets.void`) sets status `voided` with a
@@ -177,6 +261,10 @@ load remain exactly as computed at measurement time.
   per source ticket; replacement creation records
   `procurement.weighbridge_ticket.replacement_created`.
 - Document numbers are never reused.
+- A ticketed visit is bound to **one** weighbridge station; cross-station
+  first/second weighing is not supported in P3.2. If a future approved
+  workflow needs multiple stations, both must be same-branch and the aggregate
+  must be extended explicitly (not improvised).
 
 ## Procurement reference rules
 
@@ -202,7 +290,13 @@ and one branch. Reads and writes are org-scoped; a foreign document is
 indistinguishable from a missing one (404). A station from another branch is
 rejected even within the same organization (`procurement.station_branch_mismatch`);
 composite FKs enforce station/ticket/gate-entry branch agreement at the database
-level. Cross-organization retrieval of measurement history is not possible.
+level. Cross-organization retrieval of ticket/measurement history is not possible.
+
+Inherited P3.1/P1.2 limitation: capabilities are **organization-scoped**; there
+is no branch-level grant provisioning yet (ADR-029 / D12 B3). P3.2 therefore
+validates that referenced documents belong to the supplied branch, but it
+cannot restrict a user to only some branches within the organization. This is a
+platform authorization gap, not a P3.2 document-scope bypass.
 
 ## Document numbering
 
@@ -210,6 +304,9 @@ level. Cross-organization retrieval of measurement history is not possible.
 - Atomic per-org/document-type/year counter via `document_sequence`;
   concurrency-safe; rollback returns the number; cancelled numbers never reused.
 - No `MAX(number)+1`.
+- A numbering gap (for example after a rolled-back transaction or an operator
+  correction) is not data corruption and must not be “repaired” by reusing a
+  number. Internal UUIDs remain independent of display numbers.
 
 ## Idempotency
 
@@ -241,6 +338,15 @@ event is created.
   departure; reweigh-vs-finalize yields a finalized ticket consistent with the
   active measurement pair (replacement reading if reweigh won, original if
   finalization won).
+- All ticket and gate mutations increment the aggregate `version` (create=0;
+  measurement/reweigh/finalize/void and gate status side effects increment).
+  `expected_version` is accepted on update/cancel/depart/finalize; a mismatch is
+  `409 procurement.version_conflict`. Measurement/reweigh have no optimistic
+  version parameter because they are serialized on the aggregate lock.
+- No automatic transaction retries. Conflicting operations return a coded 409
+  (`invalid_transition`, `ticket_already_finalized`, `ticket_voided`,
+  `active_ticket_conflict`, `measurement_role_conflict`, `version_conflict`,
+  `idempotency_conflict`) and the caller decides whether to re-read and retry.
 
 ## Permission requirements (12, org-scoped, seeded by migration 0037)
 
@@ -271,37 +377,62 @@ Weighbridge stations:
 
 Gate entries:
 - `POST /gate-entries` (register, optional `Idempotency-Key`),
-- `GET /gate-entries` (list, filters branch/supplier/transporter/status/number/
-  vehicle/contract/PO/arrival range), `GET /gate-entries/{id}`,
+- `GET /gate-entries` (list, filters branch/supplier/transporter/`status` or
+  repeated `statuses`/number/vehicle/contract/PO/arrival range),
+- `GET /gate-entries/incomplete` (departed/cancelled without a finalized ticket;
+  `operations.read`; static path declared before `{id}`),
+- `GET /gate-entries/{id}/detail` (gate entry + active ticket + bounded
+  measurements),
+- `GET /gate-entries/{id}`,
 - `PATCH /gate-entries/{id}` (identity/references before weighing; `expected_version`),
 - `POST /gate-entries/{id}/cancel` (reason; unweighed only),
-- `POST /gate-entries/{id}/depart` (optional `Idempotency-Key`, `expected_version`),
-- `GET /gate-entries/incomplete` (departed/cancelled visits without a finalized ticket;
-  `operations.read`).
+- `POST /gate-entries/{id}/depart` (optional `Idempotency-Key`, `expected_version`).
 
 Tickets:
 - `POST /tickets` (create, optional `Idempotency-Key`; `replaces_ticket_id` optional),
-- `GET /tickets` (list with filters incl. status/finalized/voided ranges),
-- `GET /tickets/{id}`, `GET /tickets/{id}/detail` (ticket + gate entry + measurements),
+- `GET /tickets` (filters incl. `status` or repeated `statuses`, finalized/voided
+  ranges),
+- `GET /tickets/{id}`,
+- `GET /tickets/{id}/replacement` (replacement ticket for a source ticket, 404 if none),
+- `GET /tickets/{id}/detail` (ticket + gate entry + bounded measurements;
+  `limit`/`offset`, max 200),
+- `GET /tickets/{id}/measurements` (bounded history; `limit`/`offset`, max 200;
+  never unbounded),
 - `POST /tickets/{id}/measurements` (record; optional `Idempotency-Key`),
-- `GET /tickets/{id}/measurements` (measurement history),
 - `POST /tickets/{id}/reweigh` (controlled, reason; optional `Idempotency-Key`),
 - `POST /tickets/{id}/finalize` (optional `Idempotency-Key`, `expected_version`),
 - `POST /tickets/{id}/void` (reason; optional `Idempotency-Key`).
 
 Decimal weights serialize as JSON strings; never binary floats. Protected fields
 (ids, numbers, status, version, actors, timestamps) are absent from request
-models: mass assignment is impossible by construction. Errors are RFC 9457
-problem documents with `procurement.*` codes.
+models and unknown request fields are rejected, so mass assignment is impossible
+by construction. Errors are RFC 9457 problem documents with `procurement.*`
+codes.
+
+### Operational query examples
+
+- Vehicles on site: `GET /gate-entries?statuses=registered&statuses=weighing&statuses=weighment_completed`.
+- Awaiting first weighing: `GET /gate-entries?status=registered`.
+- Awaiting second weighing: `GET /tickets?status=first_weighment_recorded`.
+- Awaiting finalization: `GET /tickets?status=ready_for_finalization`.
+- Finalized/voided in a range: `GET /tickets?finalized_from=...&finalized_to=...`
+  or `status=voided` with `voided_from`/`voided_to`.
+- Incomplete/abandoned: `GET /gate-entries/incomplete`.
+
+All list calls are bounded (`limit` ≤ 200) with deterministic ordering.
 
 ## Audit behavior
 
 Every write and its audit event commit atomically under `CATEGORY_BUSINESS`.
-Actions: gate_entry registered/updated/departed/cancelled,
+Actions: gate_entry registered/**arrived**/updated/departed/cancelled,
 weighbridge_station created/updated/activated/deactivated,
 weighbridge_ticket created/finalized/voided/replacement_created,
 weighment recorded/reweighed/superseded. Audit payloads carry document number,
-status, ids, and changed fields — no unnecessary personal data.
+status, ids, branch and changed fields — no unnecessary personal data.
+`audit.event.org_id` and `audit.event.branch_id` are populated for every P3.2
+action. P3.2 write actions record `outcome=success`; requests denied before the
+handler (authentication/permission) are rejected by the platform access-control
+path and are not P3.2 business-audit events.
 
 ## P3.3 and P3.4 integration boundaries
 
@@ -313,8 +444,34 @@ impurities, specifications) and approved commercial deductions using finalized
 P3.2 tickets as its measurement foundation, distinguishing physical net load
 from quality-adjusted commercial quantities.
 
-P3.2 deliberately provides no hook that auto-creates receipts, inventory
-movements, or accounting postings from a finalized ticket.
+Handoff contract for P3.3/P3.4:
+
+- Eligible state: only a **`finalized`** ticket (never `open`,
+  `first_weighment_recorded`, or `ready_for_finalization`).
+- Stable identity: ticket `id` and `ticket_number` are immutable; the ticket
+  retains `gate_entry_id`, `branch_id`, supplier/contract/PO references via the
+  gate entry, `net_load_weight`, `net_load_unit_code`, and committed
+  `loaded_weighment_event_id`/`empty_weighment_event_id`.
+- Void/replacement: a voided ticket is never eligible; replacement tickets have
+  a new id and `replaces_ticket_id` pointing at the voided source. Downstream
+  references must store the exact finalized ticket id and re-check status before
+  acting; a source may have at most one replacement.
+- Superseded evidence: reweigh supersedes a measurement inside the same ticket;
+  finalization pins the authoritative loaded/empty event ids and canonical
+  weights. Downstream must use the finalized ticket fields, not arbitrary
+  `is_active` event queries.
+- Future safety: when a downstream record references a finalized ticket, it must
+  enforce a stable foreign reference and treat voiding as invalidation evidence
+  (never silently rewrite downstream history). P3.2 deliberately provides no
+  hook that auto-creates receipts, inventory movements, or accounting postings.
+
+## Deliberate optional omissions
+
+These are allowed optional concepts from the brief, not hidden behaviour:
+driver identity/document capture (not operationally required and intentionally
+avoided), vehicle master/fleet records, station physical-location reference,
+station capacity/resolution/calibration, hardware/ANPR/RFID/GPS integration,
+cross-station weighing, and any quality/receipts/inventory/accounting logic.
 
 ## Worked example (rice mill, paddy)
 

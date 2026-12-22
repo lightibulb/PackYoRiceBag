@@ -10,14 +10,15 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 
 - ADR-016 Platform observability and web kernel, PROPOSED. Owner acceptance required.
 - ADR-009 and DB-009 locking, Proposed; concurrency proof suite executed in CI
-  run `50985119130` on `cbf579b` (72 concurrency tests passed, 0 skipped;
+  run `51025806405` on `4746ef7` (75 concurrency tests passed, 0 skipped;
   least-privilege runtime role). P3.2 coverage in
   `backend/tests/concurrency/test_procurement_weighbridge_concurrency.py`:
   duplicate active vehicle, duplicate active ticket entry, same-role
   measurement conflict, concurrent finalization, reweigh vs finalization,
   void vs finalization, departure vs finalization, idempotency key conflict,
-  unique numbering. PostgreSQL evidence is CI-authoritative; local Termux has
-  no PostgreSQL.
+  unique numbering, transaction rollback, referential integrity, decimal
+  persistence. PostgreSQL evidence is CI-authoritative; local Termux has no
+  PostgreSQL.
 - ADR-P0F1-001 uuid6 for UUIDv7, Proposed, dependency verification incomplete.
   Note: Python 3.14 provides stdlib uuid.uuid7, reconsider uuid6 once 3.14 is baseline.
 - ADR-017 Supported Python runtime range, ACCEPTED on 2026-12-03.
@@ -1441,15 +1442,15 @@ with a clear error rather than silently inventing roles.
 
 ## P3.2 gate entry and weighbridge operations (2026-12-22)
 
-- CI-GREEN, independent owner review/acceptance pending. CI run `50985119130`
-  on commit `cbf579b` passed Python 3.12 and 3.14 / PostgreSQL 17: 537
-  unit/architecture, 466 integration/db, 72 concurrency, 5 legacy-upgrade,
-  marker-union gate 1070/1070 executed, 0 skipped/xfailed (format, lint, mypy,
-  import-linter, bandit, dependency audit, least-privilege role probe,
-  fresh/mid-revision/populated migrations, OpenAPI export all passed).
-  Migration `0037` seeds 12 capabilities; registry total 107. Permissions
-  organization-scoped; branch-level grant provisioning remains deferred
-  (ADR-029 / D12 B3 boundary).
+- CI-GREEN after verification audit remediation, independent owner
+  review/acceptance pending. CI run `51025806405` on commit `4746ef7` passed
+  Python 3.12 and 3.14 / PostgreSQL 17: 542 unit/architecture, 478
+  integration/db, 75 concurrency, 5 legacy-upgrade, marker-union gate
+  1090/1090 executed, 0 skipped/xfailed (format, lint, mypy, import-linter,
+  bandit, dependency audit, least-privilege role probe, fresh/mid-revision/
+  populated migrations, OpenAPI export all passed). Migration `0037` seeds 12
+  capabilities; registry total 107. Permissions organization-scoped;
+  branch-level grant provisioning remains deferred (ADR-029 / D12 B3 boundary).
 - Scope delivered: weighbridge stations, gate-entry visit lifecycle,
   procurement reference validation, weighbridge tickets, individual loaded/empty
   measurement events with unit snapshots, canonical KG weights, physical net
@@ -1463,8 +1464,23 @@ with a clear error rather than silently inventing roles.
 - Central invariant documented: gate entry = visit; weighment = measurement;
   finalized ticket = physical net load; none establishes quality acceptance,
   payable quantity, or inventory ownership.
-- Known limitation: measured_at must not be in the future; no explicit policy
-  for backdated manual measurements beyond that. Branch agreement between station,
-  gate entry, and ticket is enforced by composite FKs and handler checks.
+- Measurement-time policy (documented in module README): `measured_at` may be
+  backdated only within the open visit window (at/after gate arrival with 60s
+  skew, never future); a reweigh may not precede the measurement it supersedes.
+  Violations return `422 procurement.measurement_sequence_invalid`.
+- Operational queries: `/gate-entries/incomplete` is fixed (static route declared
+  before `{id}`); gate/ticket lists accept repeated `statuses` for on-site /
+  awaiting / finalized / voided views. Measurement history and detail are
+  bounded (`limit`/`offset`, max 200), never unbounded.
+- Audit: gate registration emits both `gate_entry.registered` and
+  `gate_entry.arrived`; `audit.event.branch_id` is populated for P3.2 actions.
+- Voiding a ticket deactivates its measurement rows (`is_active=false`) while
+  preserving history, so voided readings cannot be consumed as active evidence.
+- Vehicle identity is locked after weighing starts, so loaded/empty readings
+  belong to one documented configuration; one station per ticket and
+  cross-station weighing are not supported (documented limitation).
+- Branch-level grant provisioning remains deferred (ADR-029 / D12 B3); branch
+  agreement between station, gate entry, and ticket is enforced by composite FKs
+  and handler checks, but users are not yet restricted to a subset of branches.
 - Remaining gate: independent owner review/acceptance before calling P3.2
   complete. Do not begin P3.3 until explicitly instructed.
