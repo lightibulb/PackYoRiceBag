@@ -946,3 +946,32 @@ commit `681fe2f` (566 unit/architecture, 506 integration/db, 86 concurrency, 5
 legacy-upgrade, 1153/1153 marker-union, 0 skipped; Python 3.12 and 3.14 /
 PostgreSQL 17) are green. Independent acceptance is not claimed on the author's
 behalf. BLOCKED: no.
+
+---
+
+## P3.3 Verification Remediation (2026-12-22)
+
+Independent verification against `PROMPT.md` after CI run `51070538914` found
+the following items. Proposed resolution approach recorded before implementation;
+status updated as each finding is verified and committed.
+
+| ID | Verification finding | Proposed fix | Status |
+|---|---|---|---|
+| V1 | New evaluations allowed against retired specification/policy | Require active spec/policy for new evaluations; preserve pinned versions for finalization of already-evaluated inspections; update docs/tests | PENDING |
+| V2 | Draft specification cannot be discarded but blocks policy retirement | Allow draft -> retired for specifications/policies with reason; test draft retire then policy retire; docs | PENDING |
+| V3 | Product can contradict linked PO/contract lines when gate expected product set | Validate resolved/expected product against PO/contract lines (and variant via shared reference rule); test | PENDING |
+| V4 | `requirement_count` reports 0 from get/approve/activate | Compute count in `get_specification`; test approve/activate/get responses | PENDING |
+| V5 | Deactivating a quality parameter orphans active/draft specs and blocks observations | Block deactivation while referenced by non-retired specification with explicit 409; test | PENDING |
+| V6 | Finalized `requires_review` decision invisible to requires-review operational view | Include finalized decisions with outcome `requires_review` in view; test | PENDING |
+| V7 | Ticket void leaves quality decision `is_authoritative=true` | In P3.2 ticket-void transaction, deactivate authoritative decision and record metadata; update Scenario I test | PENDING |
+| V8 | Spec/policy retire reason missing from audit metadata | Add reason metadata to retire audit events; test | PENDING |
+| V9 | Quality model breadth (mass impurity, units/dimension/product categories/parameter revision) | Document explicit bounded percentage-point model and unsupported-kind rejection in module README; keep schema bounded | PENDING |
+| V10 | Missing packaging evidence returns 422 rather than review; tare not P2.3-UoM | Document explicit fail-closed behavior (no invented bag count/zero adjustment) and canonical-KG tare convention; keep integrity boundary | PENDING |
+| V11 | Evaluation snapshot lacks original loaded/empty measurement evidence; selection reason only in audit | Store loaded/empty original weight/unit/factor/canonical snapshots in evaluation inputs; persist designation reason on inspection (migration 0039) and include in inputs; test | PENDING |
+| V12 | No explicit operation/procedure to adopt revised contract terms on existing inspection | Document controlled void + new inspection procedure; reinspection preserves pinned spec; add docs note and test if needed | PENDING |
+| V13 | Unknown product on unscheduled visit cannot be explicitly resolved | Allow explicit active product/variant on inspection creation only when gate/commitment has no product reference; validate and test | PENDING |
+| V14 | Override/conditional acceptance lacks approver metadata/SoD definition | Record approver metadata for conditional acceptance; document inherited P1.2 no-SoD rule; test conditional metadata | PENDING |
+| V15 | Approved spec/policy/requirement immutability is application-only | Add forward migration 0039 DB triggers guarding historical document immutability, draft-only requirements, parameter definition immutability, observation/decision allowed updates, append-only evidence; tests | PENDING |
+| V16 | Flush-time `IntegrityError` paths not translated | Translate flush constraint failures in observation/evaluation/reinspection handlers to domain errors; tests | PENDING |
+| V17 | Test coverage gaps (unit rounding/lifecycle, integration void/submit-review/retire/requirements/pagination/auth, concurrency evaluation/finalization-vs-reinspection/policy-retirement) | Add missing unit/integration/PostgreSQL concurrency tests; update regression head pins only where justified | PENDING |
+| V18 | Inherited limitations (ADR-029 branch grant provisioning, pre-handler auth audit, free-text contract terms) | Keep documented boundaries; verify docs are explicit and consistent across README/OPEN-ISSUES/REMEDIATION | PENDING |
