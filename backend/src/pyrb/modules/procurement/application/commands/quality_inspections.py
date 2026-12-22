@@ -234,8 +234,8 @@ def handle_create_inspection(
     payload = {
         "weighbridge_ticket_id": str(weighbridge_ticket_id),
         "specification_id": None if specification_id is None else str(specification_id),
-        "inspection_date": business_date.isoformat(),
-        "inspected_at": inspected.isoformat(),
+        "inspection_date": None if inspection_date is None else business_date.isoformat(),
+        "inspected_at": None if inspected_at is None else inspected.isoformat(),
         "inspection_method": inspection_method,
         "supplier_party_id": None if supplier_party_id is None else str(supplier_party_id),
         "product_id": None if product_id is None else str(product_id),
@@ -410,6 +410,7 @@ def handle_record_sample(
         notes=normalize_optional_text(notes, field="notes", max_length=2000),
     )
     repo.add(row)
+    session.flush()
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
@@ -555,6 +556,7 @@ def handle_record_observation(
         recorded_by_id=context.user_id,
     )
     observation_repo.add(row)
+    session.flush()
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
@@ -683,6 +685,7 @@ def handle_correct_observation(
         recorded_by_id=context.user_id,
     )
     repo.add(row)
+    session.flush()
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
