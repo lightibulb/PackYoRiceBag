@@ -78,6 +78,7 @@ def _policy(
     fixed_mass: str | None = None,
     tare: str | None = None,
     affects: str = AFFECTS_COMMERCIAL,
+    rounding_scale: int = 12,
 ) -> PolicyRule:
     return PolicyRule(
         id=policy_id,
@@ -89,7 +90,7 @@ def _policy(
         calculation_basis=basis,
         fixed_mass_kg=None if fixed_mass is None else Decimal(fixed_mass),
         tare_per_package_kg=None if tare is None else Decimal(tare),
-        rounding_scale=12,
+        rounding_scale=rounding_scale,
         affects=affects,
     )
 
@@ -703,3 +704,29 @@ def test_zero_deduction_evaluation_is_retained() -> None:
     assert result.quality_adjusted_quantity == Decimal("10000.000000000000")
     assert len(result.deduction_lines) == 1
     assert result.recommendation == RECOMMENDATION_ACCEPTED
+
+
+def test_policy_rounding_scale_uses_half_even_at_line_stage() -> None:
+    policy_down = _policy(
+        POLICY_IMPURITY_PERCENTAGE,
+        parameter_id="imp",
+        rounding_scale=2,
+    )
+    requirement = _requirement(policy_down, parameter_id="imp", parameter_code="IMP")
+    down = evaluate_quality(
+        physical_net_load=Decimal("12.5"),
+        requirements=[requirement],
+        observations={"imp": _obs("1", parameter_id="imp", code="IMP")},
+    )
+    # 12.5 * 1 / 100 = 0.125 -> half-even to 2 decimals = 0.12.
+    assert down.deduction_lines[0].unrounded_amount == Decimal("0.125")
+    assert down.total_deduction == Decimal("0.12")
+    assert down.quality_adjusted_quantity == Decimal("12.38")
+    up = evaluate_quality(
+        physical_net_load=Decimal("13.5"),
+        requirements=[requirement],
+        observations={"imp": _obs("1", parameter_id="imp", code="IMP")},
+    )
+    # 13.5 * 1 / 100 = 0.135 -> half-even to 2 decimals = 0.14.
+    assert up.total_deduction == Decimal("0.14")
+    assert up.quality_adjusted_quantity == Decimal("13.36")

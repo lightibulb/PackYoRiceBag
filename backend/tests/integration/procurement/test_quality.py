@@ -1091,6 +1091,13 @@ def test_scenario_h_historical_policy_version_remains_reproducible(db_settings, 
     )
     assert historical.status_code == 200
     assert historical.json()["evaluation_id"] == evaluation_before["id"]
+    # Recompute a new evaluation under the still-active specification v1/policy v1
+    # after policy v2 exists and is active: identical deterministic result.
+    _gate2, ticket2 = _finalized_delivery(admin, seed, vehicle="QH-REPRO")
+    repro_id, _ = _ready_inspection(admin, seed, ticket2, setup, value="18")
+    reproduced = _evaluate(admin, seed, repro_id)
+    assert reproduced["evaluation"]["total_deduction"] == "400.000000000000"
+    assert reproduced["evaluation"]["calculation_version"] == "p3.3-v1"
 
 
 # --- Scenario I: ticket voiding ---------------------------------------------
@@ -1210,6 +1217,42 @@ def test_scenario_k_cross_organization_specification_rejected(db_settings, db_en
         headers={"Idempotency-Key": f"qi-{uuid7()}"},
     )
     assert foreign_ticket.status_code == 404, foreign_ticket.text
+    foreign_param = other.post(
+        "/api/v1/procurement/quality-parameters",
+        params=other_params,
+        json={"code": "FOREIGN-PARAM", "name": "Foreign Param"},
+    )
+    assert foreign_param.status_code == 201, foreign_param.text
+    foreign_policy = other.post(
+        "/api/v1/procurement/quality-deduction-policies",
+        params=other_params,
+        json={
+            "code": "FOREIGN-POLICY",
+            "policy_type": "moisture_direct_percentage_point",
+            "calculation_basis": "original_net_load",
+            "effective_from": (_today() - timedelta(days=1)).isoformat(),
+            "effective_to": (_today() + timedelta(days=365)).isoformat(),
+            "parameter_id": foreign_param.json()["id"],
+            "reference_value": "14",
+        },
+    )
+    assert foreign_policy.status_code == 201, foreign_policy.text
+    use_foreign_policy = admin.post(
+        "/api/v1/procurement/quality-specifications",
+        params=_params(seed),
+        json={
+            "code": "CROSS-ORG-POLICY",
+            "effective_from": (_today() - timedelta(days=1)).isoformat(),
+            "effective_to": (_today() + timedelta(days=365)).isoformat(),
+            "requirements": [
+                {
+                    "parameter_id": str(setup["parameter_id"]),
+                    "deduction_policy_id": foreign_policy.json()["id"],
+                }
+            ],
+        },
+    )
+    assert use_foreign_policy.status_code == 404, use_foreign_policy.text
 
 
 def test_cross_branch_specification_scope(db_settings, db_engine) -> None:
@@ -1532,6 +1575,13 @@ def test_observation_correction_preserves_history_and_invalidates_evaluation(
     assert len(rows) == 2
     assert sum(1 for row in rows if row["is_active"]) == 1
     assert any(row["id"] == obs["id"] and row["is_active"] is False for row in rows)
+    paged = admin.get(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations",
+        params={**_params(seed), "limit": 1, "offset": 1},
+    )
+    assert paged.status_code == 200, paged.text
+    assert len(paged.json()) == 1
+    assert paged.json()[0]["id"] == rows[1]["id"]
     inspection = admin.get(
         f"/api/v1/procurement/quality-inspections/{inspection_id}", params=_params(seed)
     )
@@ -1648,6 +1698,14 @@ def test_authentication_and_permission_enforcement(db_settings, db_engine) -> No
             params=_params(seed),
             json={"reason": "Attempt"},
         ),
+        reader.post(
+            f"/api/v1/procurement/quality-specifications/{setup['specification_id']}/approve",
+            params=_params(seed),
+        ),
+        reader.post(
+            f"/api/v1/procurement/quality-specifications/{setup['specification_id']}/activate",
+            params=_params(seed),
+        ),
     ]
     for response in denied_actions:
         assert response.status_code == 403, response.text
@@ -1674,9 +1732,62 @@ def test_protected_fields_and_lifecycle_bypass_rejected(db_settings, db_engine) 
     early = _finalize_decision(admin, seed, inspection_id, outcome="accepted")
     assert early.status_code == 409, early.text
     sample_id = _add_sample(admin, seed, inspection_id)
+    extra_obs = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations",
+        params=_params(seed),
+        json={
+            "sample_id": str(sample_id),
+            "parameter_id": str(setup["parameter_id"]),
+            "value": "18",
+            "is_active": False,
+        },
+        headers={"Idempotency-Key": f"qo-{uuid7()}"},
+    )
+    assert extra_obs.status_code == 422, extra_obs.text
     _record_obs(admin, seed, inspection_id, sample_id, setup["parameter_id"], "18")
     evaluation = _evaluate(admin, seed, inspection_id)
     assert evaluation["evaluation"]["recommendation"] == "accepted"
+    protected_finalize = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/finalize",
+        params=_params(seed),
+        json={
+            "outcome": "accepted",
+            "calculated_recommendation": "accepted",
+            "is_authoritative": True,
+        },
+        headers={"Idempotency-Key": f"qd-{uuid7()}"},
+    )
+    assert protected_finalize.status_code == 422, protected_finalize.text
+    protected_policy = admin.post(
+        "/api/v1/procurement/quality-deduction-policies",
+        params=_params(seed),
+        json={
+            "code": "PROTECTED-P",
+            "policy_type": "no_deduction",
+            "calculation_basis": "original_net_load",
+            "effective_from": (_today() - timedelta(days=1)).isoformat(),
+            "parameter_id": str(setup["parameter_id"]),
+            "status": "active",
+        },
+    )
+    assert protected_policy.status_code == 422, protected_policy.text
+    update_active_policy = admin.patch(
+        f"/api/v1/procurement/quality-deduction-policies/{setup['policy_id']}",
+        params=_params(seed),
+        json={"description": "mutated"},
+    )
+    assert update_active_policy.status_code == 409, update_active_policy.text
+    detail = admin.get(
+        f"/api/v1/procurement/quality-specifications/{setup['specification_id']}",
+        params=_params(seed),
+    )
+    requirement_id = detail.json()["requirements"][0]["id"]
+    delete_active_requirement = admin.delete(
+        f"/api/v1/procurement/quality-specifications/{setup['specification_id']}/"
+        f"requirements/{requirement_id}",
+        params=_params(seed),
+    )
+    assert delete_active_requirement.status_code == 409, delete_active_requirement.text
     finalized = _finalize_decision(admin, seed, inspection_id, outcome="accepted")
     assert finalized.status_code == 201, finalized.text
     again = _finalize_decision(admin, seed, inspection_id, outcome="accepted")
@@ -2479,3 +2590,169 @@ def test_reinspection_can_explicitly_adopt_new_active_specification(db_settings,
     assert evaluation["evaluation"]["recommendation"] == "accepted"
     final = _finalize_decision(admin, seed, replacement_id, outcome="accepted")
     assert final.status_code == 201, final.text
+
+
+def test_inspection_void_api_preserves_history_and_blocks_reuse(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="VOIDAPI")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QVOIDAPI")
+    inspection_id, _ = _ready_inspection(admin, seed, ticket_id, setup, value="18")
+    _evaluate(admin, seed, inspection_id)
+    decision = _finalize_decision(admin, seed, inspection_id, outcome="accepted")
+    assert decision.status_code == 201, decision.text
+    void = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/void",
+        params=_params(seed),
+        json={"reason": "Inspection invalidated"},
+        headers={"Idempotency-Key": f"qv-{uuid7()}"},
+    )
+    assert void.status_code == 200, void.text
+    assert void.json()["status"] == "voided"
+    history = admin.get(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/decision",
+        params=_params(seed),
+    )
+    assert history.status_code == 200
+    assert history.json()["is_authoritative"] is False
+    assert history.json()["superseded_at"] is not None
+    eligible = admin.get(
+        "/api/v1/procurement/quality-operations/inspections",
+        params={**_params(seed), "view": "eligible_for_receiving"},
+    )
+    assert str(inspection_id) not in {item["id"] for item in eligible.json()}
+    for path, payload in (
+        (f"/api/v1/procurement/quality-inspections/{inspection_id}/evaluate", {}),
+        (
+            f"/api/v1/procurement/quality-inspections/{inspection_id}/finalize",
+            {"outcome": "accepted"},
+        ),
+        (
+            f"/api/v1/procurement/quality-inspections/{inspection_id}/reinspect",
+            {"reason": "Attempt"},
+        ),
+    ):
+        r = admin.post(
+            path,
+            params=_params(seed),
+            json=payload,
+            headers={"Idempotency-Key": f"q-{uuid7()}"},
+        )
+        assert r.status_code == 409, (path, r.text)
+        assert "procurement.inspection_voided" in r.text
+
+
+def test_requirement_add_update_delete_draft_endpoints(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    parameter_id = _create_parameter(admin, seed, code="MOIST-REQ", name="Moisture Req")
+    policy_id = _create_policy(
+        admin, seed, code="M-REQ", parameter_id=parameter_id, reference_value="14"
+    )
+    draft = admin.post(
+        "/api/v1/procurement/quality-specifications",
+        params=_params(seed),
+        json={
+            "code": "PADDY-REQLIFECYCLE",
+            "effective_from": (_today() - timedelta(days=1)).isoformat(),
+            "effective_to": (_today() + timedelta(days=365)).isoformat(),
+            "product_id": str(seed["product_id"]),
+        },
+    )
+    assert draft.status_code == 201, draft.text
+    spec_id = draft.json()["specification"]["id"]
+    added = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/requirements",
+        params=_params(seed),
+        json={
+            "parameter_id": str(parameter_id),
+            "deduction_policy_id": str(policy_id),
+            "required": True,
+        },
+    )
+    assert added.status_code == 201, added.text
+    requirement_id = added.json()["id"]
+    updated = admin.patch(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/requirements/{requirement_id}",
+        params=_params(seed),
+        json={"min_acceptable": "10", "max_acceptable": "15"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert Decimal(updated.json()["min_acceptable"]) == Decimal("10")
+    deleted = admin.delete(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/requirements/{requirement_id}",
+        params=_params(seed),
+    )
+    assert deleted.status_code == 204, deleted.text
+    detail = admin.get(
+        f"/api/v1/procurement/quality-specifications/{spec_id}", params=_params(seed)
+    )
+    assert detail.status_code == 200
+    assert detail.json()["requirements"] == []
+
+
+def test_evaluate_after_ticket_void_rejected(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="VOIDEVAL")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QVOIDEVAL")
+    inspection_id, _ = _ready_inspection(admin, seed, ticket_id, setup, value="18")
+    void = admin.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/void",
+        params=_params(seed),
+        json={"reason": "Ticket voided before evaluation"},
+        headers={"Idempotency-Key": f"vt-{uuid7()}"},
+    )
+    assert void.status_code == 200, void.text
+    r = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/evaluate",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qe-{uuid7()}"},
+    )
+    assert r.status_code == 409, r.text
+    assert "procurement.ticket_not_eligible" in r.text
+
+
+def test_scenario_l_negative_adjusted_quantity_rejected_via_api(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    param_a = _create_parameter(admin, seed, code="NEG-A", name="Impurity A")
+    param_b = _create_parameter(admin, seed, code="NEG-B", name="Impurity B")
+    policy_a = _create_policy(
+        admin,
+        seed,
+        code="NEG-POL-A",
+        policy_type="impurity_percentage",
+        parameter_id=param_a,
+    )
+    policy_b = _create_policy(
+        admin,
+        seed,
+        code="NEG-POL-B",
+        policy_type="impurity_percentage",
+        parameter_id=param_b,
+    )
+    spec = _create_spec(
+        admin,
+        seed,
+        code="PADDY-NEG",
+        product_id=seed["product_id"],
+        requirements=[
+            {"parameter_id": str(param_a), "deduction_policy_id": str(policy_a)},
+            {"parameter_id": str(param_b), "deduction_policy_id": str(policy_b)},
+        ],
+    )
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QNEG")
+    inspection_id = _create_inspection(admin, seed, ticket_id, spec)
+    sample_id = _add_sample(admin, seed, inspection_id)
+    _record_obs(admin, seed, inspection_id, sample_id, param_a, "60")
+    _record_obs(admin, seed, inspection_id, sample_id, param_b, "60")
+    r = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/evaluate",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qe-{uuid7()}"},
+    )
+    assert r.status_code == 422, r.text
+    assert "procurement.negative_adjusted_quantity" in r.text
