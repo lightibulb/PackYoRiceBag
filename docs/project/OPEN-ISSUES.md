@@ -1488,7 +1488,12 @@ with a clear error rather than silently inventing roles.
 
 ## P3.3 quality inspection and procurement deductions (2026-12-22)
 
-- IMPLEMENTED; CI verification pending/recorded separately in `REMEDIATION.md`.
+- CI-GREEN, independent owner review/acceptance pending. CI run `51070538914` on
+  commit `681fe2f` passed Python 3.12 and 3.14 / PostgreSQL 17: 566
+  unit/architecture, 506 integration/db, 86 concurrency, 5 legacy-upgrade,
+  marker-union gate 1153/1153 executed, 0 skipped/xfailed (format, lint, mypy,
+  import-linter, bandit, dependency audit, least-privilege role probe,
+  fresh/mid-revision/populated migrations, OpenAPI export all passed).
   Migration `0038` adds quality parameters, versioned specifications/policies,
   inspections, samples, observations, evaluations, deduction lines, and decisions
   to schema `procurement`, and seeds 12 organization-scoped capabilities

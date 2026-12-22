@@ -815,12 +815,39 @@ concurrency suite covers 11 race/integrity/rollback/decimal cases.
 Local commands/results:
 - `ruff check` and `ruff format --check` on changed source/tests/scripts -> clean.
 - `python scripts/assert_migration_shape.py` on 0038 -> OK.
-- `python -m pytest tests/unit/procurement tests/unit/iam/test_permission_registry.py tests/architecture -q -m 'not db'` -> 99 passed (includes 24 new pure engine tests; full suite to be re-run).
-- `python -m mypy` -> only pre-existing local argon2 import errors; P3.3 code clean.
+- `python -m pytest tests/unit tests/architecture -q -m 'not db'` -> 566 passed
+  (includes 24 new pure engine tests, updated permission registry 119 codes,
+  migration history pin 0038, docs consistency, role-grant contract tests).
+- `python -m pytest tests/architecture tests/unit/procurement
+  tests/unit/iam/test_permission_registry.py
+  tests/unit/iam/test_provision_ci_roles.py -q -m 'not db'` -> 106 passed.
+- `python -m mypy` -> only pre-existing local argon2 import errors
+  (`auth_service.py`); P3.3 code clean.
+- OpenAPI generation smoke test -> 34 P3.3 paths, no schema errors.
 - Local PostgreSQL unavailable in Termux; PostgreSQL suites are CI-authoritative.
 
-CI run `51059422050` on commit `d4702f1` (Python 3.12 and 3.14 / PostgreSQL
-17): PENDING at time of writing; update this line with final result/counts.
+CI history (transparent):
+- Run `51059422050` on commit `d4702f1`: integration/db failed on both Python
+  3.12 and 3.14 (20 failures, 486 passed) with three root causes: (1) readiness
+  query ran before newly added sample/observation rows were flushed under
+  `autoflush=False` (most tests returned not-ready); (2) inspection-create
+  idempotency hash included server-defaulted timestamps rather than the client
+  payload shape; (3) existing import-expiration migration test pinned head
+  `0037` and was updated to `0038` (regression assertion update justified by the
+  new forward migration). Fixed in `f62fbaa` with explicit flushes and stable
+  digest. Migration 0038 itself applied cleanly in CI before the tests ran.
+- Run `51068259326` on commit `f62fbaa`: integration/db passed on both Python
+  versions (506 passed), but concurrency failed on 3 P3.3 tests with
+  `QualityEvaluationStaleError`: direct-command fixtures retained an
+  unrefreshed Decimal scale (`18` vs DB `18.000000`) in the stored evaluation
+  input snapshot. Fixed in `681fe2f` by canonicalizing snapshot numeric scale
+  (6dp percentages, 12dp net load).
+- Run `51070538914` on commit `681fe2f` (Python 3.12 and 3.14 / PostgreSQL 17):
+  **SUCCESS** on both versions — 566 unit/architecture, 506 integration/db, 86
+  concurrency, 5 legacy-upgrade, marker-union gate 1153/1153 executed, 0
+  skipped/xfailed (format, lint, mypy, import-linter, bandit, dependency audit,
+  least-privilege role probe, fresh/mid-revision/populated migrations, OpenAPI
+  export all passed).
 
 ### H. Changed files
 
@@ -843,6 +870,10 @@ CI run `51059422050` on commit `d4702f1` (Python 3.12 and 3.14 / PostgreSQL
 - Tooling/docs: `scripts/provision_ci_roles.py` (new table grants),
   `docs/project/STATUS.md`, `OPEN-ISSUES.md`, `PHASE3-GATES.md`,
   `docs/guides/getting-started.md`, `procurement/README.md`, `REMEDIATION.md`.
+- Regression assertion update: `tests/integration/test_import_expiration_migration.py`
+  head expectation `0037 -> 0038` (justified by migration 0038; no behavior
+  weakened). `tests/architecture/test_migration_history.py` pins 0038 to the
+  frozen-literal migration contract.
 - Unrelated pre-existing working-tree changes preserved and not committed:
   `.gate-logs/*`, `.gitignore`, alembic 0030/0031, several `scripts/*`, and
   untracked `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`.
@@ -874,10 +905,15 @@ Starting commit `cf13686` on `main`. Implementation commits:
 - `80a98d8` feat(procurement): add P3.3 deterministic quality deduction engine
 - `a40104a` feat(procurement): add P3.3 quality schema, services, and API
 - `d4702f1` test(procurement): add P3.3 integration and PostgreSQL concurrency coverage
+- `845cbfe` feat(procurement): export P3.3 facade symbols
+- `be53e8b` docs(procurement): document P3.3 model, policies, lifecycles, and handoff
+- `5effd7f` test(architecture): pin 0038 migration to frozen-literal contract
+- `f62fbaa` fix(procurement): flush inspection evidence before readiness; stabilize create idempotency
+- `681fe2f` fix(procurement): canonicalize evaluation snapshot numeric scale
 
-Current branch `main`, tracking `origin/main`; pushed through `d4702f1`
-(docs fix(es) appended after CI). Remaining uncommitted changes are unrelated
-pre-existing user changes plus documentation updates to be committed next.
+Current branch `main`, tracking `origin/main`; pushed through `681fe2f` plus the
+final evidence documentation commit.
+Remaining uncommitted changes are unrelated pre-existing user changes only.
 
 ### K. Acceptance assessment
 
@@ -895,10 +931,18 @@ pre-existing user changes plus documentation updates to be committed next.
 - [x] Org/branch isolation, P1.2 permissions, P1.4 audit integrated.
 - [x] Migration 0038 upgrades/downgrades; PostgreSQL concurrency/integration
       tests added; existing regression suite unchanged.
-- [ ] Full CI pass — PENDING final run result (replace with evidence).
+- [x] Full CI pass — CI run `51070538914` on commit `681fe2f`: success on
+      Python 3.12 and 3.14 / PostgreSQL 17 with 566 unit/architecture, 506
+      integration/db, 86 concurrency, 5 legacy-upgrade, marker-union gate
+      1153/1153 executed, 0 skipped/xfailed.
 - [x] Documentation matches implementation; P3.4 and P3.5 boundaries documented;
       no receipt/inventory/settlement/accounting functionality implemented.
 
-Overall status: **IMPLEMENTED — CI verification in progress** (update to READY
-FOR INDEPENDENT REVIEW only with green CI evidence; independent acceptance is
-not self-claimed).
+Overall status: **READY FOR INDEPENDENT REVIEW** — implementation complete,
+local verification (566 unit/architecture, migration shape, permission parity,
+compile, ruff, mypy on P3.3 code — only pre-existing local argon2 import errors
+in auth_service.py) and CI run `51070538914` on
+commit `681fe2f` (566 unit/architecture, 506 integration/db, 86 concurrency, 5
+legacy-upgrade, 1153/1153 marker-union, 0 skipped; Python 3.12 and 3.14 /
+PostgreSQL 17) are green. Independent acceptance is not claimed on the author's
+behalf. BLOCKED: no.

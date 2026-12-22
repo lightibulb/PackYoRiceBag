@@ -149,10 +149,15 @@ and an acceptance decision, without creating receipts, inventory, or payables.
   (non-terminal) inspection per ticket, one non-voided reinspection per source,
   one active observation per sample+parameter, one evaluation decision per
   inspection, and one authoritative decision per ticket.
-- **Verification status:** IMPLEMENTED; full CI evidence pending/finalized in
-  `REMEDIATION.md` and `docs/project/STATUS.md`. Documented boundaries: quality
-  tables are owned by the existing `procurement` module/schema (no separate
-  `weighqc` module in this repository); branch grant provisioning deferred
-  (ADR-029 / D12 B3); no P3.4 receiving/P3.5 settlement/inventory/accounting.
+- **Verification status:** **CI-GREEN; independent owner review pending.** CI
+  run `51070538914` on commit `681fe2f` passed Python 3.12 and 3.14 /
+  PostgreSQL 17: 566 unit/architecture, 506 integration/db, 86 concurrency, 5
+  legacy-upgrade, marker-union gate 1153/1153 executed, 0 skipped/xfailed
+  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
+  role probe, fresh/mid-revision/populated migrations, OpenAPI export all
+  passed). Documented boundaries: quality tables are owned by the existing
+  `procurement` module/schema (no separate `weighqc` module in this repository);
+  branch grant provisioning deferred (ADR-029 / D12 B3); no P3.4
+  receiving/P3.5 settlement/inventory/accounting.
 - See `backend/src/pyrb/modules/procurement/README.md` for full model,
   policy formulas, lifecycles, concurrency, API, audit, and P3.4/P3.5 handoff.
