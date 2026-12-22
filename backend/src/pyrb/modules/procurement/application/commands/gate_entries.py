@@ -230,6 +230,7 @@ def handle_register_gate_entry(
         entry_purpose=cleaned_purpose,
         remarks=cleaned_remarks,
         status=GATE_ENTRY_STATUS_REGISTERED,
+        arrival_at=datetime.now(UTC),
         version=0,
         created_by_id=context.user_id,
         updated_by_id=context.user_id,
