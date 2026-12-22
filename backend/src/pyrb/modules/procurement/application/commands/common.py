@@ -16,13 +16,18 @@ from pyrb.modules.mdm import get_party, get_product, get_unit, get_variant, has_
 from pyrb.modules.org import get_branch
 from pyrb.modules.procurement.domain.errors import (
     BranchUnavailableError,
+    CommitmentNotEligibleError,
+    IdempotencyConflictError,
     ProcurementInvalidError,
+    ProcurementReferenceInvalidError,
     ProductNotEligibleError,
     SupplierNotEligibleError,
     UnitIncompatibleError,
     VersionConflictError,
 )
 from pyrb.modules.procurement.domain.rules import (
+    CONSUMING_PO_STATUSES,
+    CONTRACT_STATUS_APPROVED,
     compute_line_amount,
     normalize_optional_text,
     normalize_required_text,
@@ -35,12 +40,25 @@ from pyrb.modules.procurement.domain.rules import (
     validate_quantity,
     validate_unit_price,
 )
+from pyrb.modules.procurement.domain.weighbridge_rules import (
+    assert_contract_po_consistency,
+    assert_product_reference,
+    resolve_supplier_reference,
+)
 from pyrb.modules.procurement.infrastructure.models import (
     Contract,
     ContractLine,
+    IdempotencyRecord,
     PurchaseOrder,
     PurchaseOrderLine,
 )
+from pyrb.modules.procurement.infrastructure.repositories import (
+    ContractRepository,
+    IdempotencyRepository,
+    PurchaseOrderLineRepository,
+    PurchaseOrderRepository,
+)
+from pyrb.platform.ids import uuid7
 
 
 def require_org_write(session: SASession, context: AuthorizationContext) -> uuid.UUID:
@@ -189,8 +207,18 @@ def recompute_po_total(
     return total
 
 
+DOCUMENT_NUMBER_PREFIXES: dict[str, str] = {
+    "contract": "PC",
+    "purchase_order": "PO",
+    "gate_entry": "GE",
+    "weighbridge_ticket": "WT",
+}
+
+
 def document_number(document_type: str, period_key: str, sequence: int) -> str:
-    prefix = "PC" if document_type == "contract" else "PO"
+    prefix = DOCUMENT_NUMBER_PREFIXES.get(document_type)
+    if prefix is None:
+        raise ProcurementInvalidError("Unknown procurement document type.")
     return f"{prefix}-{period_key}-{sequence:06d}"
 
 
@@ -282,3 +310,152 @@ def require_non_empty_lines(has_lines: bool, document_label: str) -> None:
 
 def normalize_required_reason(value: Any) -> str:
     return normalize_required_text(value, field="reason", max_length=2000)
+
+
+def validate_transporter(session: SASession, org_id: uuid.UUID, party_id: uuid.UUID) -> None:
+    party = get_party(session, party_id, org_id)
+    if (
+        party is None
+        or party.status != "active"
+        or not has_active_role(session, org_id, party_id, "transporter")
+    ):
+        raise ProcurementReferenceInvalidError(
+            "The transporter must be an active party with an active transporter role."
+        )
+
+
+def resolve_procurement_references(
+    session: SASession,
+    org_id: uuid.UUID,
+    branch_id: uuid.UUID,
+    *,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    purchase_order_line_id: uuid.UUID | None = None,
+    expected_product_id: uuid.UUID | None = None,
+    expected_product_variant_id: uuid.UUID | None = None,
+) -> dict[str, uuid.UUID | None]:
+    """Validate optional procurement references and derive implied parties/product.
+
+    Eligibility is evaluated when a gate entry is registered or its references
+    are changed; historical associations are never revalidated during weighing.
+    """
+    contract = None
+    if contract_id is not None:
+        contract = ContractRepository(session).get_in_org(contract_id, org_id)
+        if contract is None or contract.branch_id != branch_id:
+            raise ProcurementReferenceInvalidError("Contract reference is invalid for this branch.")
+        if contract.status != CONTRACT_STATUS_APPROVED:
+            raise CommitmentNotEligibleError()
+
+    po = None
+    if purchase_order_id is not None:
+        po = PurchaseOrderRepository(session).get_in_org(purchase_order_id, org_id)
+        if po is None or po.branch_id != branch_id:
+            raise ProcurementReferenceInvalidError(
+                "Purchase order reference is invalid for this branch."
+            )
+        if po.status not in CONSUMING_PO_STATUSES:
+            raise CommitmentNotEligibleError()
+        if po.contract_id is not None:
+            assert_contract_po_consistency(contract_id, po.contract_id)
+            if contract is None:
+                contract_id = po.contract_id
+                contract = ContractRepository(session).get_in_org(contract_id, org_id)
+                if contract is None or contract.branch_id != branch_id:
+                    raise ProcurementReferenceInvalidError(
+                        "Contract reference is invalid for this branch."
+                    )
+                if contract.status != CONTRACT_STATUS_APPROVED:
+                    raise CommitmentNotEligibleError()
+
+    line = None
+    if purchase_order_line_id is not None:
+        if po is None:
+            raise ProcurementReferenceInvalidError(
+                "A purchase order line reference requires its purchase order."
+            )
+        line = PurchaseOrderLineRepository(session).get_in_order(
+            purchase_order_line_id, po.id, org_id
+        )
+        if line is None:
+            raise ProcurementReferenceInvalidError("Purchase order line reference is invalid.")
+
+    resolved_supplier = resolve_supplier_reference(
+        supplier_party_id,
+        None if contract is None else contract.supplier_party_id,
+        None if po is None else po.supplier_party_id,
+    )
+    if resolved_supplier is not None:
+        validate_supplier(session, org_id, resolved_supplier)
+
+    if expected_product_variant_id is not None and expected_product_id is None:
+        raise ProcurementReferenceInvalidError("A variant reference requires a product reference.")
+    if expected_product_id is not None:
+        validate_product(session, org_id, expected_product_id, expected_product_variant_id)
+    if line is not None:
+        assert_product_reference(
+            expected_product_id,
+            expected_product_variant_id,
+            line.product_id,
+            line.product_variant_id,
+        )
+        if expected_product_id is None:
+            expected_product_id = line.product_id
+            expected_product_variant_id = line.product_variant_id
+
+    return {
+        "supplier_party_id": resolved_supplier,
+        "contract_id": contract_id,
+        "purchase_order_id": purchase_order_id,
+        "purchase_order_line_id": purchase_order_line_id,
+        "expected_product_id": expected_product_id,
+        "expected_product_variant_id": expected_product_variant_id,
+    }
+
+
+def normalize_idempotency_key(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > 128:
+        raise ProcurementInvalidError("Idempotency-Key must be 1-128 characters.")
+    return cleaned
+
+
+def idempotency_lookup(
+    session: SASession,
+    org_id: uuid.UUID,
+    operation: str,
+    key: str | None,
+    digest: str,
+) -> IdempotencyRecord | None:
+    if key is None:
+        return None
+    existing = IdempotencyRepository(session).find(org_id, operation, key)
+    if existing is not None and existing.request_hash != digest:
+        raise IdempotencyConflictError()
+    return existing
+
+
+def idempotency_stage(
+    session: SASession,
+    org_id: uuid.UUID,
+    operation: str,
+    key: str | None,
+    digest: str,
+    resource_id: uuid.UUID,
+) -> None:
+    if key is None:
+        return
+    IdempotencyRepository(session).add(
+        IdempotencyRecord(
+            id=uuid7(),
+            organization_id=org_id,
+            operation=operation,
+            idempotency_key=key,
+            request_hash=digest,
+            resource_id=resource_id,
+        )
+    )

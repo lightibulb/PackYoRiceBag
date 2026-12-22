@@ -8,7 +8,7 @@ Alpha: no writes/commits and no audit events for reads (P1.4 read policy).
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy.orm import Session as SASession
@@ -21,16 +21,33 @@ from pyrb.modules.procurement.application.dto import (
     ContractDetailView,
     ContractLineView,
     ContractView,
+    GateEntryDetailView,
+    GateEntryView,
     PurchaseOrderDetailView,
     PurchaseOrderLineView,
     PurchaseOrderView,
+    WeighbridgeStationView,
+    WeighbridgeTicketDetailView,
+    WeighbridgeTicketView,
+    WeighmentEventView,
 )
 from pyrb.modules.procurement.domain.errors import (
     ContractNotFoundError,
+    GateEntryNotFoundError,
     ProcurementInvalidError,
     PurchaseOrderNotFoundError,
+    WeighbridgeStationNotFoundError,
+    WeighbridgeTicketNotFoundError,
 )
 from pyrb.modules.procurement.domain.rules import CONTRACT_STATUSES, PO_STATUSES
+from pyrb.modules.procurement.domain.weighbridge_rules import (
+    GATE_ENTRY_STATUS_CANCELLED,
+    GATE_ENTRY_STATUS_DEPARTED,
+    MEASUREMENT_ROLE_EMPTY,
+    MEASUREMENT_ROLE_LOADED,
+    TICKET_STATUS_FINALIZED,
+    TICKET_STATUS_VOIDED,
+)
 from pyrb.modules.procurement.infrastructure.models import (
     Contract,
     ContractLine,
@@ -40,8 +57,20 @@ from pyrb.modules.procurement.infrastructure.models import (
 from pyrb.modules.procurement.infrastructure.repositories import (
     ContractLineRepository,
     ContractRepository,
+    DocumentSequenceRepository,
+    GateEntryRepository,
+    IdempotencyRepository,
     PurchaseOrderLineRepository,
     PurchaseOrderRepository,
+    WeighbridgeStationRepository,
+    WeighbridgeTicketRepository,
+    WeighmentEventRepository,
+)
+from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+    GateEntry,
+    WeighbridgeStation,
+    WeighbridgeTicket,
+    WeighmentEvent,
 )
 
 
@@ -297,3 +326,313 @@ def list_purchase_orders(
         offset=offset,
     )
     return [purchase_order_view(row) for row in rows]
+
+
+# --- P3.2: weighbridge station views ---
+
+
+def station_view(row: WeighbridgeStation) -> WeighbridgeStationView:
+    return WeighbridgeStationView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        code=row.code,
+        name=row.name,
+        is_active=row.is_active,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        created_by_id=row.created_by_id,
+        updated_by_id=row.updated_by_id,
+    )
+
+
+def get_station(
+    session: SASession, station_id: uuid.UUID, org_id: uuid.UUID
+) -> WeighbridgeStationView:
+    row = WeighbridgeStationRepository(session).get_in_org(station_id, org_id)
+    if row is None:
+        raise WeighbridgeStationNotFoundError()
+    return station_view(row)
+
+
+def list_stations(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    is_active: bool | None = None,
+    code: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[WeighbridgeStationView]:
+    rows = WeighbridgeStationRepository(session).list_in_org(
+        org_id,
+        branch_id=branch_id,
+        is_active=is_active,
+        code=code,
+        limit=limit,
+        offset=offset,
+    )
+    return [station_view(row) for row in rows]
+
+
+# --- P3.2: gate entry views ---
+
+
+def gate_entry_view(row: GateEntry) -> GateEntryView:
+    return GateEntryView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        gate_entry_number=row.gate_entry_number,
+        vehicle_registration_display=row.vehicle_registration_display,
+        vehicle_registration_normalized=row.vehicle_registration_normalized,
+        vehicle_type=row.vehicle_type,
+        trailer_registration=row.trailer_registration,
+        trailer_registration_normalized=row.trailer_registration_normalized,
+        transporter_party_id=row.transporter_party_id,
+        supplier_party_id=row.supplier_party_id,
+        contract_id=row.contract_id,
+        purchase_order_id=row.purchase_order_id,
+        purchase_order_line_id=row.purchase_order_line_id,
+        expected_product_id=row.expected_product_id,
+        expected_product_variant_id=row.expected_product_variant_id,
+        entry_purpose=row.entry_purpose,
+        remarks=row.remarks,
+        status=row.status,
+        arrival_at=row.arrival_at,
+        departure_at=row.departure_at,
+        departed_by_id=row.departed_by_id,
+        cancelled_at=row.cancelled_at,
+        cancelled_by_id=row.cancelled_by_id,
+        cancel_reason=row.cancel_reason,
+        version=row.version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        created_by_id=row.created_by_id,
+        updated_by_id=row.updated_by_id,
+    )
+
+
+def _ticket_view(row: WeighbridgeTicket) -> WeighbridgeTicketView:
+    return WeighbridgeTicketView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        gate_entry_id=row.gate_entry_id,
+        ticket_number=row.ticket_number,
+        station_id=row.station_id,
+        status=row.status,
+        replaces_ticket_id=row.replaces_ticket_id,
+        loaded_weighment_event_id=row.loaded_weighment_event_id,
+        empty_weighment_event_id=row.empty_weighment_event_id,
+        loaded_weight_canonical=None
+        if row.loaded_weight_canonical is None
+        else Decimal(row.loaded_weight_canonical),
+        empty_weight_canonical=None
+        if row.empty_weight_canonical is None
+        else Decimal(row.empty_weight_canonical),
+        net_load_weight=None if row.net_load_weight is None else Decimal(row.net_load_weight),
+        net_load_unit_code=row.net_load_unit_code,
+        finalized_at=row.finalized_at,
+        finalized_by_id=row.finalized_by_id,
+        voided_at=row.voided_at,
+        voided_by_id=row.voided_by_id,
+        void_reason=row.void_reason,
+        version=row.version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        created_by_id=row.created_by_id,
+        updated_by_id=row.updated_by_id,
+    )
+
+
+def _event_view(row: WeighmentEvent) -> WeighmentEventView:
+    return WeighmentEventView(
+        id=row.id,
+        ticket_id=row.ticket_id,
+        gate_entry_id=row.gate_entry_id,
+        station_id=row.station_id,
+        measurement_role=row.measurement_role,
+        sequence_no=row.sequence_no,
+        weight_value=Decimal(row.weight_value),
+        unit_id=row.unit_id,
+        unit_code_snapshot=row.unit_code_snapshot,
+        unit_factor_snapshot=Decimal(row.unit_factor_snapshot),
+        dimension_code=row.dimension_code,
+        canonical_weight=Decimal(row.canonical_weight),
+        entry_source=row.entry_source,
+        is_active=row.is_active,
+        supersedes_event_id=row.supersedes_event_id,
+        reweigh_reason=row.reweigh_reason,
+        measured_at=row.measured_at,
+        recorded_at=row.recorded_at,
+        recorded_by_id=row.recorded_by_id,
+    )
+
+
+def get_gate_entry(
+    session: SASession, gate_entry_id: uuid.UUID, org_id: uuid.UUID
+) -> GateEntryView:
+    row = GateEntryRepository(session).get_in_org(gate_entry_id, org_id)
+    if row is None:
+        raise GateEntryNotFoundError()
+    return gate_entry_view(row)
+
+
+def list_gate_entries(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    transporter_party_id: uuid.UUID | None = None,
+    status: str | None = None,
+    gate_entry_number: str | None = None,
+    vehicle_registration_normalized: str | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    arrival_from: datetime | None = None,
+    arrival_to: datetime | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[GateEntryView]:
+    rows = GateEntryRepository(session).list_in_org(
+        org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        transporter_party_id=transporter_party_id,
+        status=status,
+        gate_entry_number=gate_entry_number,
+        vehicle_registration_normalized=vehicle_registration_normalized,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        arrival_from=arrival_from,
+        arrival_to=arrival_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [gate_entry_view(row) for row in rows]
+
+
+def list_incomplete_gate_entries(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[GateEntryView]:
+    rows = GateEntryRepository(session).list_incomplete_in_org(
+        org_id, branch_id=branch_id, limit=limit, offset=offset
+    )
+    return [gate_entry_view(row) for row in rows]
+
+
+# --- P3.2: ticket views ---
+
+
+def get_ticket(
+    session: SASession, ticket_id: uuid.UUID, org_id: uuid.UUID
+) -> WeighbridgeTicketView:
+    row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, org_id)
+    if row is None:
+        raise WeighbridgeTicketNotFoundError()
+    return _ticket_view(row)
+
+
+def list_tickets(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    vehicle_registration_normalized: str | None = None,
+    gate_entry_id: uuid.UUID | None = None,
+    gate_entry_number: str | None = None,
+    ticket_number: str | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    station_id: uuid.UUID | None = None,
+    status: str | None = None,
+    arrival_from: datetime | None = None,
+    arrival_to: datetime | None = None,
+    finalized_from: datetime | None = None,
+    finalized_to: datetime | None = None,
+    voided_from: datetime | None = None,
+    voided_to: datetime | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[WeighbridgeTicketView]:
+    rows = WeighbridgeTicketRepository(session).list_in_org(
+        org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        vehicle_registration_normalized=vehicle_registration_normalized,
+        gate_entry_id=gate_entry_id,
+        gate_entry_number=gate_entry_number,
+        ticket_number=ticket_number,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        station_id=station_id,
+        status=status,
+        arrival_from=arrival_from,
+        arrival_to=arrival_to,
+        finalized_from=finalized_from,
+        finalized_to=finalized_to,
+        voided_from=voided_from,
+        voided_to=voided_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_ticket_view(row) for row in rows]
+
+
+def get_ticket_detail(
+    session: SASession, ticket_id: uuid.UUID, org_id: uuid.UUID
+) -> WeighbridgeTicketDetailView:
+    ticket_row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, org_id)
+    if ticket_row is None:
+        raise WeighbridgeTicketNotFoundError()
+    gate_row = GateEntryRepository(session).get_in_org(
+        ticket_row.gate_entry_id, ticket_row.organization_id
+    )
+    if gate_row is None:
+        raise GateEntryNotFoundError()
+    events = WeighmentEventRepository(session).list_for_ticket(ticket_id, org_id)
+    return WeighbridgeTicketDetailView(
+        ticket=_ticket_view(ticket_row),
+        gate_entry=gate_entry_view(gate_row),
+        measurements=tuple(_event_view(event) for event in events),
+    )
+
+
+def list_measurements(
+    session: SASession,
+    ticket_id: uuid.UUID,
+    org_id: uuid.UUID,
+) -> list[WeighmentEventView]:
+    ticket_row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, org_id)
+    if ticket_row is None:
+        raise WeighbridgeTicketNotFoundError()
+    events = WeighmentEventRepository(session).list_for_ticket(ticket_id, org_id)
+    return [_event_view(event) for event in events]
+
+
+def get_gate_entry_detail(
+    session: SASession, gate_entry_id: uuid.UUID, org_id: uuid.UUID
+) -> GateEntryDetailView:
+    gate_row = GateEntryRepository(session).get_in_org(gate_entry_id, org_id)
+    if gate_row is None:
+        raise GateEntryNotFoundError()
+    ticket_row = WeighbridgeTicketRepository(session).active_for_gate_entry(gate_entry_id, org_id)
+    events = (
+        WeighmentEventRepository(session).list_for_ticket(ticket_row.id, org_id)
+        if ticket_row is not None
+        else []
+    )
+    return GateEntryDetailView(
+        gate_entry=gate_entry_view(gate_row),
+        ticket=None if ticket_row is None else _ticket_view(ticket_row),
+        measurements=tuple(_event_view(event) for event in events),
+    )

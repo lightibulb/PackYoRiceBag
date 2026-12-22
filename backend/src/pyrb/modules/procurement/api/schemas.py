@@ -284,3 +284,201 @@ class PurchaseOrderResponse(BaseModel):
 class PurchaseOrderDetailResponse(BaseModel):
     purchase_order: PurchaseOrderResponse
     lines: list[PurchaseOrderLineResponse]
+
+
+# --- P3.2: weighbridge station schemas ---
+
+
+class StationCreateRequest(BaseModel):
+    branch_id: uuid.UUID
+    code: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=100)
+
+
+class StationUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class StationResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    code: str
+    name: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+# --- P3.2: gate entry schemas ---
+
+
+class GateEntryRegisterRequest(BaseModel):
+    branch_id: uuid.UUID
+    vehicle_registration: str = Field(min_length=1, max_length=32)
+    vehicle_type: str | None = Field(default=None, max_length=32)
+    trailer_registration: str | None = Field(default=None, max_length=32)
+    transporter_party_id: uuid.UUID | None = None
+    supplier_party_id: uuid.UUID | None = None
+    contract_id: uuid.UUID | None = None
+    purchase_order_id: uuid.UUID | None = None
+    purchase_order_line_id: uuid.UUID | None = None
+    expected_product_id: uuid.UUID | None = None
+    expected_product_variant_id: uuid.UUID | None = None
+    entry_purpose: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2000)
+
+
+class GateEntryUpdateRequest(BaseModel):
+    vehicle_registration: str | None = Field(default=None, max_length=32)
+    vehicle_type: str | None = Field(default=None, max_length=32)
+    trailer_registration: str | None = Field(default=None, max_length=32)
+    transporter_party_id: uuid.UUID | None = None
+    supplier_party_id: uuid.UUID | None = None
+    contract_id: uuid.UUID | None = None
+    purchase_order_id: uuid.UUID | None = None
+    purchase_order_line_id: uuid.UUID | None = None
+    expected_product_id: uuid.UUID | None = None
+    expected_product_variant_id: uuid.UUID | None = None
+    entry_purpose: str | None = Field(default=None, max_length=64)
+    remarks: str | None = Field(default=None, max_length=2000)
+
+
+class GateEntryDepartRequest(BaseModel):
+    pass
+
+
+class GateEntryCancelRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class GateEntryResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    gate_entry_number: str
+    vehicle_registration_display: str
+    vehicle_registration_normalized: str
+    vehicle_type: str | None
+    trailer_registration: str | None
+    trailer_registration_normalized: str | None
+    transporter_party_id: uuid.UUID | None
+    supplier_party_id: uuid.UUID | None
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    expected_product_id: uuid.UUID | None
+    expected_product_variant_id: uuid.UUID | None
+    entry_purpose: str | None
+    remarks: str | None
+    status: str
+    arrival_at: datetime
+    departure_at: datetime | None
+    departed_by_id: uuid.UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_id: uuid.UUID | None
+    cancel_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+class GateEntryDetailResponse(BaseModel):
+    gate_entry: GateEntryResponse
+    ticket: TicketResponse | None = None
+    measurements: list["MeasurementResponse"] = []
+
+
+# --- P3.2: weighbridge ticket and measurement schemas ---
+
+
+class TicketCreateRequest(BaseModel):
+    gate_entry_id: uuid.UUID
+    station_id: uuid.UUID
+    replaces_ticket_id: uuid.UUID | None = None
+
+
+class MeasurementRecordRequest(BaseModel):
+    measurement_role: str  # 'loaded' | 'empty'
+    weight_value: str  # decimal string to avoid floats
+    unit_id: uuid.UUID
+    measured_at: datetime
+
+
+class ReweighRequest(BaseModel):
+    measurement_role: str
+    weight_value: str
+    unit_id: uuid.UUID
+    measured_at: datetime
+    reweigh_reason: str = Field(min_length=1, max_length=2000)
+
+
+class FinalizeRequest(BaseModel):
+    pass
+
+
+class VoidRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class MeasurementResponse(BaseModel):
+    id: uuid.UUID
+    ticket_id: uuid.UUID
+    gate_entry_id: uuid.UUID
+    station_id: uuid.UUID
+    measurement_role: str
+    sequence_no: int
+    weight_value: str
+    unit_id: uuid.UUID
+    unit_code_snapshot: str
+    unit_factor_snapshot: str
+    dimension_code: str
+    canonical_weight: str
+    entry_source: str
+    is_active: bool
+    supersedes_event_id: uuid.UUID | None
+    reweigh_reason: str | None
+    measured_at: datetime
+    recorded_at: datetime
+    recorded_by_id: uuid.UUID
+
+
+class TicketResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    gate_entry_id: uuid.UUID
+    ticket_number: str
+    station_id: uuid.UUID
+    status: str
+    replaces_ticket_id: uuid.UUID | None
+    loaded_weighment_event_id: uuid.UUID | None
+    empty_weighment_event_id: uuid.UUID | None
+    loaded_weight_canonical: str | None
+    empty_weight_canonical: str | None
+    net_load_weight: str | None
+    net_load_unit_code: str | None
+    finalized_at: datetime | None
+    finalized_by_id: uuid.UUID | None
+    voided_at: datetime | None
+    voided_by_id: uuid.UUID | None
+    void_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+class TicketDetailResponse(BaseModel):
+    ticket: TicketResponse
+    gate_entry: GateEntryResponse
+    measurements: list[MeasurementResponse] = []
+
+
+GateEntryDetailResponse.model_rebuild()
+TicketDetailResponse.model_rebuild()
