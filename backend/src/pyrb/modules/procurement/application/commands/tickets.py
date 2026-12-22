@@ -379,6 +379,9 @@ def handle_record_measurement(
         recorded_by_id=context.user_id,
     )
     WeighmentEventRepository(session).add(event)
+    # autoflush is disabled (P0.3 D11): flush so the active-role query sees
+    # this measurement and advances the ticket status correctly.
+    session.flush()
 
     active_roles = WeighmentEventRepository(session).active_roles(ticket.id, org_id)
     ticket.status = ticket_status_for_active_roles(active_roles)

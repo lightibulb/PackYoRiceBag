@@ -321,7 +321,8 @@ def _register_gate(client, seed, *, vehicle="LA-1234", supplier_id=None, **overr
     }
     if supplier_id is not None:
         payload["supplier_party_id"] = str(supplier_id)
-    payload.update(overrides)
+    for key, value in overrides.items():
+        payload[key] = str(value) if isinstance(value, UUID) else value
     r = client.post(
         "/api/v1/procurement/gate-entries",
         params=_params(seed),
