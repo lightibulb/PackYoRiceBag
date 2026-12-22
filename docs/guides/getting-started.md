@@ -380,6 +380,64 @@ reweigh,finalize,void}`, and `operations.read` are all organization-scoped and
 attached to org_admin by bootstrap. Every write and its audit event commit
 atomically under `CATEGORY_BUSINESS`.
 
+## Quality inspection and procurement deductions (P3.3)
+
+Migration 0038 adds quality parameters, versioned specifications, versioned
+deduction policies, inspections, samples, observations, evaluations, deduction
+lines, and decisions to schema `procurement`, and seeds 12 organization-scoped
+capabilities (`procurement:quality_specifications.*`,
+`procurement:quality_inspections.*`, `procurement:quality_operations.read`).
+After `python -m alembic upgrade head`, re-run `python scripts/provision_ci_roles.py`
+as owner and re-run the org-admin bootstrap so new capabilities attach to
+org_admin.
+
+Workflow:
+1. Create percentage parameter definitions (`POST /quality-parameters`); values
+   are percentage points (18 = 18%, never a fraction).
+2. Create draft deduction policies (`POST /quality-deduction-policies`),
+   approve, then activate. Supported explicit types: `no_deduction`,
+   `moisture_direct_percentage_point`, `dry_matter_equivalent`,
+   `impurity_percentage`, `fixed_mass_deduction`, `packaging_tare`. No arbitrary
+   formulas; no universal moisture/katoti threshold is hardcoded.
+3. Create a draft specification (`POST /quality-specifications`) with ordered
+   requirements/thresholds referencing active policies, approve, then activate.
+   Approved/active versions are immutable; use `.../new-version` to revise.
+   Contract deliveries require a contract-specific active specification; no
+   default is silently substituted.
+4. Create an inspection (`POST /quality-inspections`) against a finalized,
+   non-voided weighbridge ticket. The inspection snapshots supplier/product/
+   contract/PO references from the gate entry and pins a specification version.
+   Add samples and observations; a designated sample resolves multiple samples
+   without automatic averaging. Corrections supersede active observations with a
+   reason and preserve history.
+5. Request evaluation (`POST .../{id}/evaluate`). Missing required observations
+   reject evaluation; deductions use exact Decimal arithmetic and are persisted
+   with unrounded/rounded lines and full inputs/specification snapshots.
+6. Finalize a decision (`POST .../{id}/finalize`) with outcome `accepted`,
+   `conditionally_accepted`, `rejected`, or `requires_review`. Outcomes that
+   differ from the calculated recommendation, mandatory-rejection overrides, and
+   conditional acceptance require `quality_inspections.override` plus a documented
+   reason; the original recommendation is preserved.
+7. Request reinspection (`POST .../{id}/reinspect`) to create a replacement
+   inspection referencing the original; the original and decision remain
+   readable, the previous decision becomes non-authoritative, and only one
+   authoritative decision per ticket exists. Voiding preserves history too.
+
+Physical net load remains P3.2 evidence and is never overwritten. A finalized
+quality decision is acceptance evidence only: P3.3 creates no purchase receipt,
+inventory movement, lot, supplier payable, settlement, or journal posting.
+P3.4 eligibility requires a finalized authoritative `accepted` or approved
+`conditionally_accepted` decision and a still-finalized (non-voided) ticket.
+Operational views are available at `GET /quality-operations/inspections?view=...`
+(awaiting sampling/evaluation, requires review, accepted, rejected, requiring
+reinspection, eligible for receiving) and `GET /quality-operations/decisions`.
+Observation history and detail endpoints are bounded (`limit` <= 200).
+
+Permissions: `quality_specifications.{read,manage,approve}`,
+`quality_inspections.{read,create,record,evaluate,finalize,override,reinspect,
+void}`, and `quality_operations.read`. Every write and audit event commit
+atomically with branch attribution.
+
 ## Pool capacity for imports (P2RES §10)
 Import execution holds TWO connections: the work Session keeps one after
 organization authorization, and the advisory lock owns a dedicated physical

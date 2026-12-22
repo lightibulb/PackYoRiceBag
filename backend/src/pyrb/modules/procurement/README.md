@@ -1,7 +1,8 @@
-# Procurement module (P3.1 + P3.2)
+# Procurement module (P3.1 + P3.2 + P3.3)
 
-Commercial commitment layer (P3.1) plus the gate-entry and weighbridge
-operations foundation (P3.2) for PackYoRiceBag at Pakistani rice mills.
+Commercial commitment layer (P3.1), the gate-entry and weighbridge operations
+foundation (P3.2), and quality inspection with commercial deductions (P3.3) for
+PackYoRiceBag at Pakistani rice mills.
 
 P3.1 (migration 0036): supplier procurement contracts and purchase orders with
 live allocation, snapshots, idempotency, and org-scoped permissions.
@@ -11,9 +12,16 @@ individual loaded/empty weighment events, physical net load, controlled reweigh,
 finalization, voiding, numbering, idempotency, concurrency, audit, permissions,
 and bounded operational queries.
 
-**Not implemented here:** quality inspection/deductions, purchase receipts,
-inventory movements, lots, supplier payments, AP/GL postings, tax, hardware
-integration (ANPR/RFID/GPS), workflow engines, fleet management, P3.3/P3.4.
+P3.3 (migration 0038): quality parameter definitions, versioned quality
+specifications and requirement thresholds, versioned typed deduction policies,
+samples, append-only observations with controlled correction, deterministic
+quality evaluations with full calculation provenance, and one authoritative
+quality decision per completed inspection with reinspection/voiding/override
+controls.
+
+**Not implemented here:** purchase receipts, inventory movements, lots, supplier
+payments, AP/GL postings, tax, settlement, hardware/lab integration
+(ANPR/RFID/GPS), workflow engines, fleet management, P3.4/P3.5.
 
 ## Central invariant (P3.2)
 
@@ -487,3 +495,364 @@ cross-station weighing, and any quality/receipts/inventory/accounting logic.
    `weighment_completed` until departure.
 6. Departure recorded: gate → `departed`.
 No inventory, payable, or quality record is created in P3.2.
+
+
+---
+
+# P3.3 — Quality Inspection & Procurement Deductions (migration 0038)
+
+## Central invariant
+
+- P3.2 establishes physical net load.
+- P3.3 establishes measured quality and a quality-adjusted **commercial**
+  quantity through an explicit policy version.
+- A quality decision establishes acceptance eligibility only.
+- None of these independently creates inventory, a purchase receipt, or a
+  supplier payable. Physical net load is never overwritten by a deduction.
+
+## Domain model (schema `procurement`, migration 0038)
+
+- `quality_parameter` — org-scoped percentage parameter definition: code, name,
+  description, `value_kind='percentage'` (only supported kind), accepted
+  `min_value`/`max_value` (0..100), `decimal_places` (0..6), measurement method,
+  `is_active`. Descriptive fields and active status are editable; code/range/
+  scale are immutable after creation.
+- `deduction_policy` — versioned policy (`code` + `policy_version`) with
+  `policy_type`, optional parameter, reference value, calculation basis,
+  fixed-mass/packaging parameters, rounding scale (0..12, mode `half_even`),
+  `affects` (`commercial_quantity` or `both`), effective dates, lifecycle status
+  (`draft`/`approved`/`active`/`retired`), approval metadata, optimistic
+  `version`.
+- `quality_specification` — versioned specification (`code` + `spec_version`)
+  optionally branch/contract/product scoped, effective dates, packaging policy
+  reference, lifecycle status, approval metadata, optimistic `version`.
+- `quality_specification_requirement` — ordered requirement per parameter:
+  reference value, `min_acceptable`, `max_acceptable`, `warning_threshold`,
+  `rejection_threshold`, `required`, optional `deduction_policy_id`.
+- `quality_inspection` — org/branch-scoped visit-level assessment linked to a
+  finalized ticket and gate entry; snapshots supplier/product/contract/PO/line
+  references from the gate entry; pins one specification version; status,
+  inspection date/time, designated authoritative sample, current evaluation,
+  reinspection linkage, supersession/void/finalization metadata, optimistic
+  `version`, `QI-YYYY-NNNNNN`.
+- `quality_sample` — sequence per inspection, collection time/actor, notes.
+- `quality_observation` — append-only sample/parameter percentage reading,
+  measurement method/time, active flag, self-FK `supersedes_observation_id`,
+  correction reason. One active observation per sample+parameter.
+- `quality_evaluation` — immutable calculation snapshot per inspection, sequence
+  number, pinned specification, physical net load snapshot, total deduction,
+  quality-adjusted quantity, recommendation, mandatory-rejection flag, warnings,
+  calculation algorithm version, inputs JSONB, specification/policy JSONB
+  snapshot, actor/time. One physical net load = one authoritative input.
+- `quality_evaluation_deduction` — per-rule line: stable `rule_key`, policy
+  version/type, parameter, calculation basis, basis quantity, unrounded amount
+  text, rounded deduction, explanation, effect.
+- `quality_decision` — one decision per inspection, authoritative-per-ticket
+  partial unique index, outcome, calculated recommendation snapshot, reason,
+  override fields, decision actor/time, supersession metadata.
+
+All tables use organization-scoped composite foreign keys; branch-scoped
+records bind to same-branch parents. Historical rows are never physically
+deleted.
+
+## Percentage representation and numeric policy
+
+- Quality values are **percentage points**: `18` or `18.000000` means 18%.
+  `0.18` is 0.18 percentage points, not a fraction; callers must send the
+  intended representation. Percent-suffixed text (`18%`), exponent forms,
+  binary floats, booleans, NaN/Infinity, negative values, >100, and excess
+  scale are rejected (`422 procurement.invalid_percentage`).
+- Physical net load comes from the P3.2 finalized ticket as canonical KG at
+  scale 12 and is never recalculated from client input.
+- Intermediates use Decimal context precision 28. Each deduction line is
+  quantized `ROUND_HALF_EVEN` at the policy rounding scale (default 12). Final
+  total/adjusted quantities are exact at scale 12. No premature rounding.
+- `max_acceptable` is inclusive; `warning_threshold` triggers only when strictly
+  exceeded; `rejection_threshold` triggers only when strictly exceeded; below
+  `min_acceptable` is a mandatory rejection. A value equal to the maximum
+  acceptable or rejection threshold is therefore not rejected by that boundary.
+- No negative deduction, no deduction above its basis, no negative adjusted
+  quantity, no silent clamping.
+
+## Supported deduction policies and formulas
+
+Only these explicit policy types are supported; arbitrary formulas are rejected
+(`procurement.unsupported_calculation_strategy`). These are illustrative test
+and configuration options, not universal Pakistani rice-mill standards.
+
+1. `no_deduction` — zero line retained for audit/reproducibility.
+2. `moisture_direct_percentage_point` — basis `original_net_load`, reference
+   moisture required (0..100):
+   `deduction = net_load × max(0, observed_moisture − reference_moisture) / 100`.
+   No bonus below reference.
+3. `dry_matter_equivalent` — basis `original_net_load`, reference moisture
+   required and strictly below 100 (zero denominator rejected). For observed
+   moisture above reference:
+   `reference_equivalent = net_load × (100 − observed) / (100 − reference)`;
+   `deduction = max(0, net_load − reference_equivalent)`.
+   Observed at 100% yields deduction = net load (adjusted 0); observed at or
+   below reference yields zero deduction (no automatic bonus).
+4. `impurity_percentage` — basis explicitly `original_net_load` or
+   `remaining_after_previous`:
+   `deduction = basis_quantity × observed_percentage / 100`.
+5. `fixed_mass_deduction` — fixed canonical KG amount against an explicit
+   basis; amount above basis is rejected.
+6. `packaging_tare` — attached only as a specification `packaging_policy_id`,
+   never as a requirement. Requires explicit evaluation input
+   `packaging_quantity` (positive integer <= 1,000,000) and configured
+   `tare_per_package_kg`; `deduction = packages × tare_per_package_kg` against
+   original net load. Missing packaging evidence fails evaluation; bag count or
+   weight is never invented. This is a commercial deduction, distinct from
+   vehicle tare and physical packaging inventory.
+
+Rejection thresholds remain requirement-level acceptance rules; `affects='both'`
+also elevates a non-zero deduction to `requires_review`.
+
+## Deduction composition and double-deduction prevention
+
+- Requirements are evaluated in explicit `sequence_no` order; database row order
+  is never relied upon.
+- Independent deductions use `original_net_load` per rule. Sequential rules use
+  `remaining_after_previous`, where the running quantity is reduced by each
+  previously quantized deduction line.
+- Every line has a stable `rule_key` (`policy:<policy_id>` or
+  `packaging:<policy_id>`). Duplicate rule keys/policy versions are rejected by
+  spec validation and the engine (`procurement.duplicate_deduction`).
+- A specification may require each parameter once and has at most one packaging
+  policy. Scoring already excludes a duplicate sample/parameter active row;
+  voided/superseded evaluations are never current evidence.
+- A single deduction above its basis raises `procurement.deduction_exceeds_basis`;
+  combined deductions exceeding net load raise
+  `procurement.negative_adjusted_quantity`. Neither is clamped to zero.
+
+## Specification and policy lifecycles
+
+Both documents: `draft -> approved -> active -> retired` (approved may retire
+without activation; retired is terminal). Drafts are editable through draft-only
+operations. Approved/active/retired versions are immutable; changes require a
+new version (`.../new-version`). Only `active` specification versions are selected
+for new inspections; evaluated inspections retain the pinned version (which may
+be retired later and remains readable/reproducible). A policy version referenced
+by any non-retired specification cannot be retired
+(`procurement.deduction_policy_in_use`).
+
+### Policy selection and precedence
+
+1. **Contract delivery** (gate has `contract_id`): an active contract-specific
+   specification matching the contract, branch, product (when specified), and
+   inspection date is required. No product/org default is silently substituted.
+   Multiple candidates -> `procurement.ambiguous_quality_policy`; none ->
+   `procurement.missing_quality_specification`.
+2. **Unscheduled/no contract**: unique active product-specific specification
+   first, otherwise unique active organization default. Equal precedence
+   ambiguity is rejected, never chosen by row order.
+3. An explicit `specification_id` is validated for organization, branch,
+   contract/product compatibility, active status, and effective dates; a
+   foreign or incompatible identifier returns 404 without tenant disclosure.
+4. P3.1 free-text commercial terms are **not** parsed as executable rules. The
+   contract-scoped P3.3 specification is the explicit policy binding.
+
+## Sampling, observations, and correction
+
+- An inspection may have multiple samples. Observations are recorded per
+  sample+parameter; active observations are selected deterministically:
+  - if `designated_sample_id` is set, only that sample's active observations
+    are authoritative;
+  - otherwise each required parameter must have exactly one active observation
+    across samples; multiple active readings raise
+    `procurement.conflicting_observation`; readings are never averaged.
+- Missing required observations (or an observation needed by a deduction policy)
+  prevent evaluation/finalization and identify missing parameter codes
+  (`422 procurement.missing_required_observation`); missing is never zero.
+- Observations are append-only. Controlled correction deactivates the previous
+  row and inserts a new active row with `supersedes_observation_id` and a
+  required reason; history is preserved. Corrections are allowed only before
+  finalization and invalidate the current evaluation pointer (new evaluation
+  required). Finalized observations cannot be corrected or added; use
+  reinspection/void.
+- No generic PATCH route rewrites measurements or observations.
+
+## Inspection, evaluation, and decision lifecycles
+
+Inspection states: `draft -> sampling -> ready_for_evaluation -> evaluated ->
+pending_review -> finalized`, plus `superseded` and `voided` terminals.
+
+| From | To | Trigger | Permission | Preconditions | Audit | Failure |
+|---|---|---|---|---|---|---|
+| — | draft | create inspection | `quality_inspections.create` | finalized/non-voided P3.2 ticket with active loaded/empty pair and positive net load; consistent commercial refs; unique active inspection per ticket | `quality_inspection.created` | 404 foreign ref, 409 ineligible/conflict, 422 ref |
+| draft | sampling | record sample/observation (incomplete) | `quality_inspections.record` | inspection not terminal; new sample/observation invalidates stale evaluation | `quality_sample.recorded`, `quality_observation.recorded` | 409 finalized/observation conflict |
+| sampling | ready_for_evaluation | all required observations cleanly resolved | `quality_inspections.record` | no missing/conflicting required observation | same | — |
+| ready_for_evaluation | evaluated / pending_review | request evaluation | `quality_inspections.evaluate` | ticket still eligible; pinned spec effective; policies eligible; engine result persisted | `quality_evaluation.generated` | 409 ineligible/stale, 422 missing/basis/percent |
+| evaluated | pending_review | submit for review | `quality_inspections.evaluate` | current evaluation exists | `quality_inspection.submitted_for_review` | 409 invalid transition |
+| evaluated/pending_review | finalized | finalize decision | `quality_inspections.finalize` (+ `override` when required) | current evaluation recomputed and matched; authoritative outcome rules | `quality_decision.finalized` (+ `.rejected` / `quality_override.authorized` when applicable) | 409 finalized/voided/stale, 422 override reason |
+| finalized | superseded | request reinspection | `quality_inspections.reinspect` | source finalized; creates new draft inspection pinning same ticket/spec, marks original decision non-authoritative | `quality_reinspection.requested`, `quality_inspection.superseded` | 409 superseded/voided/conflict |
+| non-terminal/finalized | voided | void inspection | `quality_inspections.void` | reason required; deactivates authoritative decision if present (preserves row) | `quality_inspection.voided` | 409 superseded |
+
+Evaluation is deterministic and independent of current mutable configuration:
+it snapshots physical net load, selected observation ids/values, specification
+and policy versions/parameters/thresholds, calculation version, deduction
+lines with unrounded and rounded amounts, warnings, recommendation, and actor.
+A new evaluation after correction preserves older evaluation rows.
+
+Decision outcomes: `accepted`, `conditionally_accepted`, `rejected`,
+`requires_review`. The calculated recommendation is stored separately and is
+never overwritten by the decision.
+
+- Ordinary finalize is allowed when the outcome equals the recommendation and
+  no mandatory rejection is overridden.
+- `conditionally_accepted` requires the override capability and a justification;
+  it is eligible for receiving only as an explicitly authorized decision.
+- Any outcome different from the recommendation, or acceptance/conditional
+  acceptance despite `mandatory_rejection`, requires the override capability and
+  a documented override reason; `is_override`, `calculated_recommendation`, and
+  override actor/time are recorded separately (`procurement.override_not_authorized`
+  if unauthorized/missing reason; missing capability -> 403).
+- `rejected` requires a reason and does not cancel the contract, alter P3.1
+  allocation, void the ticket, create stock, or create a financial adjustment.
+- Only one authoritative decision may exist per weighbridge ticket (partial
+  unique index); reinspection/voiding marks previous decisions non-authoritative
+  while preserving rows. Live receiving eligibility also rechecks the P3.2
+  ticket status, so a ticket voided after finalization removes eligibility
+  without erasing history.
+- `requires_review` is not receiving-eligible.
+
+## P3.1 / P3.2 / P3.4 / P3.5 integration
+
+- **P3.1:** evaluation reads ticket/gate supplier/product/contract/PO/line
+  references and never changes contract status, ordered quantities, agreed
+  prices, allocation, or receivables. Contract-specific quality terms are
+  explicit P3.3 specifications; free-text `commercial_terms` remain text.
+- **P3.2:** inspection creation and finalization lock gate then ticket, then the
+  inspection, and revalidate the actual finalized ticket: status finalized,
+  not voided, active loaded/empty event pair matching committed canonical weights,
+  positive `net_load_weight`, unit `KG`, org/branch consistency. Door
+  departure after finalization does not invalidate the measurement; ticket
+  voiding does. P3.2 lock order is extended, not rewritten.
+- **P3.4 receiving contract:** consume only `finalized` inspection decisions with
+  authoritative `accepted` or explicitly approved `conditionally_accepted`
+  outcome, and recheck current ticket status/non-void/active evidence before
+  creating a receipt. Store exact inspection/evaluation/decision/ticket ids;
+  carry physical net load, quality-adjusted commercial quantity, deduction
+  breakdown, spec/policy versions, decision status/time, supplier/product/
+  contract/PO/org/branch snapshots. Reject rejected, incomplete, voided,
+  superseded, stale, or non-authoritative decisions; prevent duplicate
+  consumption; treat later ticket voiding or decision supersession as
+  invalidation evidence (never silently rewrite history). P3.4 must implement
+  the receiving transaction; P3.3 creates no receipt/inventory row.
+- **P3.5 settlement:** quality-adjusted quantity is not final payable quantity;
+  P3.5 owns reconciliation, additional commercial adjustments, and settlement
+  preparation. P3.3 creates no supplier payable or accounting posting.
+
+## Concurrency, transaction boundaries, and idempotency
+
+- Lock order: `org FOR SHARE` (active-organization check) -> `gate_entry FOR
+  UPDATE` -> `weighbridge_ticket FOR UPDATE` -> `quality_inspection FOR UPDATE`
+  -> specification/policy locks (`FOR SHARE` for spec approval/evaluation,
+  policy `FOR UPDATE` for retirement). No automatic retries.
+- Inspection-targeted mutations serialize against ticket voiding and each other.
+  P3.2 ticket void locks gate then ticket; finalization/evaluation revalidate
+  ticket eligibility after acquiring locks, so a decision cannot silently become
+  valid for a ticket voided before commit. If ticket voiding commits after a
+  decision, live eligibility checks exclude it while history stays readable.
+- Finalization is atomic: lock inspection, revalidate lifecycle and ticket,
+  re-resolve observations, recompute/verify the evaluation against current
+  inputs/lines (mismatch -> `procurement.evaluation_stale`), validate decision
+  and override rules, persist decision and inspection status, stage audit and
+  idempotency, commit. Failure rolls back all effects.
+- Observation corrections lock the inspection; a concurrent evaluation either
+  uses the consistent corrected set or the correction invalidates the current
+  evaluation pointer, requiring re-evaluation before finalization.
+- Policy retirement is coordinated with specification approval/evaluation using
+  policy row locks and the non-retired-reference check; retiring a policy
+  cannot race out from under a newly approved specification.
+- Idempotency keys are supported for inspection create, sample/observation
+  record and correction, evaluation, submit-review, finalization, reinspection,
+  and voiding. Reusing a key with a different payload returns
+  `409 procurement.idempotency_conflict`; a retry with the same key/payload
+  returns the original resource without duplicating effects.
+- PostgreSQL concurrency tests use independent sessions and barriers (inspection
+  creation, correction, evaluation vs correction, finalization, void,
+  finalization vs ticket void, reinspection, idempotency conflict, rollback,
+  unique/FK integrity, decimal persistence).
+
+## Permissions (12 new, org-scoped; registry total 119)
+
+- `procurement:quality_specifications.read`
+- `procurement:quality_specifications.manage`
+- `procurement:quality_specifications.approve`
+- `procurement:quality_inspections.read`
+- `procurement:quality_inspections.create`
+- `procurement:quality_inspections.record`
+- `procurement:quality_inspections.evaluate`
+- `procurement:quality_inspections.finalize`
+- `procurement:quality_inspections.override`
+- `procurement:quality_inspections.reinspect`
+- `procurement:quality_inspections.void`
+- `procurement:quality_operations.read`
+
+Branch-level grant provisioning remains deferred (ADR-029 / D12 B3); document
+branch consistency is enforced in every handler and composite FK.
+
+## API usage (all under `/api/v1/procurement`, `org_id`, session + CSRF)
+
+- Quality parameters: `POST/GET /quality-parameters`,
+  `GET/PATCH /quality-parameters/{id}`.
+- Deduction policies: `POST/GET /quality-deduction-policies`,
+  `GET/PATCH /quality-deduction-policies/{id}`,
+  `POST .../{id}/new-version`, `POST .../{id}/approve|activate`,
+  `POST .../{id}/retire`.
+- Specifications: `POST/GET /quality-specifications`,
+  `GET/PATCH /quality-specifications/{id}`,
+  `POST .../{id}/requirements`,
+  `PATCH/DELETE .../{id}/requirements/{requirement_id}`,
+  `POST .../{id}/new-version`, `POST .../{id}/approve|activate`,
+  `POST .../{id}/retire`.
+- Inspections: `POST/GET /quality-inspections`,
+  `GET /quality-inspections/{id}`, `GET .../{id}/detail` (bounded samples and
+  observations), `POST/GET .../{id}/samples`,
+  `POST .../{id}/designated-sample`,
+  `POST/GET .../{id}/observations`,
+  `POST .../{id}/observations/{obs_id}/correct`, `POST .../{id}/evaluate`,
+  `GET .../{id}/evaluation`, `GET .../{id}/evaluations`,
+  `GET .../{id}/evaluations/{eval_id}`, `POST .../{id}/submit-review`,
+  `POST .../{id}/finalize`, `GET .../{id}/decision`,
+  `POST .../{id}/reinspect`, `POST .../{id}/void`.
+- Operations: `GET /quality-operations/inspections?view=...` with views
+  `awaiting_sampling`, `awaiting_evaluation`, `requires_review`,
+  `finalized_accepted`, `rejected`, `requires_reinspection`,
+  `eligible_for_receiving`; `GET /quality-operations/decisions` filtered by
+  branch/supplier/product/outcome/date range.
+- Request schemas reject unknown/protected fields (`extra=forbid`); all lists
+  are bounded (`limit` <= 200) with deterministic ordering; observation history
+  is never unbounded. Errors are RFC 9457 problem documents with
+  `procurement.*` codes.
+
+## Audit behavior
+
+Every quality write and its audit event commit in the same transaction under
+`CATEGORY_BUSINESS`, with actor, org, branch, resource id, action, outcome,
+reason, and relevant version/reference metadata. Actions cover parameter
+created/updated; specification/policy created/revised/approved/activated/
+retired; inspection created/submitted_for_review/superseded/voided; sample
+recorded/designated; observation recorded/corrected; reinspection requested;
+evaluation generated; decision finalized/rejected; override authorized. As with
+P3.2, pre-handler authentication/permission denials are handled by the platform
+access-control path and are not P3.3 business-audit events.
+
+## Worked numerical examples (illustrative test policies, not universal rules)
+
+Example delivery: loaded 18,000 kg, empty 8,000 kg -> **physical net load
+10,000 kg** (P3.2 evidence, unchanged by any P3.3 calculation).
+
+| Scenario | Policy | Observed / reference | Deduction | Quality-adjusted commercial quantity |
+|---|---|---|---|---|
+| A | moisture direct | 14% / 14% | 0 kg | 10,000 kg |
+| B | moisture direct | 18% / 14% | 10,000 x 4 / 100 = 400 kg | 9,600 kg |
+| C | dry-matter equivalent | 18% / 14% | 10,000 - 10,000 x 82/86 = 465.116279069767 kg | 9,534.883720930233 kg |
+| D independent | 4% + 2% impurity, original basis | 4%, 2% | 400 + 200 = 600 kg | 9,400 kg |
+| D sequential | 4% then 2% on remaining | 4%, 2% | 400 + 192 = 592 kg | 9,408 kg |
+| P | packaging tare | 200 packages x 0.05 kg | 10 kg | (with B) 9,590 kg |
+
+These quantities are distinct: physical net load (P3.2), commercial deduction,
+quality-adjusted commercial quantity (P3.3), future accepted/receipt quantity
+(P3.4), and future final payable quantity (P3.5) are not interchangeable.

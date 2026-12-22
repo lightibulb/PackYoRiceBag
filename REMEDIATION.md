@@ -702,3 +702,203 @@ cross-station weighing). All are documented in the module README and
   P3.2 green CI and documented boundaries remain intact. One platform boundary
   remains inherited: branch-level grant provisioning is deferred (org-scoped
   capabilities), so branch consistency is enforced on document references.
+
+---
+
+## P3.3 Final Handoff (A–K)
+
+### A. Repository inspection
+
+Recorded before implementation in the P3.3 section above (starting commit
+`cf13686`, branch `main`, migration head `0037`, P3.1/P3.2 implementations and
+foundations inspected). Architectural ambiguity: P0.1 names a conceptual
+`weighqc` context, but this repository has no `weighqc` module and P3.2 placed
+the weighbridge in `procurement`; P3.3 therefore lives in the existing
+`procurement` module/schema (no architecture change or new dependency).
+
+### B. Implementation summary
+
+- Parameter definitions (percentage points, bounded range/scale).
+- Versioned quality specifications and requirements with thresholds/effective
+  dates and contract/product/branch scoping.
+- Versioned typed deduction policies with explicit effective dates, approval
+  lifecycle, rounding scale, basis, and effect.
+- Quality inspections linked to finalized/non-voided P3.2 tickets with
+  gate/commercial reference consistency validation and pinned spec version.
+- Samples and append-only observations with explicit designated-sample
+  authority, duplicate/conflict handling, and controlled correction/supersession.
+- Deterministic evaluation engine separated from persistence/API, with full
+  inputs/specification/policy snapshots and deduction lines.
+- Decision lifecycle with acceptance, rejection, conditional acceptance,
+  requires-review, authorized override with separate preserved recommendation,
+  reinspection chain, supersession, and voiding.
+- One authoritative decision per ticket; live receiving eligibility also checks
+  ticket status. Migrations 0038, 12 permissions, audit events, bounded queries,
+  idempotency, and share/exclusive lock coordination.
+
+Lifecycles:
+- Specification/policy: `draft -> approved -> active -> retired` (approved may
+  retire directly; retired terminal; new versions required for edits).
+- Inspection: `draft -> sampling -> ready_for_evaluation -> evaluated ->
+  pending_review -> finalized`, plus `superseded`/`voided`.
+- Evaluation: immutable snapshots; correction invalidates current pointer;
+  historical evaluations remain readable; finalization recomputes/verifies.
+- Reinspection/correction: reinspection creates a draft replacement pinning same
+  ticket/spec, supersedes original and deactivates old decision authority;
+  observation correction before finalization supersedes old row with reason;
+  finalized observations are immutable (reinspect/void instead).
+
+### C. Calculation model
+
+Supported policies and exact formulas (see module README for details):
+- `no_deduction` (zero line retained)
+- `moisture_direct_percentage_point`: `net * max(0, observed - ref) / 100`
+- `dry_matter_equivalent`: `deduction = max(0, net - net*(100-observed)/(100-ref))`,
+  ref < 100, no bonus below ref
+- `impurity_percentage`: `basis * observed / 100`, basis `original_net_load` or
+  `remaining_after_previous`
+- `fixed_mass_deduction`: fixed canonical KG amount, explicit basis
+- `packaging_tare`: `packaging_quantity * tare_per_package_kg` on original net
+  load, spec-level only; missing quantity fails; no invented bag count
+
+Percentage points (18=18%), scale <=6, 0..100; binary floats/bools/NaN/Inf/
+percent-suffix/exponent/negative/>100 rejected. Decimal context 28; line
+quantization half-even at policy rounding scale (default 12); exact final
+total/adjusted at scale 12; no premature rounding. Independent vs sequential
+explicit basis; ordered by requirement sequence; stable rule keys; duplicate
+policy/rule rejected. Worked examples: direct 10,000x4/100=400 -> 9,600;
+dry-matter 10,000x82/86=9,534.883720930233 -> deduction 465.116279069767;
+independent 4%+2%=600 -> 9,400; sequential 4% then 2%=592 -> 9,408; packaging
+200x0.05=10 -> with 400 moisture total 410 -> 9,590. Historical stability via
+immutable spec/policy versions and stored JSONB/evaluation/line snapshots.
+
+### D. Database
+
+Migration `0038_procurement_quality_inspection.py` (down_revision `0037`) creates
+10 tables in schema `procurement`, extends `document_sequence` allow-list with
+`quality_inspection`, adds composite org/branch FKs, status/range/positive
+checks, partial unique indexes (active inspection per ticket, non-voided
+reinspection per source, active observation per sample+parameter, one decision
+per inspection, one authoritative decision per ticket, spec/policy code+version
+uniqueness), operational indexes, circular inspection->sample/evaluation FKs
+via ALTER, and 12 frozen permission seeds. Downgrade drops tables/FKs/indexes and
+restores the prior document_sequence constraint and deletes seeded permissions.
+Migration shape script passes. Fresh/mid-revision/populated upgrade evidence is
+CI-authoritative.
+
+### E. APIs and permissions
+
+Endpoints documented in module README (parameters, policies, specifications,
+requirements, inspections, samples, designated sample, observations/correction,
+evaluate, current/listed/detail evaluations, submit-review, finalize, decision,
+reinspect, void, operational inspection views and decisions). Request schemas
+reject unknown fields; responses serialize decimals as strings; lists bounded
+limit<=200 with deterministic ordering; errors are RFC 9457 `procurement.*`
+codes. 12 new org-scoped permissions (registry 119; migration 0038 seeds match
+via contract test). Branch/reference scope validated; foreign IDs return 404.
+
+### F. Concurrency and idempotency
+
+Lock order: active org FOR SHARE -> gate_entry FOR UPDATE -> weighbridge_ticket
+FOR UPDATE -> quality_inspection FOR UPDATE -> spec/policy locks. P3.2 ticket
+void locks gate->ticket; P3.3 evaluation/finalization revalidate actual ticket
+evidence after locks. Finalization recomputes and verifies current evaluation,
+rejecting stale inputs; failed transactions roll back all effects. Policy
+retirement coordinated with spec approval/evaluation via policy row locks and
+non-retired-reference check. Idempotency keys accepted for create, sample,
+observation, correction, evaluation, submit-review, finalize, reinspect, void;
+payload mismatch -> 409 conflict; retries return original resource. PostgreSQL
+concurrency suite covers 11 race/integrity/rollback/decimal cases.
+
+### G. Verification
+
+Local commands/results:
+- `ruff check` and `ruff format --check` on changed source/tests/scripts -> clean.
+- `python scripts/assert_migration_shape.py` on 0038 -> OK.
+- `python -m pytest tests/unit/procurement tests/unit/iam/test_permission_registry.py tests/architecture -q -m 'not db'` -> 99 passed (includes 24 new pure engine tests; full suite to be re-run).
+- `python -m mypy` -> only pre-existing local argon2 import errors; P3.3 code clean.
+- Local PostgreSQL unavailable in Termux; PostgreSQL suites are CI-authoritative.
+
+CI run `51059422050` on commit `d4702f1` (Python 3.12 and 3.14 / PostgreSQL
+17): PENDING at time of writing; update this line with final result/counts.
+
+### H. Changed files
+
+- Migration: `backend/alembic/versions/0038_procurement_quality_inspection.py`;
+  `backend/alembic/env.py` imports quality models.
+- Domain: `procurement/domain/quality_rules.py` (new), `domain/errors.py`.
+- Persistence: `infrastructure/quality_models.py`,
+  `infrastructure/quality_repositories.py` (new), `infrastructure/models.py`
+  (document sequence allow-list), `application/commands/common.py` (`QI` prefix).
+- Application: `application/commands/quality_common.py`,
+  `quality_specifications.py`, `quality_inspections.py` (new),
+  `application/quality_queries.py` (new), `application/dto.py`,
+  `application/permissions.py`.
+- API: `api/schemas.py`, `api/routes.py`.
+- Audit: `platform/audit/catalogue.py`.
+- Tests: `tests/unit/procurement/test_quality_rules.py`,
+  `tests/integration/procurement/test_quality.py`,
+  `tests/concurrency/test_procurement_quality_concurrency.py` (new);
+  `tests/unit/iam/test_permission_registry.py` (12 new codes).
+- Tooling/docs: `scripts/provision_ci_roles.py` (new table grants),
+  `docs/project/STATUS.md`, `OPEN-ISSUES.md`, `PHASE3-GATES.md`,
+  `docs/guides/getting-started.md`, `procurement/README.md`, `REMEDIATION.md`.
+- Unrelated pre-existing working-tree changes preserved and not committed:
+  `.gate-logs/*`, `.gitignore`, alembic 0030/0031, several `scripts/*`, and
+  untracked `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`.
+
+### I. Remaining issues
+
+- No known unresolved P3.3 defects; CI verification pending/finalized below.
+- Architectural assumption: quality tables owned by existing `procurement`
+  module/schema rather than a separate `weighqc` module.
+- P3.1 free-text commercial terms are not executable and require explicit P3.3
+  contract-scoped specifications.
+- Branch-level grant provisioning deferred (ADR-029 / D12 B3); org-scoped
+  capabilities with branch/document consistency enforcement.
+- Pre-handler auth/permission denials are platform access-control events, not
+  P3.3 business-audit events.
+- Deliberately unsupported: arbitrary/executable deduction formulas, automatic
+  averaging of samples, unsupported policy types, multi-product truckload
+  allocation without explicit basis, universal moisture/katoti thresholds,
+  purchase receipts/inventory/lots/payments/AP/GL/tax/settlement, lab/hardware
+  integration, workflow engines, fleet management.
+- P3.4 must enforce current eligibility, stable references, duplicate
+  consumption prevention, supersession/void detection, concurrent invalidation
+  recheck, and immutability after receipt creation.
+
+### J. Git state
+
+Starting commit `cf13686` on `main`. Implementation commits:
+- `c970010` docs(remediation): record P3.3 repository inspection report
+- `80a98d8` feat(procurement): add P3.3 deterministic quality deduction engine
+- `a40104a` feat(procurement): add P3.3 quality schema, services, and API
+- `d4702f1` test(procurement): add P3.3 integration and PostgreSQL concurrency coverage
+
+Current branch `main`, tracking `origin/main`; pushed through `d4702f1`
+(docs fix(es) appended after CI). Remaining uncommitted changes are unrelated
+pre-existing user changes plus documentation updates to be committed next.
+
+### K. Acceptance assessment
+
+- [x] Repository/specs inspected; P3.1/P3.2 integration verified.
+- [x] Quality specifications/parameters implemented; versions preserve history.
+- [x] Inspections/samples/observations with provenance; originals preserved.
+- [x] Deterministic policy selection and evaluation; exact moisture/impurity
+      strategies with explicit bases; composition and duplicate prevention;
+      physical net load unchanged; quality-adjusted quantity separate.
+- [x] Missing observations prevent finalization; acceptance/rejection/conditional/
+      requires-review lifecycle and controlled audited override.
+- [x] Reinspection preserves prior evidence and single authority; historical
+      evaluations reproducible; voided/superseded tickets ineligible; concurrent
+      invalidation/finalization handled; idempotency tested.
+- [x] Org/branch isolation, P1.2 permissions, P1.4 audit integrated.
+- [x] Migration 0038 upgrades/downgrades; PostgreSQL concurrency/integration
+      tests added; existing regression suite unchanged.
+- [ ] Full CI pass — PENDING final run result (replace with evidence).
+- [x] Documentation matches implementation; P3.4 and P3.5 boundaries documented;
+      no receipt/inventory/settlement/accounting functionality implemented.
+
+Overall status: **IMPLEMENTED — CI verification in progress** (update to READY
+FOR INDEPENDENT REVIEW only with green CI evidence; independent acceptance is
+not self-claimed).

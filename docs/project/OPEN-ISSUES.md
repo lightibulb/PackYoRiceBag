@@ -1484,3 +1484,44 @@ with a clear error rather than silently inventing roles.
   and handler checks, but users are not yet restricted to a subset of branches.
 - Remaining gate: independent owner review/acceptance before calling P3.2
   complete. Do not begin P3.3 until explicitly instructed.
+
+
+## P3.3 quality inspection and procurement deductions (2026-12-22)
+
+- IMPLEMENTED; CI verification pending/recorded separately in `REMEDIATION.md`.
+  Migration `0038` adds quality parameters, versioned specifications/policies,
+  inspections, samples, observations, evaluations, deduction lines, and decisions
+  to schema `procurement`, and seeds 12 organization-scoped capabilities
+  (registry total 119). Migration head is 0038.
+- Scope delivered: bounded percentage parameter definitions; versioned quality
+  specifications with thresholds and effective dates; versioned typed deduction
+  policies (no arbitrary formulas); finalized-ticket eligibility validation;
+  reference consistency (supplier/product/contract/PO/line/branch/org); samples
+  with explicit designated-sample selection (no automatic averaging);
+  append-only observations with controlled supersession; deterministic Decimal
+  calculation engine (direct moisture, dry-matter equivalent, impurity
+  percentage with explicit basis, fixed mass, packaging tare, no-deduction);
+  independent/sequential composition; duplicate-rule prevention;
+  reproducible evaluation snapshots; one authoritative decision per ticket;
+  acceptance/rejection/conditional acceptance/override controls; reinspection
+  chain; voiding; idempotency; lock ordering against P3.2 ticket voiding;
+  bounded operational queries; audit/permissions; and P3.4/P3.5 handoff
+  boundaries.
+- Documented boundaries/omissions: quality inspection and deduction tables live
+  in the existing `procurement` module/schema (P0.1 conceptual `weighqc`
+  context is not a separate module in this repository; documented architectural
+  assumption for review); P3.1 free-text commercial terms are not parsed as
+  executable rules (explicit P3.3 contract-scoped specifications bind policy);
+  branch-level grant provisioning remains deferred (ADR-029 / D12 B3);
+  pre-handler auth/permission denials remain platform access-control handling,
+  not P3.3 business-audit events; no purchase receipt/inventory/settlement/
+  payable/accounting/hardware/lab integration; P3.4/P3.5 must implement their
+  own receiving and settlement transactions using the published decision/
+  evaluation handoff contract.
+- Scenario tests cover A–R (standard/direct/dry-matter/multi-deduction/
+  rejection/missing observation/reinspection/historical policy change/ticket
+  voiding/supplier mismatch/cross-organization/multi-product/invalid inputs/
+  concurrent finalization/correction/evaluation race/idempotent retry/packaging
+  duplicate/zero-deduction acceptance), authorization/isolation, audit, bounded
+  queries, and PostgreSQL concurrency. PostgreSQL evidence is CI-authoritative;
+  local Termux has no PostgreSQL.

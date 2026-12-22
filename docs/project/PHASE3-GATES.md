@@ -130,3 +130,29 @@ boundaries documented in `backend/src/pyrb/modules/procurement/README.md`.
 
 See `backend/src/pyrb/modules/procurement/README.md` for the full domain/lifecycle/
 API contract, permission requirements, and P3.3/P3.4 handoff.
+
+
+## P3.3 quality inspection and procurement deductions (2026-12-22)
+
+P3.3 is implemented on top of P3.1/P3.2 with migration **0038**
+(`0038_procurement_quality_inspection.py`). It converts finalized physical
+weighing evidence into a deterministic, quality-adjusted commercial quantity
+and an acceptance decision, without creating receipts, inventory, or payables.
+
+- **Migration 0038** creates `quality_parameter`, `deduction_policy`,
+  `quality_specification`, `quality_specification_requirement`,
+  `quality_inspection`, `quality_sample`, `quality_observation`,
+  `quality_evaluation`, `quality_evaluation_deduction`, and `quality_decision`
+  in schema `procurement`; extends `document_sequence` with
+  `quality_inspection` (`QI-YYYY-NNNNNN`); seeds 12 organization-scoped
+  capabilities (registry total 119). Partial unique indexes enforce one active
+  (non-terminal) inspection per ticket, one non-voided reinspection per source,
+  one active observation per sample+parameter, one evaluation decision per
+  inspection, and one authoritative decision per ticket.
+- **Verification status:** IMPLEMENTED; full CI evidence pending/finalized in
+  `REMEDIATION.md` and `docs/project/STATUS.md`. Documented boundaries: quality
+  tables are owned by the existing `procurement` module/schema (no separate
+  `weighqc` module in this repository); branch grant provisioning deferred
+  (ADR-029 / D12 B3); no P3.4 receiving/P3.5 settlement/inventory/accounting.
+- See `backend/src/pyrb/modules/procurement/README.md` for full model,
+  policy formulas, lifecycles, concurrency, API, audit, and P3.4/P3.5 handoff.
