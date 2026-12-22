@@ -368,10 +368,14 @@ def handle_update_gate_entry(
                 changed.append(field)
         inferred = set(refs) - set(changes)
         for field in inferred:
-            if getattr(gate, field) == refs[field] and field not in changed:
+            if (
+                getattr(gate, field) == refs[field]
+                and field not in changed
+                and merged[field] is None
+                and refs[field] is not None
+            ):
                 # Inference can fill a previously null field (for example PO->contract).
-                if merged[field] is None and refs[field] is not None:
-                    changed.append(field)
+                changed.append(field)
 
     if not changed:
         return gate

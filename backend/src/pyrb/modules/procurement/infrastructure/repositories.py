@@ -403,16 +403,14 @@ class WeighbridgeStationRepository:
     def __init__(self, session: SASession) -> None:
         self._session = session
 
-    def get_in_org(self, station_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeStation | None":
+    def get_in_org(self, station_id: uuid.UUID, org_id: uuid.UUID) -> WeighbridgeStation | None:
         stmt = select(WeighbridgeStation).where(
             WeighbridgeStation.id == station_id,
             WeighbridgeStation.organization_id == org_id,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def get_for_update(
-        self, station_id: uuid.UUID, org_id: uuid.UUID
-    ) -> "WeighbridgeStation | None":
+    def get_for_update(self, station_id: uuid.UUID, org_id: uuid.UUID) -> WeighbridgeStation | None:
         stmt = (
             select(WeighbridgeStation)
             .where(
@@ -424,14 +422,14 @@ class WeighbridgeStationRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def get_by_code(self, org_id: uuid.UUID, code: str) -> "WeighbridgeStation | None":
+    def get_by_code(self, org_id: uuid.UUID, code: str) -> WeighbridgeStation | None:
         stmt = select(WeighbridgeStation).where(
             WeighbridgeStation.organization_id == org_id,
             WeighbridgeStation.code == code,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def add(self, row: "WeighbridgeStation") -> None:
+    def add(self, row: WeighbridgeStation) -> None:
         self._session.add(row)
 
     def list_in_org(
@@ -443,7 +441,7 @@ class WeighbridgeStationRepository:
         code: str | None = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> list["WeighbridgeStation"]:
+    ) -> list[WeighbridgeStation]:
         stmt: Select[Any] = select(WeighbridgeStation).where(
             WeighbridgeStation.organization_id == org_id
         )
@@ -462,14 +460,14 @@ class GateEntryRepository:
     def __init__(self, session: SASession) -> None:
         self._session = session
 
-    def get_in_org(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> "GateEntry | None":
+    def get_in_org(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> GateEntry | None:
         stmt = select(GateEntry).where(
             GateEntry.id == gate_entry_id,
             GateEntry.organization_id == org_id,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def get_for_update(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> "GateEntry | None":
+    def get_for_update(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> GateEntry | None:
         stmt = (
             select(GateEntry)
             .where(
@@ -486,7 +484,7 @@ class GateEntryRepository:
         org_id: uuid.UUID,
         branch_id: uuid.UUID,
         vehicle_registration_normalized: str,
-    ) -> "GateEntry | None":
+    ) -> GateEntry | None:
         stmt = select(GateEntry).where(
             GateEntry.organization_id == org_id,
             GateEntry.branch_id == branch_id,
@@ -495,7 +493,7 @@ class GateEntryRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def add(self, row: "GateEntry") -> None:
+    def add(self, row: GateEntry) -> None:
         self._session.add(row)
 
     def list_in_org(
@@ -515,7 +513,7 @@ class GateEntryRepository:
         arrival_to: Any = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> list["GateEntry"]:
+    ) -> list[GateEntry]:
         stmt: Select[Any] = select(GateEntry).where(GateEntry.organization_id == org_id)
         if branch_id is not None:
             stmt = stmt.where(GateEntry.branch_id == branch_id)
@@ -552,7 +550,7 @@ class GateEntryRepository:
         branch_id: uuid.UUID | None = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> list["GateEntry"]:
+    ) -> list[GateEntry]:
         """Departed or cancelled visits without a currently finalized ticket."""
         finalized_exists = (
             select(WeighbridgeTicket.id)
@@ -579,14 +577,14 @@ class WeighbridgeTicketRepository:
     def __init__(self, session: SASession) -> None:
         self._session = session
 
-    def get_in_org(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeTicket | None":
+    def get_in_org(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> WeighbridgeTicket | None:
         stmt = select(WeighbridgeTicket).where(
             WeighbridgeTicket.id == ticket_id,
             WeighbridgeTicket.organization_id == org_id,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def get_for_update(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeTicket | None":
+    def get_for_update(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> WeighbridgeTicket | None:
         stmt = (
             select(WeighbridgeTicket)
             .where(
@@ -600,7 +598,7 @@ class WeighbridgeTicketRepository:
 
     def active_for_gate_entry(
         self, gate_entry_id: uuid.UUID, org_id: uuid.UUID
-    ) -> "WeighbridgeTicket | None":
+    ) -> WeighbridgeTicket | None:
         stmt = select(WeighbridgeTicket).where(
             WeighbridgeTicket.organization_id == org_id,
             WeighbridgeTicket.gate_entry_id == gate_entry_id,
@@ -610,14 +608,14 @@ class WeighbridgeTicketRepository:
 
     def replacement_for_source(
         self, source_ticket_id: uuid.UUID, org_id: uuid.UUID
-    ) -> "WeighbridgeTicket | None":
+    ) -> WeighbridgeTicket | None:
         stmt = select(WeighbridgeTicket).where(
             WeighbridgeTicket.organization_id == org_id,
             WeighbridgeTicket.replaces_ticket_id == source_ticket_id,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def add(self, row: "WeighbridgeTicket") -> None:
+    def add(self, row: WeighbridgeTicket) -> None:
         self._session.add(row)
 
     def list_in_org(
@@ -642,7 +640,7 @@ class WeighbridgeTicketRepository:
         voided_to: Any = None,
         limit: int = 50,
         offset: int = 0,
-    ) -> list["WeighbridgeTicket"]:
+    ) -> list[WeighbridgeTicket]:
         stmt: Select[Any] = (
             select(WeighbridgeTicket)
             .join(
@@ -695,14 +693,14 @@ class WeighmentEventRepository:
     def __init__(self, session: SASession) -> None:
         self._session = session
 
-    def get_in_org(self, event_id: uuid.UUID, org_id: uuid.UUID) -> "WeighmentEvent | None":
+    def get_in_org(self, event_id: uuid.UUID, org_id: uuid.UUID) -> WeighmentEvent | None:
         stmt = select(WeighmentEvent).where(
             WeighmentEvent.id == event_id,
             WeighmentEvent.organization_id == org_id,
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def list_for_ticket(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> list["WeighmentEvent"]:
+    def list_for_ticket(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> list[WeighmentEvent]:
         stmt = (
             select(WeighmentEvent)
             .where(
@@ -715,7 +713,7 @@ class WeighmentEventRepository:
 
     def get_in_ticket(
         self, event_id: uuid.UUID, ticket_id: uuid.UUID, org_id: uuid.UUID
-    ) -> "WeighmentEvent | None":
+    ) -> WeighmentEvent | None:
         stmt = select(WeighmentEvent).where(
             WeighmentEvent.id == event_id,
             WeighmentEvent.ticket_id == ticket_id,
@@ -725,7 +723,7 @@ class WeighmentEventRepository:
 
     def active_for_role(
         self, ticket_id: uuid.UUID, role: str, org_id: uuid.UUID
-    ) -> "WeighmentEvent | None":
+    ) -> WeighmentEvent | None:
         stmt = select(WeighmentEvent).where(
             WeighmentEvent.ticket_id == ticket_id,
             WeighmentEvent.measurement_role == role,
@@ -749,5 +747,5 @@ class WeighmentEventRepository:
         )
         return int(self._session.execute(stmt).scalar_one()) + 1
 
-    def add(self, row: "WeighmentEvent") -> None:
+    def add(self, row: WeighmentEvent) -> None:
         self._session.add(row)

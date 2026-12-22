@@ -22,11 +22,12 @@ from pyrb.modules.procurement.api import schemas
 from pyrb.modules.procurement.application import permissions as perms
 from pyrb.modules.procurement.application import queries
 from pyrb.modules.procurement.application.commands import (
+    contracts,
     gate_entries,
+    purchase_orders,
     stations,
     tickets,
 )
-from pyrb.modules.procurement.application.commands import contracts, purchase_orders
 from pyrb.platform.db import session_dependency
 
 router = APIRouter(prefix="/api/v1/procurement", tags=["procurement"])

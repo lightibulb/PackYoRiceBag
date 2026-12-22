@@ -390,7 +390,7 @@ class GateEntryResponse(BaseModel):
 class GateEntryDetailResponse(BaseModel):
     gate_entry: GateEntryResponse
     ticket: TicketResponse | None = None
-    measurements: list["MeasurementResponse"] = []
+    measurements: list[MeasurementResponse] = []
 
 
 # --- P3.2: weighbridge ticket and measurement schemas ---

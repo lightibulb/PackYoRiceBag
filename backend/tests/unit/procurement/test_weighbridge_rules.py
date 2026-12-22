@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -11,9 +10,7 @@ from pyrb.modules.procurement.domain.errors import (
     InvalidMeasurementPairError,
     InvalidTransitionError,
     InvalidVehicleError,
-    MeasurementUnitIncompatibleError,
     ProcurementInvalidError,
-    ProcurementReferenceInvalidError,
     WeightInvalidError,
 )
 from pyrb.modules.procurement.domain.weighbridge_rules import (
@@ -35,8 +32,8 @@ from pyrb.modules.procurement.domain.weighbridge_rules import (
     assert_transition,
     canonical_weight,
     compute_net_load,
-    normalize_station_code,
     normalize_optional_vehicle_registration,
+    normalize_station_code,
     normalize_vehicle_registration,
     ticket_status_for_active_roles,
     validate_weight,

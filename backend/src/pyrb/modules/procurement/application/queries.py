@@ -40,14 +40,6 @@ from pyrb.modules.procurement.domain.errors import (
     WeighbridgeTicketNotFoundError,
 )
 from pyrb.modules.procurement.domain.rules import CONTRACT_STATUSES, PO_STATUSES
-from pyrb.modules.procurement.domain.weighbridge_rules import (
-    GATE_ENTRY_STATUS_CANCELLED,
-    GATE_ENTRY_STATUS_DEPARTED,
-    MEASUREMENT_ROLE_EMPTY,
-    MEASUREMENT_ROLE_LOADED,
-    TICKET_STATUS_FINALIZED,
-    TICKET_STATUS_VOIDED,
-)
 from pyrb.modules.procurement.infrastructure.models import (
     Contract,
     ContractLine,
@@ -57,9 +49,7 @@ from pyrb.modules.procurement.infrastructure.models import (
 from pyrb.modules.procurement.infrastructure.repositories import (
     ContractLineRepository,
     ContractRepository,
-    DocumentSequenceRepository,
     GateEntryRepository,
-    IdempotencyRepository,
     PurchaseOrderLineRepository,
     PurchaseOrderRepository,
     WeighbridgeStationRepository,

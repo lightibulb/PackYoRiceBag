@@ -9,9 +9,8 @@ ownership.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime
 from decimal import Decimal
-from threading import Barrier, Thread
 from uuid import UUID
 
 import pytest
@@ -29,12 +28,7 @@ from pyrb.modules.mdm.infrastructure.uom_models import UnitOfMeasure
 from pyrb.modules.org.infrastructure.models import Branch, Organization
 from pyrb.modules.procurement.application import permissions as pperms
 from pyrb.modules.procurement.infrastructure.models import (
-    Contract,
     PurchaseOrder,
-)
-from pyrb.modules.procurement.infrastructure.repositories import (
-    ContractRepository,
-    PurchaseOrderRepository,
 )
 from pyrb.modules.procurement.infrastructure.weighbridge_models import (
     GateEntry,
@@ -460,7 +454,7 @@ def test_scenario_c_incorrect_measurement_reweigh(db_settings, db_engine) -> Non
     _record_measurement(client, seed, ticket_id, "loaded", "18000")  # incorrect
     _record_measurement(client, seed, ticket_id, "empty", "8000")
     events_before = _db_events(seed["factory"], ticket_id)
-    loaded_before = [e for e in events_before if e.measurement_role == "loaded"][0]
+    loaded_before = next(e for e in events_before if e.measurement_role == "loaded")
     # Supervisor reweighs the loaded side with a reason.
     r = client.post(
         f"/api/v1/procurement/tickets/{ticket_id}/reweigh",
@@ -598,7 +592,7 @@ def test_scenario_i_supplier_mismatch(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     client = _client(db_settings, seed["weigher"])
     # Gate entry references supplier A but PO belongs to supplier B.
-    contract_id, po_id, line_id = _approved_po(seed, supplier_id=seed["supplier_b_id"])
+    _contract_id, po_id, _line_id = _approved_po(seed, supplier_id=seed["supplier_b_id"])
     r = client.post(
         "/api/v1/procurement/gate-entries",
         params=_params(seed),
@@ -618,11 +612,6 @@ def _approved_po(seed, *, supplier_id):
     """Create an approved contract + PO linked to supplier_id via direct commands."""
     from pyrb.modules.iam.domain.authorization import AuthorizationContext
     from pyrb.modules.procurement.application.commands import contracts, purchase_orders
-    from pyrb.modules.procurement.domain.rules import (
-        CONTRACT_STATUS_APPROVED,
-        PO_STATUS_ISSUED,
-        assert_transition,
-    )
 
     factory = seed["factory"]
     org_id = seed["org_id"]
@@ -890,7 +879,6 @@ def test_void_and_replacement_ticket(db_settings, db_engine) -> None:
         headers={"Idempotency-Key": f"wt-{uuid7()}"},
     )
     assert r.status_code == 201, r.text
-    replacement_id = UUID(r.json()["id"])
     assert r.json()["replaces_ticket_id"] == str(ticket_id)
     # Second replacement for same source rejected.
     r2 = client.post(

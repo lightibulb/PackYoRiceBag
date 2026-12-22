@@ -23,7 +23,6 @@ from pyrb.modules.procurement.domain.errors import (
     ActiveTicketConflictError,
     GateEntryNotFoundError,
     IdempotencyConflictError,
-    InvalidMeasurementPairError,
     InvalidTransitionError,
     MeasurementMissingError,
     MeasurementNotFoundError,
@@ -42,21 +41,19 @@ from pyrb.modules.procurement.domain.rules import normalize_required_text
 from pyrb.modules.procurement.domain.weighbridge_rules import (
     GATE_ENTRY_STATUS_DEPARTED,
     GATE_ENTRY_STATUS_REGISTERED,
-    GATE_ENTRY_STATUS_WEIGHMENT_COMPLETED,
     GATE_ENTRY_STATUS_WEIGHING,
+    GATE_ENTRY_STATUS_WEIGHMENT_COMPLETED,
     MASS_CANONICAL_UNIT_CODE,
     MEASUREMENT_ROLE_EMPTY,
     MEASUREMENT_ROLE_LOADED,
     MEASUREMENT_ROLES,
     TICKET_STATUS_FINALIZED,
-    TICKET_STATUS_FIRST_WEIGHMENT,
     TICKET_STATUS_OPEN,
-    TICKET_STATUS_READY,
     TICKET_STATUS_VOIDED,
     TICKET_TRANSITIONS,
+    assert_transition,
     canonical_weight,
     compute_net_load,
-    assert_transition,
     ticket_status_for_active_roles,
     validate_weight,
 )
@@ -76,7 +73,6 @@ from pyrb.platform.audit.catalogue import (
     CATEGORY_BUSINESS,
     PROCUREMENT_WEIGHBRIDGE_TICKET_CREATED,
     PROCUREMENT_WEIGHBRIDGE_TICKET_FINALIZED,
-    PROCUREMENT_WEIGHBRIDGE_TICKET_REPLACEMENT_CREATED,
     PROCUREMENT_WEIGHBRIDGE_TICKET_VOIDED,
     PROCUREMENT_WEIGHMENT_RECORDED,
     PROCUREMENT_WEIGHMENT_REWEIGHED,
@@ -138,7 +134,6 @@ def _locked_ticket(
 def _locked_gate(
     session: SASession, context: AuthorizationContext, gate_entry_id: uuid.UUID
 ) -> Any:
-    from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
 
     gate = GateEntryRepository(session).get_for_update(gate_entry_id, context.org_id)
     if gate is None:
@@ -361,8 +356,6 @@ def handle_record_measurement(
     active_roles = WeighmentEventRepository(session).active_roles(ticket.id, org_id)
     ticket.status = ticket_status_for_active_roles(active_roles)
 
-    from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
-
     gate = GateEntryRepository(session).get_in_org(ticket.gate_entry_id, org_id)
     if gate is not None and gate.status == GATE_ENTRY_STATUS_REGISTERED:
         gate.status = GATE_ENTRY_STATUS_WEIGHING
@@ -582,7 +575,8 @@ def handle_finalize_ticket(
     empty_event = WeighmentEventRepository(session).active_for_role(
         ticket.id, MEASUREMENT_ROLE_EMPTY, org_id
     )
-    assert loaded_event is not None and empty_event is not None
+    if loaded_event is None or empty_event is None:
+        raise MeasurementMissingError()
 
     net = compute_net_load(loaded_event.canonical_weight, empty_event.canonical_weight)
 
@@ -597,8 +591,6 @@ def handle_finalize_ticket(
     ticket.finalized_by_id = context.user_id
     ticket.updated_by_id = context.user_id
     ticket.version += 1
-
-    from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
 
     gate = GateEntryRepository(session).get_in_org(ticket.gate_entry_id, org_id)
     if gate is not None and gate.status in (

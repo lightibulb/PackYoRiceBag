@@ -6,7 +6,7 @@ interleaving-independent invariants. No simulation; real concurrent connections.
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from decimal import Decimal
 from threading import Barrier, Thread
 
@@ -203,20 +203,11 @@ def _run_together(calls):
     return results
 
 
-def _one_ok_and_rest_conflict(results, expected_ok=1):
-    outcomes = sorted(kind for kind, _ in results)
-    errors = [exc for kind, exc in results if kind == "error"]
-    assert len([k for k in outcomes if k == "ok"]) == expected_ok, results
-    assert len(errors) == len(calls) - expected_ok if False else True
-    return errors
-
-
 # --- Concurrent gate-entry creation for the same vehicle ---
 
 
 def test_concurrent_gate_entry_same_vehicle_only_one_active(db_engine) -> None:
     seed = _seed(db_engine)
-    station_id = _station(seed)
 
     def create():
         session = seed["factory"]()

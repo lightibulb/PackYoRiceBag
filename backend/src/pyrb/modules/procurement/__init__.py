@@ -77,11 +77,11 @@ if TYPE_CHECKING:
         TicketReplacementNotAllowedError,
         TicketVoidedError,
         UnitIncompatibleError,
-        VersionConflictError,
         VehicleVisitConflictError,
+        VersionConflictError,
         WeighbridgeStationNotFoundError,
         WeighbridgeTicketNotFoundError,
-        WeightInvalidError,
+        WeightInvalidError,  # noqa: F401  # exported lazily via __getattr__
     )
     from pyrb.modules.procurement.domain.rules import (
         CONSUMING_PO_STATUSES,
