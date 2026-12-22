@@ -316,13 +316,17 @@ def handle_update_gate_entry(
             gate.vehicle_type = cleaned
             changed.append("vehicle_type")
     if "trailer_registration" in changes:
-        display, normalized = normalize_optional_vehicle_registration(
-            changes["trailer_registration"]
-        )
-        if display != gate.trailer_registration:
+        value = changes["trailer_registration"]
+        if value is None:
+            gate.trailer_registration = None
+            gate.trailer_registration_normalized = None
+        else:
+            display, normalized = normalize_vehicle_registration(
+                value, field="trailer_registration"
+            )
             gate.trailer_registration = display
             gate.trailer_registration_normalized = normalized
-            changed.append("trailer_registration")
+        changed.append("trailer_registration")
 
     if "transporter_party_id" in changes:
         value = changes["transporter_party_id"]
