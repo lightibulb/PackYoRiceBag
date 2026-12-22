@@ -382,10 +382,12 @@ atomically under `CATEGORY_BUSINESS`.
 
 ## Quality inspection and procurement deductions (P3.3)
 
-Migration 0038 adds quality parameters, versioned specifications, versioned
+Migrations 0038-0040 add quality parameters, versioned specifications, versioned
 deduction policies, inspections, samples, observations, evaluations, deduction
-lines, and decisions to schema `procurement`, and seeds 12 organization-scoped
-capabilities (`procurement:quality_specifications.*`,
+lines, and decisions to schema `procurement`; add designation-reason provenance
+and database immutability/append-only guards (0039); and align the active
+inspection unique index with pre-finalization reinspection (0040). They seed 12
+organization-scoped capabilities (`procurement:quality_specifications.*`,
 `procurement:quality_inspections.*`, `procurement:quality_operations.read`).
 After `python -m alembic upgrade head`, re-run `python scripts/provision_ci_roles.py`
 as owner and re-run the org-admin bootstrap so new capabilities attach to

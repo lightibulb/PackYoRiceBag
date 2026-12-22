@@ -134,8 +134,9 @@ API contract, permission requirements, and P3.3/P3.4 handoff.
 
 ## P3.3 quality inspection and procurement deductions (2026-12-22)
 
-P3.3 is implemented on top of P3.1/P3.2 with migration **0038**
-(`0038_procurement_quality_inspection.py`). It converts finalized physical
+P3.3 is implemented on top of P3.1/P3.2 with migrations **0038**, **0039**,
+and **0040** (quality tables, integrity guards/designation reason, and
+reinspection active-inspection index correction). It converts finalized physical
 weighing evidence into a deterministic, quality-adjusted commercial quantity
 and an acceptance decision, without creating receipts, inventory, or payables.
 
@@ -149,15 +150,20 @@ and an acceptance decision, without creating receipts, inventory, or payables.
   (non-terminal) inspection per ticket, one non-voided reinspection per source,
   one active observation per sample+parameter, one evaluation decision per
   inspection, and one authoritative decision per ticket.
-- **Verification status:** **CI-GREEN; independent owner review pending.** CI
-  run `51070538914` on commit `681fe2f` passed Python 3.12 and 3.14 /
-  PostgreSQL 17: 566 unit/architecture, 506 integration/db, 86 concurrency, 5
-  legacy-upgrade, marker-union gate 1153/1153 executed, 0 skipped/xfailed
-  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
-  role probe, fresh/mid-revision/populated migrations, OpenAPI export all
-  passed). Documented boundaries: quality tables are owned by the existing
+- **Verification status:** **CI-GREEN after verification remediation;
+  independent owner review pending.** CI run `51163424450` on commit `92baaae`
+  passed Python 3.12 and 3.14 / PostgreSQL 17: 567 unit/architecture, 519
+  integration/db, 90 concurrency, 5 legacy-upgrade, marker-union gate 1171/1171
+  executed, 0 skipped/xfailed (format, lint, mypy, import-linter, bandit,
+  dependency audit, least-privilege role probe, fresh/mid-revision/populated
+  migrations, OpenAPI export all passed). Migration 0039 adds database
+  immutability/append-only triggers and designation reason; 0040 fixes the
+  pre-finalization reinspection unique-index predicate. Documented boundaries:
+  percentage-point bounded quality model; packaging evidence fails closed with
+  422; inherited P1.2 no-SoD rule; quality tables are owned by the existing
   `procurement` module/schema (no separate `weighqc` module in this repository);
-  branch grant provisioning deferred (ADR-029 / D12 B3); no P3.4
-  receiving/P3.5 settlement/inventory/accounting.
+  branch grant provisioning deferred (ADR-029 / D12 B3); pre-handler auth
+  denials are platform audit events; no P3.4 receiving/P3.5
+  settlement/inventory/accounting.
 - See `backend/src/pyrb/modules/procurement/README.md` for full model,
   policy formulas, lifecycles, concurrency, API, audit, and P3.4/P3.5 handoff.

@@ -1488,16 +1488,16 @@ with a clear error rather than silently inventing roles.
 
 ## P3.3 quality inspection and procurement deductions (2026-12-22)
 
-- CI-GREEN, independent owner review/acceptance pending. CI run `51070538914` on
-  commit `681fe2f` passed Python 3.12 and 3.14 / PostgreSQL 17: 566
-  unit/architecture, 506 integration/db, 86 concurrency, 5 legacy-upgrade,
-  marker-union gate 1153/1153 executed, 0 skipped/xfailed (format, lint, mypy,
-  import-linter, bandit, dependency audit, least-privilege role probe,
-  fresh/mid-revision/populated migrations, OpenAPI export all passed).
-  Migration `0038` adds quality parameters, versioned specifications/policies,
-  inspections, samples, observations, evaluations, deduction lines, and decisions
-  to schema `procurement`, and seeds 12 organization-scoped capabilities
-  (registry total 119). Migration head is 0038.
+- CI-GREEN after verification remediation, independent owner review/acceptance
+  pending. CI run `51163424450` on commit `92baaae` passed Python 3.12 and 3.14 /
+  PostgreSQL 17: 567 unit/architecture, 519 integration/db, 90 concurrency, 5
+  legacy-upgrade, marker-union gate 1171/1171 executed, 0 skipped/xfailed
+  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
+  role probe, fresh/mid-revision/populated migrations, OpenAPI export all
+  passed). Migrations `0038` (quality tables + 12 organization-scoped
+  capabilities; registry total 119), `0039` (designation reason + DB
+  immutability/append-only triggers), and `0040` (pre-finalization reinspection
+  unique-index predicate) are applied. Migration head is 0040.
 - Scope delivered: bounded percentage parameter definitions; versioned quality
   specifications with thresholds and effective dates; versioned typed deduction
   policies (no arbitrary formulas); finalized-ticket eligibility validation;

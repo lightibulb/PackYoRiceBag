@@ -7,24 +7,26 @@
   implemented and CI-green, independent review pending; P3.2 gate entry and
   weighbridge operations implemented (migration 0037) and CI-green on real
   PostgreSQL, independent review pending; P3.3 quality inspection and
-  procurement deductions implemented (migration 0038) and CI-green on real
-  PostgreSQL, independent review pending; D11 deployment artifacts complete,
+  procurement deductions implemented (migrations 0038-0040, verification
+  remediated) and CI-green on real PostgreSQL, independent review pending; D11
+  deployment artifacts complete,
   live HTTPS verification pending deployment.**
-- **Migration head:** **0040** (`0040_procurement_quality_reinspection_index.py`).
+- **Migration head:** **0040** (`0040_procurement_quality_reinspection_index.py`; 0039 adds quality integrity triggers/designation reason, 0040 narrows reinspection active-inspection index).
 - **Permission registry:** **119** capabilities: 112 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities and
   migration 0038 seeds 12 P3.3 quality capabilities (specifications, inspections,
   evaluation, decisions, operations read).
-- **Latest full-suite CI evidence:** run `51070538914` on commit `681fe2f` —
-  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.3 quality inspection and
-  procurement deductions): 566 unit/architecture, 506 integration/db, 86
-  concurrency, 5 legacy-upgrade, marker-union gate 1153/1153 executed, 0
-  skipped/xfailed (format, lint, mypy, import-linter, bandit, dependency audit,
-  least-privilege role probe, fresh/mid-revision/populated migrations, OpenAPI
-  export all passed). Prior P3.2 full-suite green: run `51025806405` on `4746ef7`
-  (542/478/75/5, marker-union 1090/1090); prior green `50985119130` on `cbf579b`
-  (537/466/72/5). Prior P3.1 full-suite green: run `50853866212` on `dfb510e`
-  (and P3.1 evidence run `50855631573` on `4c1d333`). These runs are
+- **Latest full-suite CI evidence:** run `51163424450` on commit `92baaae` —
+  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.3 verification
+  remediation): 567 unit/architecture, 519 integration/db, 90 concurrency, 5
+  legacy-upgrade, marker-union gate 1171/1171 executed, 0 skipped/xfailed
+  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
+  role probe, fresh/mid-revision/populated migrations, OpenAPI export all
+  passed). Prior P3.3 green: run `51070538914` on `681fe2f` (566/506/86/5,
+  marker-union 1153/1153). Prior P3.2 full-suite green: run `51025806405` on
+  `4746ef7` (542/478/75/5, marker-union 1090/1090); prior green `50985119130` on
+  `cbf579b` (537/466/72/5). Prior P3.1 full-suite green: run `50853866212` on
+  `dfb510e` (and P3.1 evidence run `50855631573` on `4c1d333`). These runs are
   CI-authoritative; DB tests remain not runnable in this Termux environment.
 - **Deployment status:** **deployment artifacts complete; live HTTPS verification
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,

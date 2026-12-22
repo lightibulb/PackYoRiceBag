@@ -910,9 +910,27 @@ Starting commit `cf13686` on `main`. Implementation commits:
 - `5effd7f` test(architecture): pin 0038 migration to frozen-literal contract
 - `f62fbaa` fix(procurement): flush inspection evidence before readiness; stabilize create idempotency
 - `681fe2f` fix(procurement): canonicalize evaluation snapshot numeric scale
+- `688efd3` docs(remediation): record P3.3 CI-green evidence and READY FOR INDEPENDENT REVIEW
+- `40390a6` docs(remediation): record P3.3 verification findings and proposed fixes
+- `b8fdd33` fix(procurement): require active quality documents for new evaluations
+- `8dfe2a8` fix(procurement): allow draft retire to clear policy-retirement deadlock
+- `b14ae59` fix(procurement): validate inspection product against PO and contract lines
+- `d89cc41` fix(procurement): report specification requirement count on get/approve/activate
+- `37089b4` fix(procurement): block parameter deactivation while referenced by active specs
+- `0e971ea` fix(procurement): include finalized requires_review decisions in review queue
+- `1cf4293` fix(procurement): deactivate authoritative quality decision when ticket is voided
+- `ebbdef8` fix(procurement): include retire reason in quality audit metadata
+- `54a02ad` fix(procurement): support explicit product resolution for visits without product reference
+- `0e04436` fix(procurement): add DB immutability and append-only quality evidence guards (migration 0039)
+- `fb68324` fix(procurement): snapshot measurement provenance and sample selection reason
+- `2fd01a1` fix(procurement): explicit reinspection term adoption and conditional approver metadata
+- `68dd019` fix(procurement): translate flush-time quality integrity errors
+- `af19e8d` docs(procurement): document bounded quality model and explicit boundaries
+- `803db35`, `fdb2f46`, `edde357`, `d917b32`, `86b5e55`, `fd37de6` test/fix coverage + trigger/void corrections
+- `92baaae` fix(procurement): allow evaluated source reinspection replacement draft under unique index (migration 0040)
 
-Current branch `main`, tracking `origin/main`; pushed through `681fe2f` plus the
-final evidence documentation commit.
+Current branch `main`, tracking `origin/main`; pushed through `92baaae` plus the
+final remediation-evidence documentation commit.
 Remaining uncommitted changes are unrelated pre-existing user changes only.
 
 ### K. Acceptance assessment
@@ -929,12 +947,13 @@ Remaining uncommitted changes are unrelated pre-existing user changes only.
       evaluations reproducible; voided/superseded tickets ineligible; concurrent
       invalidation/finalization handled; idempotency tested.
 - [x] Org/branch isolation, P1.2 permissions, P1.4 audit integrated.
-- [x] Migration 0038 upgrades/downgrades; PostgreSQL concurrency/integration
-      tests added; existing regression suite unchanged.
-- [x] Full CI pass — CI run `51070538914` on commit `681fe2f`: success on
-      Python 3.12 and 3.14 / PostgreSQL 17 with 566 unit/architecture, 506
-      integration/db, 86 concurrency, 5 legacy-upgrade, marker-union gate
-      1153/1153 executed, 0 skipped/xfailed.
+- [x] Migrations 0038/0039/0040 upgrade/downgrade; PostgreSQL
+      concurrency/integration tests strengthened; existing regression suite
+      unchanged except migration-head pin updates justified by forward migrations.
+- [x] Full CI pass — CI run `51163424450` on commit `92baaae`: success on
+      Python 3.12 and 3.14 / PostgreSQL 17 with 567 unit/architecture, 519
+      integration/db, 90 concurrency, 5 legacy-upgrade, marker-union gate
+      1171/1171 executed, 0 skipped/xfailed.
 - [x] Documentation matches implementation; P3.4 and P3.5 boundaries documented;
       no receipt/inventory/settlement/accounting functionality implemented.
 
@@ -957,21 +976,63 @@ status updated as each finding is verified and committed.
 
 | ID | Verification finding | Proposed fix | Status |
 |---|---|---|---|
-| V1 | New evaluations allowed against retired specification/policy | Require active spec/policy for new evaluations; preserve pinned versions for finalization of already-evaluated inspections; update docs/tests | PENDING |
-| V2 | Draft specification cannot be discarded but blocks policy retirement | Allow draft -> retired for specifications/policies with reason; test draft retire then policy retire; docs | PENDING |
-| V3 | Product can contradict linked PO/contract lines when gate expected product set | Validate resolved/expected product against PO/contract lines (and variant via shared reference rule); test | PENDING |
-| V4 | `requirement_count` reports 0 from get/approve/activate | Compute count in `get_specification`; test approve/activate/get responses | PENDING |
-| V5 | Deactivating a quality parameter orphans active/draft specs and blocks observations | Block deactivation while referenced by non-retired specification with explicit 409; test | PENDING |
-| V6 | Finalized `requires_review` decision invisible to requires-review operational view | Include finalized decisions with outcome `requires_review` in view; test | PENDING |
-| V7 | Ticket void leaves quality decision `is_authoritative=true` | In P3.2 ticket-void transaction, deactivate authoritative decision and record metadata; update Scenario I test | PENDING |
-| V8 | Spec/policy retire reason missing from audit metadata | Add reason metadata to retire audit events; test | PENDING |
-| V9 | Quality model breadth (mass impurity, units/dimension/product categories/parameter revision) | Document explicit bounded percentage-point model and unsupported-kind rejection in module README; keep schema bounded | PENDING |
-| V10 | Missing packaging evidence returns 422 rather than review; tare not P2.3-UoM | Document explicit fail-closed behavior (no invented bag count/zero adjustment) and canonical-KG tare convention; keep integrity boundary | PENDING |
-| V11 | Evaluation snapshot lacks original loaded/empty measurement evidence; selection reason only in audit | Store loaded/empty original weight/unit/factor/canonical snapshots in evaluation inputs; persist designation reason on inspection (migration 0039) and include in inputs; test | PENDING |
-| V12 | No explicit operation/procedure to adopt revised contract terms on existing inspection | Document controlled void + new inspection procedure; reinspection preserves pinned spec; add docs note and test if needed | PENDING |
-| V13 | Unknown product on unscheduled visit cannot be explicitly resolved | Allow explicit active product/variant on inspection creation only when gate/commitment has no product reference; validate and test | PENDING |
-| V14 | Override/conditional acceptance lacks approver metadata/SoD definition | Record approver metadata for conditional acceptance; document inherited P1.2 no-SoD rule; test conditional metadata | PENDING |
-| V15 | Approved spec/policy/requirement immutability is application-only | Add forward migration 0039 DB triggers guarding historical document immutability, draft-only requirements, parameter definition immutability, observation/decision allowed updates, append-only evidence; tests | PENDING |
-| V16 | Flush-time `IntegrityError` paths not translated | Translate flush constraint failures in observation/evaluation/reinspection handlers to domain errors; tests | PENDING |
-| V17 | Test coverage gaps (unit rounding/lifecycle, integration void/submit-review/retire/requirements/pagination/auth, concurrency evaluation/finalization-vs-reinspection/policy-retirement) | Add missing unit/integration/PostgreSQL concurrency tests; update regression head pins only where justified | PENDING |
-| V18 | Inherited limitations (ADR-029 branch grant provisioning, pre-handler auth audit, free-text contract terms) | Keep documented boundaries; verify docs are explicit and consistent across README/OPEN-ISSUES/REMEDIATION | PENDING |
+| V1 | New evaluations allowed against retired specification/policy | Active spec/policy required for new evaluations; evaluated inspections finalize from pinned immutable versions; docs/tests updated | FIXED `b8fdd33` |
+| V2 | Draft specification cannot be discarded but blocks policy retirement | Draft -> retired allowed for specs/policies with reason; test confirms draft retire clears policy-retirement block | FIXED `8dfe2a8` |
+| V3 | Product can contradict linked PO/contract lines when gate expected product set | Resolved/expected product validated against PO and contract lines; test | FIXED `b14ae59` |
+| V4 | `requirement_count` reports 0 from get/approve/activate | Count computed in `get_specification`; approve/activate/get tests | FIXED `d89cc41` |
+| V5 | Deactivating a quality parameter orphans active/draft specs and blocks observations | Deactivation blocked while referenced by non-retired spec (`quality_parameter_in_use` 409); test | FIXED `37089b4` |
+| V6 | Finalized `requires_review` decision invisible to requires-review operational view | `requires_review` view includes pending_review and finalized requires_review decisions; test | FIXED `0e971ea` |
+| V7 | Ticket void leaves quality decision `is_authoritative=true` | P3.2 ticket void locks and deactivates authoritative decision in same transaction; Scenario I + concurrency tests; lookup fixed in `fd37de6` | FIXED `1cf4293` |
+| V8 | Spec/policy retire reason missing from audit metadata | Retire reason included in spec/policy retire audit metadata; test | FIXED `ebbdef8` |
+| V9 | Quality model breadth (mass impurity, units/dimension/product categories/parameter revision) | Deliberate bounded percentage-point model and unsupported-kind rejection documented in README/OPEN-ISSUES/getting-started | FIXED `af19e8d` |
+| V10 | Missing packaging evidence returns 422 rather than review; tare not P2.3-UoM | Fail-closed 422 packaging-evidence behavior and canonical-KG tare convention explicitly documented | FIXED `af19e8d` |
+| V11 | Evaluation snapshot lacks original loaded/empty measurement evidence; selection reason only in audit | Migration 0039 adds `designated_sample_reason`; evaluation inputs include loaded/empty weight/unit/factor/canonical snapshots and designation reason; tests | FIXED `fb68324`, `0e04436` |
+| V12 | No explicit operation/procedure to adopt revised contract terms on existing inspection | Reinspection accepts explicit active `specification_id` to adopt revised terms; documented void+new alternative; test | FIXED `2fd01a1` |
+| V13 | Unknown product on unscheduled visit cannot be explicitly resolved | Explicit active goods product/variant accepted on inspection creation only when visit has no product reference; test | FIXED `54a02ad` |
+| V14 | Override/conditional acceptance lacks approver metadata/SoD definition | Conditional approval records approver/timestamp; inherited no-SoD rule documented; conditional test updated | FIXED `2fd01a1`, `af19e8d` |
+| V15 | Approved spec/policy/requirement immutability is application-only | Migration 0039 DB triggers enforce spec/policy/parameter immutability, draft-only requirements, append-only samples/evaluations/deductions, restricted observation/decision deactivation; integration trigger tests | FIXED `0e04436` |
+| V16 | Flush-time `IntegrityError` paths not translated | `_flush_translated` maps flush constraint failures to domain errors in sample/observation/correction/evaluation/reinspection handlers | FIXED `68dd019` |
+| V17 | Test coverage gaps (unit rounding/lifecycle, integration void/submit-review/retire/requirements/pagination/auth, concurrency evaluation/finalization-vs-reinspection/policy-retirement) | Added rounding-half-even unit test; integration void/submit/retire/requirement/pagination/protection/auth/cross-org/negative-adjustment/reproducibility tests; concurrency evaluation, finalization-vs-reinspection, policy-retire-vs-approval, late-conflict rollback tests; migration head pins updated; migration 0040 index predicate fixed | FIXED `803db35`, `fdb2f46`, `edde357`, `d917b32`, `86b5e55`, `fd37de6`, `92baaae` |
+| V18 | Inherited limitations (ADR-029 branch grant provisioning, pre-handler auth audit, free-text contract terms) | Boundaries kept explicit and consistent in README/OPEN-ISSUES/getting-started/REMEDIATION | FIXED `af19e8d` |
+
+
+### P3.3 verification remediation verification (2026-12-23)
+
+- Local checks after fixes: `ruff check` and `ruff format --check` clean;
+  migration shape checks for 0038/0039/0040 pass; full local
+  `pytest tests/unit tests/architecture -q -m 'not db'` → **567 passed**;
+  mypy clean on P3.3 (only pre-existing local missing-argon2 errors in
+  `auth_service.py`); OpenAPI smoke test 34 quality paths and inspection
+  response includes `designated_sample_reason`.
+- Intermediate CI failures during remediation were investigated and fixed:
+  - Run `51159385837` (commit `d917b32`/`86b5e55`): 2 integration failures —
+    ticket void used inspection-scoped decision lookup (`get_for_update`) instead
+    of ticket-authoritative lookup, so decision stayed authoritative; trigger
+    probe updated to use privileged role for append-only tables. Fixed in
+    `fd37de6` and test updates.
+  - Run `51161431162` (commit `fd37de6`): 2 concurrency failures — the active
+    inspection unique index prevented a pre-finalization reinspection draft
+    beside an evaluated source, and the synthetic rollback fixture inserted the
+    decision before flushing its inspection. Fixed by forward migration `0040`
+    narrowing the index predicate to in-progress states and flushing the fixture
+    inspection first (`92baaae`).
+- **Final authoritative CI run:** `51163424450` on commit `92baaae` —
+  **SUCCESS** on both Python 3.12 and 3.14 / PostgreSQL 17: **567**
+  unit/architecture, **519** integration/db, **90** concurrency, **5**
+  legacy-upgrade, marker-union gate **1171/1171** executed, 0 skipped/xfailed
+  (format, lint, mypy, import-linter, bandit, dependency audit,
+  least-privilege role probe, fresh/mid-revision/populated migrations, OpenAPI
+  export all passed). Migration head is now **0040**.
+- Remaining documented boundaries after remediation: percentage-only bounded
+  quality model (no mass-basis impurity/units/product categories/parameter
+  revision); missing packaging evidence fails closed with 422 rather than
+  synthesizing a zero adjustment; packaging tare is canonical KG per package;
+  P1.2 has no separation-of-duties policy (dedicated override capability,
+  reason, preserved recommendation, approver metadata, audit trail); ADR-029
+  branch grant provisioning deferred; pre-handler auth denials are platform
+  audit events; free-text P3.1 contract terms are not executable and revised
+  terms require explicit reinspection specification adoption or void+new
+  inspection.
+- Overall status remains **READY FOR INDEPENDENT REVIEW**; no known unresolved
+  code-fixable P3.3 verification findings remain. Independent acceptance is not
+  self-claimed.
