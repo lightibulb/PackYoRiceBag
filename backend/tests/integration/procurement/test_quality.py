@@ -2214,3 +2214,29 @@ def test_specification_get_approve_activate_report_requirement_count(
     )
     assert fetched.status_code == 200, fetched.text
     assert fetched.json()["specification"]["requirement_count"] == 1
+
+
+def test_parameter_deactivation_blocked_while_referenced(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="PARAMGUARD")
+    blocked = admin.patch(
+        f"/api/v1/procurement/quality-parameters/{setup['parameter_id']}",
+        params=_params(seed),
+        json={"is_active": False},
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert "procurement.quality_parameter_in_use" in blocked.text
+    retire_spec = admin.post(
+        f"/api/v1/procurement/quality-specifications/{setup['specification_id']}/retire",
+        params=_params(seed),
+        json={"reason": "Retire before parameter deactivation"},
+    )
+    assert retire_spec.status_code == 200, retire_spec.text
+    allowed = admin.patch(
+        f"/api/v1/procurement/quality-parameters/{setup['parameter_id']}",
+        params=_params(seed),
+        json={"is_active": False},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["is_active"] is False

@@ -78,6 +78,28 @@ class QualityParameterRepository:
     def add(self, row: QualityParameter) -> None:
         self._session.add(row)
 
+    def referenced_by_nonretired_specification(
+        self, parameter_id: uuid.UUID, org_id: uuid.UUID
+    ) -> bool:
+        exists = (
+            select(QualitySpecificationRequirement.id)
+            .join(
+                QualitySpecification,
+                and_(
+                    QualitySpecification.id == QualitySpecificationRequirement.specification_id,
+                    QualitySpecification.organization_id
+                    == QualitySpecificationRequirement.organization_id,
+                ),
+            )
+            .where(
+                QualitySpecificationRequirement.organization_id == org_id,
+                QualitySpecificationRequirement.parameter_id == parameter_id,
+                QualitySpecification.status != "retired",
+            )
+            .exists()
+        )
+        return bool(self._session.execute(select(exists)).scalar_one())
+
     def list_in_org(
         self,
         org_id: uuid.UUID,

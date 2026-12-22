@@ -388,6 +388,16 @@ class QualityParameterInvalidError(AppError):
     safe_detail = "The quality parameter definition does not satisfy validation rules."
 
 
+class QualityParameterInUseError(AppError):
+    status_code = 409
+    code = "procurement.quality_parameter_in_use"
+    title = "Quality Parameter In Use"
+    safe_detail = (
+        "The quality parameter is referenced by a non-retired quality specification "
+        "and cannot be deactivated."
+    )
+
+
 class DuplicateQualityParameterError(AppError):
     status_code = 409
     code = "procurement.duplicate_quality_parameter"

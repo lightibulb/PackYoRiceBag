@@ -29,6 +29,7 @@ from pyrb.modules.procurement.domain.errors import (
     DuplicateQualitySpecificationError,
     ProcurementReferenceInvalidError,
     QualityDocumentNotDraftError,
+    QualityParameterInUseError,
     QualityParameterInvalidError,
     QualityParameterNotFoundError,
     QualitySpecificationInvalidError,
@@ -212,6 +213,14 @@ def handle_update_parameter(
     if "is_active" in changes:
         if not isinstance(changes["is_active"], bool):
             raise QualityParameterInvalidError("is_active must be a boolean.")
+        if (
+            changes["is_active"] is False
+            and row.is_active
+            and QualityParameterRepository(session).referenced_by_nonretired_specification(
+                row.id, org_id
+            )
+        ):
+            raise QualityParameterInUseError()
         row.is_active = changes["is_active"]
     row.updated_by_id = context.user_id
     _audit(

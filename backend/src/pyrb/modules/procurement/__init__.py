@@ -136,6 +136,7 @@ if TYPE_CHECKING:
         QualityInspectionSupersededError,
         QualityInspectionVoidedError,
         QualityObservationNotFoundError,
+        QualityParameterInUseError,
         QualityParameterInvalidError,
         QualityParameterNotFoundError,
         QualitySampleNotFoundError,
@@ -606,6 +607,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "QualityObservationNotFoundError",
     ),
+    "QualityParameterInUseError": (
+        "pyrb.modules.procurement.domain.errors",
+        "QualityParameterInUseError",
+    ),
     "QualityParameterInvalidError": (
         "pyrb.modules.procurement.domain.errors",
         "QualityParameterInvalidError",
@@ -836,6 +841,7 @@ __all__ = [
     "QualityInspectionVoidedError",
     "QualityObservationNotFoundError",
     "QualityObservationView",
+    "QualityParameterInUseError",
     "QualityParameterInvalidError",
     "QualityParameterNotFoundError",
     "QualityParameterView",

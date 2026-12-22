@@ -516,7 +516,9 @@ No inventory, payable, or quality record is created in P3.2.
   description, `value_kind='percentage'` (only supported kind), accepted
   `min_value`/`max_value` (0..100), `decimal_places` (0..6), measurement method,
   `is_active`. Descriptive fields and active status are editable; code/range/
-  scale are immutable after creation.
+  scale are immutable after creation. Deactivation is blocked with
+  `409 procurement.quality_parameter_in_use` while any non-retired
+  specification requirement references the parameter.
 - `deduction_policy` — versioned policy (`code` + `policy_version`) with
   `policy_type`, optional parameter, reference value, calculation basis,
   fixed-mass/packaging parameters, rounding scale (0..12, mode `half_even`),
