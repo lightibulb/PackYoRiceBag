@@ -164,6 +164,22 @@ def _assert_editable(inspection: QualityInspection) -> None:
         raise InvalidTransitionError("The inspection cannot be modified in its current status.")
 
 
+def _flush_translated(
+    session: SASession,
+    *,
+    errors: dict[str, Exception],
+) -> None:
+    """Flush with constraint-name translation so flush failures stay domain errors."""
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        error = errors.get(integrity_constraint_name(exc))
+        if error is not None:
+            raise error from exc
+        raise
+
+
 def _refresh_state(session: SASession, inspection: QualityInspection) -> None:
     """Recompute draft/sampling/ready state and invalidate a stale evaluation."""
     if inspection.status in (
@@ -418,7 +434,14 @@ def handle_record_sample(
         notes=normalize_optional_text(notes, field="notes", max_length=2000),
     )
     repo.add(row)
-    session.flush()
+    _flush_translated(
+        session,
+        errors={
+            "uq_quality_sample_inspection_sequence": ProcurementInvalidError(
+                "Sample sequence conflict; reload and retry."
+            )
+        },
+    )
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
@@ -565,7 +588,15 @@ def handle_record_observation(
         recorded_by_id=context.user_id,
     )
     observation_repo.add(row)
-    session.flush()
+    _flush_translated(
+        session,
+        errors={
+            _ACTIVE_OBSERVATION_INDEX: ActiveObservationConflictError(),
+            "uq_quality_observation_inspection_sequence": ProcurementInvalidError(
+                "Observation sequence conflict; reload and retry."
+            ),
+        },
+    )
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
@@ -673,7 +704,7 @@ def handle_correct_observation(
         max_value=Decimal(parameter.max_value),
     )
     previous.is_active = False
-    session.flush()
+    _flush_translated(session, errors={})
     row = QualityObservation(
         id=uuid7(),
         organization_id=org_id,
@@ -694,7 +725,15 @@ def handle_correct_observation(
         recorded_by_id=context.user_id,
     )
     repo.add(row)
-    session.flush()
+    _flush_translated(
+        session,
+        errors={
+            _ACTIVE_OBSERVATION_INDEX: ActiveObservationConflictError(),
+            "uq_quality_observation_inspection_sequence": ProcurementInvalidError(
+                "Observation sequence conflict; reload and retry."
+            ),
+        },
+    )
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1
@@ -889,7 +928,14 @@ def handle_evaluate(
                 affects=line.affects,
             )
         )
-    session.flush()
+    _flush_translated(
+        session,
+        errors={
+            "uq_quality_evaluation_inspection_sequence": QualityEvaluationStaleError(),
+            "uq_quality_evaluation_deduction_sequence": QualityEvaluationStaleError(),
+            "uq_quality_evaluation_deduction_rule": QualityEvaluationStaleError(),
+        },
+    )
     inspection.current_evaluation_id = evaluation.id
     inspection.status = (
         INSPECTION_STATUS_PENDING_REVIEW
@@ -1319,7 +1365,13 @@ def handle_reinspect(
         updated_by_id=context.user_id,
     )
     QualityInspectionRepository(session).add(replacement)
-    session.flush()
+    _flush_translated(
+        session,
+        errors={
+            _ACTIVE_INSPECTION_INDEX: ActiveInspectionConflictError(),
+            _REINSPECTION_INDEX: ActiveInspectionConflictError(),
+        },
+    )
     original.status = INSPECTION_STATUS_SUPERSEDED
     original.superseded_by_inspection_id = replacement.id
     original.superseded_at = datetime.now(UTC)
