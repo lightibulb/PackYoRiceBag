@@ -666,7 +666,7 @@ def _approved_po(seed, *, supplier_id):
             order_date=today,
             currency="PKR",
         )
-        purchase_orders.handle_add_purchase_order_line(
+        po_line = purchase_orders.handle_add_purchase_order_line(
             session,
             context,
             po_id=po.id,
@@ -682,7 +682,7 @@ def _approved_po(seed, *, supplier_id):
         purchase_orders.handle_approve_purchase_order(session, context, po_id=po.id)
         purchase_orders.handle_issue_purchase_order(session, context, po_id=po.id)
         session.commit()
-        return contract.id, po.id, line.id
+        return contract.id, po.id, po_line.id
     finally:
         session.close()
 
