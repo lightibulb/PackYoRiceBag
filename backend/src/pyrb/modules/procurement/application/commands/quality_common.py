@@ -693,6 +693,17 @@ def prepare_evaluation(
         requirements=rules,
         parameters=parameters,
     )
+    event_repo = WeighmentEventRepository(session)
+    loaded_event = (
+        None
+        if ticket.loaded_weighment_event_id is None
+        else event_repo.get_in_org(ticket.loaded_weighment_event_id, inspection.organization_id)
+    )
+    empty_event = (
+        None
+        if ticket.empty_weighment_event_id is None
+        else event_repo.get_in_org(ticket.empty_weighment_event_id, inspection.organization_id)
+    )
     if packaging_policy is not None and packaging_policy.id not in policy_map:
         policy_map[packaging_policy.id] = packaging_policy
     result = evaluate_quality(
@@ -715,6 +726,8 @@ def prepare_evaluation(
         observations=observations,
         packaging_quantity=packaging_quantity,
         rules=rules,
+        loaded_event=loaded_event,
+        empty_event=empty_event,
     )
     policy_snapshot = _policy_snapshot(policy_map, packaging_policy)
     return (
@@ -890,6 +903,21 @@ def _policy_snapshot_entry(policy: DeductionPolicy) -> dict[str, Any]:
     }
 
 
+def _measurement_snapshot(event: Any) -> dict[str, Any] | None:
+    if event is None:
+        return None
+    return {
+        "id": str(event.id),
+        "measurement_role": event.measurement_role,
+        "weight_value": _canonical_decimal(Decimal(event.weight_value), 3),
+        "unit_id": str(event.unit_id),
+        "unit_code_snapshot": event.unit_code_snapshot,
+        "unit_factor_snapshot": _canonical_decimal(Decimal(event.unit_factor_snapshot), 12),
+        "dimension_code": event.dimension_code,
+        "canonical_weight": _canonical_decimal(Decimal(event.canonical_weight), 12),
+    }
+
+
 def _inputs_snapshot(
     *,
     ticket: WeighbridgeTicket,
@@ -897,6 +925,8 @@ def _inputs_snapshot(
     observations: dict[str, ObservationValue],
     packaging_quantity: int | None,
     rules: list[RequirementRule],
+    loaded_event: Any,
+    empty_event: Any,
 ) -> dict[str, Any]:
     ordered = []
     for requirement in sorted(rules, key=lambda row: row.sequence_no):
@@ -918,11 +948,14 @@ def _inputs_snapshot(
         "gate_entry_id": str(ticket.gate_entry_id),
         "loaded_weighment_event_id": str(ticket.loaded_weighment_event_id),
         "empty_weighment_event_id": str(ticket.empty_weighment_event_id),
+        "loaded_measurement": _measurement_snapshot(loaded_event),
+        "empty_measurement": _measurement_snapshot(empty_event),
         "physical_net_load": _canonical_decimal(Decimal(ticket.net_load_weight or 0), 12),
         "physical_net_load_unit_code": ticket.net_load_unit_code,
         "designated_sample_id": None
         if inspection.designated_sample_id is None
         else str(inspection.designated_sample_id),
+        "designated_sample_reason": inspection.designated_sample_reason,
         "packaging_quantity": packaging_quantity,
         "observations": ordered,
     }

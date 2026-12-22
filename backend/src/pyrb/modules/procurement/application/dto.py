@@ -397,6 +397,7 @@ class QualityInspectionView:
     recorded_at: datetime
     inspection_method: str | None
     designated_sample_id: uuid.UUID | None
+    designated_sample_reason: str | None
     current_evaluation_id: uuid.UUID | None
     reinspects_inspection_id: uuid.UUID | None
     reinspection_reason: str | None

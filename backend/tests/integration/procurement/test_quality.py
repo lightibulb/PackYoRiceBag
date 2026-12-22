@@ -1459,6 +1459,12 @@ def test_scenario_p_packaging_adjustment_preserves_physical_net_and_duplicate_re
     assert missing.status_code == 422, missing.text
     assert "procurement.missing_required_observation" in missing.text
     evaluation = _evaluate(admin, seed, inspection_id, packaging_quantity=200)
+    inputs = evaluation["evaluation"]["inputs"]
+    assert inputs["loaded_measurement"]["weight_value"] == "18000.000"
+    assert inputs["loaded_measurement"]["unit_code_snapshot"] == "KG"
+    assert inputs["loaded_measurement"]["unit_factor_snapshot"] == "1.000000000000"
+    assert inputs["empty_measurement"]["weight_value"] == "8000.000"
+    assert inputs["loaded_measurement"]["canonical_weight"] == "18000.000000000000"
     assert evaluation["evaluation"]["physical_net_load"] == "10000.000000000000"
     assert evaluation["evaluation"]["total_deduction"] == "410.000000000000"
     assert evaluation["evaluation"]["quality_adjusted_quantity"] == "9590.000000000000"
@@ -1568,7 +1574,12 @@ def test_designated_sample_resolves_conflicting_observations(db_settings, db_eng
         json={"sample_id": str(sample_b), "reason": "Second sample is authoritative"},
     )
     assert designate.status_code == 200, designate.text
+    assert designate.json()["designated_sample_reason"] == "Second sample is authoritative"
     evaluation = _evaluate(admin, seed, inspection_id)
+    assert (
+        evaluation["evaluation"]["inputs"]["designated_sample_reason"]
+        == "Second sample is authoritative"
+    )
     assert evaluation["evaluation"]["total_deduction"] == "100.000000000000"
     assert evaluation["evaluation"]["quality_adjusted_quantity"] == "9900.000000000000"
 

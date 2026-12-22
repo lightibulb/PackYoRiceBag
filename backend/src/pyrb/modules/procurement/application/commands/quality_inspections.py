@@ -469,6 +469,7 @@ def handle_designate_sample(
         raise QualitySampleNotFoundError()
     cleaned_reason = normalize_required_text(reason, field="reason", max_length=2000)
     inspection.designated_sample_id = sample.id
+    inspection.designated_sample_reason = cleaned_reason
     _refresh_state(session, inspection)
     inspection.updated_by_id = context.user_id
     inspection.version += 1

@@ -669,7 +669,9 @@ be retired (`procurement.deduction_policy_in_use`).
 ## Sampling, observations, and correction
 
 - An inspection may have multiple samples. Observations are recorded per
-  sample+parameter; active observations are selected deterministically:
+  sample+parameter; the designated-sample selection reason is persisted on the
+  inspection (`designated_sample_reason`) and in evaluation inputs; active
+  observations are selected deterministically:
   - if `designated_sample_id` is set, only that sample's active observations
     are authoritative;
   - otherwise each required parameter must have exactly one active observation
@@ -703,9 +705,11 @@ pending_review -> finalized`, plus `superseded` and `voided` terminals.
 | non-terminal/finalized | voided | void inspection | `quality_inspections.void` | reason required; deactivates authoritative decision if present (preserves row) | `quality_inspection.voided` | 409 superseded |
 
 Evaluation is deterministic and independent of current mutable configuration:
-it snapshots physical net load, selected observation ids/values, specification
-and policy versions/parameters/thresholds, calculation version, deduction
-lines with unrounded and rounded amounts, warnings, recommendation, and actor.
+it snapshots physical net load, original loaded/empty measurement weights,
+units and factors, selected observation ids/values, designated sample/reason,
+specification and policy versions/parameters/thresholds, calculation version,
+deduction lines with unrounded and rounded amounts, warnings, recommendation,
+and actor.
 A new evaluation after correction preserves older evaluation rows.
 
 Decision outcomes: `accepted`, `conditionally_accepted`, `rejected`,

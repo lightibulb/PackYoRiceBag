@@ -361,6 +361,7 @@ def inspection_view(row: QualityInspection) -> QualityInspectionView:
         recorded_at=row.recorded_at,
         inspection_method=row.inspection_method,
         designated_sample_id=row.designated_sample_id,
+        designated_sample_reason=row.designated_sample_reason,
         current_evaluation_id=row.current_evaluation_id,
         reinspects_inspection_id=row.reinspects_inspection_id,
         reinspection_reason=row.reinspection_reason,
