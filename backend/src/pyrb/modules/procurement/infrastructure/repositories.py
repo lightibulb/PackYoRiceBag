@@ -632,6 +632,7 @@ class WeighbridgeTicketRepository:
         purchase_order_id: uuid.UUID | None = None,
         station_id: uuid.UUID | None = None,
         status: str | None = None,
+        statuses: tuple[str, ...] | None = None,
         arrival_from: Any = None,
         arrival_to: Any = None,
         finalized_from: Any = None,
@@ -672,6 +673,8 @@ class WeighbridgeTicketRepository:
             stmt = stmt.where(WeighbridgeTicket.station_id == station_id)
         if status is not None:
             stmt = stmt.where(WeighbridgeTicket.status == status)
+        if statuses is not None:
+            stmt = stmt.where(WeighbridgeTicket.status.in_(statuses))
         if arrival_from is not None:
             stmt = stmt.where(GateEntry.arrival_at >= arrival_from)
         if arrival_to is not None:
@@ -700,7 +703,14 @@ class WeighmentEventRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
-    def list_for_ticket(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> list[WeighmentEvent]:
+    def list_for_ticket(
+        self,
+        ticket_id: uuid.UUID,
+        org_id: uuid.UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[WeighmentEvent]:
         stmt = (
             select(WeighmentEvent)
             .where(
@@ -708,7 +718,10 @@ class WeighmentEventRepository:
                 WeighmentEvent.organization_id == org_id,
             )
             .order_by(WeighmentEvent.sequence_no)
+            .offset(offset)
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         return list(self._session.execute(stmt).scalars().all())
 
     def get_in_ticket(

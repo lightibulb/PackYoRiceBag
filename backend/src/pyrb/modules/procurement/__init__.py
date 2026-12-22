@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         get_gate_entry_detail,
         get_purchase_order,
         get_purchase_order_detail,
+        get_replacement_ticket,
         get_station,
         get_ticket,
         get_ticket_detail,
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
         MeasurementMissingError,
         MeasurementNotFoundError,
         MeasurementRoleConflictError,
+        MeasurementSequenceInvalidError,
         MeasurementUnitIncompatibleError,
         ProcurementInvalidError,
         ProcurementReferenceInvalidError,
@@ -239,6 +241,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "MeasurementRoleConflictError",
     ),
+    "MeasurementSequenceInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "MeasurementSequenceInvalidError",
+    ),
     "MeasurementUnitIncompatibleError": (
         "pyrb.modules.procurement.domain.errors",
         "MeasurementUnitIncompatibleError",
@@ -361,6 +367,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.queries",
         "get_purchase_order_detail",
     ),
+    "get_replacement_ticket": (
+        "pyrb.modules.procurement.application.queries",
+        "get_replacement_ticket",
+    ),
     "get_station": ("pyrb.modules.procurement.application.queries", "get_station"),
     "get_ticket": ("pyrb.modules.procurement.application.queries", "get_ticket"),
     "get_ticket_detail": (
@@ -439,6 +449,7 @@ __all__ = [
     "MeasurementMissingError",
     "MeasurementNotFoundError",
     "MeasurementRoleConflictError",
+    "MeasurementSequenceInvalidError",
     "MeasurementUnitIncompatibleError",
     "ProcurementInvalidError",
     "ProcurementReferenceInvalidError",
@@ -471,6 +482,7 @@ __all__ = [
     "get_gate_entry_detail",
     "get_purchase_order",
     "get_purchase_order_detail",
+    "get_replacement_ticket",
     "get_station",
     "get_ticket",
     "get_ticket_detail",

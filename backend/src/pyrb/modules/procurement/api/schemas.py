@@ -12,7 +12,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ContractCreateRequest(BaseModel):
@@ -289,13 +289,19 @@ class PurchaseOrderDetailResponse(BaseModel):
 # --- P3.2: weighbridge station schemas ---
 
 
-class StationCreateRequest(BaseModel):
+class _StrictRequest(BaseModel):
+    """Reject unknown fields so protected/calculated values cannot be smuggled."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class StationCreateRequest(_StrictRequest):
     branch_id: uuid.UUID
     code: str = Field(min_length=1, max_length=32)
     name: str = Field(min_length=1, max_length=100)
 
 
-class StationUpdateRequest(BaseModel):
+class StationUpdateRequest(_StrictRequest):
     name: str = Field(min_length=1, max_length=100)
 
 
@@ -315,7 +321,7 @@ class StationResponse(BaseModel):
 # --- P3.2: gate entry schemas ---
 
 
-class GateEntryRegisterRequest(BaseModel):
+class GateEntryRegisterRequest(_StrictRequest):
     branch_id: uuid.UUID
     vehicle_registration: str = Field(min_length=1, max_length=32)
     vehicle_type: str | None = Field(default=None, max_length=32)
@@ -331,7 +337,7 @@ class GateEntryRegisterRequest(BaseModel):
     remarks: str | None = Field(default=None, max_length=2000)
 
 
-class GateEntryUpdateRequest(BaseModel):
+class GateEntryUpdateRequest(_StrictRequest):
     vehicle_registration: str | None = Field(default=None, max_length=32)
     vehicle_type: str | None = Field(default=None, max_length=32)
     trailer_registration: str | None = Field(default=None, max_length=32)
@@ -346,11 +352,11 @@ class GateEntryUpdateRequest(BaseModel):
     remarks: str | None = Field(default=None, max_length=2000)
 
 
-class GateEntryDepartRequest(BaseModel):
+class GateEntryDepartRequest(_StrictRequest):
     pass
 
 
-class GateEntryCancelRequest(BaseModel):
+class GateEntryCancelRequest(_StrictRequest):
     reason: str = Field(min_length=1, max_length=2000)
 
 
@@ -396,20 +402,20 @@ class GateEntryDetailResponse(BaseModel):
 # --- P3.2: weighbridge ticket and measurement schemas ---
 
 
-class TicketCreateRequest(BaseModel):
+class TicketCreateRequest(_StrictRequest):
     gate_entry_id: uuid.UUID
     station_id: uuid.UUID
     replaces_ticket_id: uuid.UUID | None = None
 
 
-class MeasurementRecordRequest(BaseModel):
+class MeasurementRecordRequest(_StrictRequest):
     measurement_role: str  # 'loaded' | 'empty'
     weight_value: str  # decimal string to avoid floats
     unit_id: uuid.UUID
     measured_at: datetime
 
 
-class ReweighRequest(BaseModel):
+class ReweighRequest(_StrictRequest):
     measurement_role: str
     weight_value: str
     unit_id: uuid.UUID
@@ -417,11 +423,11 @@ class ReweighRequest(BaseModel):
     reweigh_reason: str = Field(min_length=1, max_length=2000)
 
 
-class FinalizeRequest(BaseModel):
+class FinalizeRequest(_StrictRequest):
     pass
 
 
-class VoidRequest(BaseModel):
+class VoidRequest(_StrictRequest):
     reason: str = Field(min_length=1, max_length=2000)
 
 

@@ -35,6 +35,7 @@ router = APIRouter(prefix="/api/v1/procurement", tags=["procurement"])
 SessionDep = Annotated[SASession, Depends(session_dependency)]
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0)]
+Statuses = Annotated[list[str] | None, Query()]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 
 
@@ -781,6 +782,7 @@ def list_gate_entries(
     supplier_party_id: uuid.UUID | None = None,
     transporter_party_id: uuid.UUID | None = None,
     status: str | None = None,
+    statuses: Statuses = None,
     gate_entry_number: str | None = None,
     vehicle_registration_normalized: str | None = None,
     contract_id: uuid.UUID | None = None,
@@ -797,6 +799,7 @@ def list_gate_entries(
         supplier_party_id=supplier_party_id,
         transporter_party_id=transporter_party_id,
         status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
         gate_entry_number=gate_entry_number,
         vehicle_registration_normalized=vehicle_registration_normalized,
         contract_id=contract_id,
@@ -807,6 +810,46 @@ def list_gate_entries(
         offset=offset,
     )
     return [_gate_entry_response(view) for view in views]
+
+
+# Static paths MUST be declared before /gate-entries/{gate_entry_id}.
+@router.get("/gate-entries/incomplete", response_model=list[schemas.GateEntryResponse])
+def list_incomplete_gate_entries(
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.OPERATIONS_READ))],
+    branch_id: uuid.UUID | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.GateEntryResponse]:
+    views = queries.list_incomplete_gate_entries(
+        session, context.org_id, branch_id=branch_id, limit=limit, offset=offset
+    )
+    return [_gate_entry_response(view) for view in views]
+
+
+@router.get(
+    "/gate-entries/{gate_entry_id}/detail",
+    response_model=schemas.GateEntryDetailResponse,
+)
+def get_gate_entry_detail(
+    gate_entry_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[AuthorizationContext, Depends(require_permission(perms.GATE_ENTRIES_READ))],
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> schemas.GateEntryDetailResponse:
+    detail = queries.get_gate_entry_detail(
+        session,
+        gate_entry_id,
+        context.org_id,
+        measurement_limit=limit,
+        measurement_offset=offset,
+    )
+    return schemas.GateEntryDetailResponse(
+        gate_entry=_gate_entry_response(detail.gate_entry),
+        ticket=None if detail.ticket is None else _ticket_response(detail.ticket),
+        measurements=[_measurement_response(m) for m in detail.measurements],
+    )
 
 
 @router.get(
@@ -891,20 +934,6 @@ def depart_gate_entry(
     return _gate_entry_response(queries.gate_entry_view(row))
 
 
-@router.get("/gate-entries/incomplete", response_model=list[schemas.GateEntryResponse])
-def list_incomplete_gate_entries(
-    session: SessionDep,
-    context: Annotated[AuthorizationContext, Depends(require_permission(perms.OPERATIONS_READ))],
-    branch_id: uuid.UUID | None = None,
-    limit: Limit = 50,
-    offset: Offset = 0,
-) -> list[schemas.GateEntryResponse]:
-    views = queries.list_incomplete_gate_entries(
-        session, context.org_id, branch_id=branch_id, limit=limit, offset=offset
-    )
-    return [_gate_entry_response(view) for view in views]
-
-
 # --- P3.2: weighbridge tickets ----------------------------------------------
 
 
@@ -948,6 +977,7 @@ def list_tickets(
     purchase_order_id: uuid.UUID | None = None,
     station_id: uuid.UUID | None = None,
     status: str | None = None,
+    statuses: Statuses = None,
     arrival_from: datetime | None = None,
     arrival_to: datetime | None = None,
     finalized_from: datetime | None = None,
@@ -970,6 +1000,7 @@ def list_tickets(
         purchase_order_id=purchase_order_id,
         station_id=station_id,
         status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
         arrival_from=arrival_from,
         arrival_to=arrival_to,
         finalized_from=finalized_from,
@@ -997,6 +1028,20 @@ def get_ticket(
 
 
 @router.get(
+    "/tickets/{ticket_id}/replacement",
+    response_model=schemas.TicketResponse,
+)
+def get_replacement_ticket(
+    ticket_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext, Depends(require_permission(perms.WEIGHBRIDGE_TICKETS_READ))
+    ],
+) -> schemas.TicketResponse:
+    return _ticket_response(queries.get_replacement_ticket(session, ticket_id, context.org_id))
+
+
+@router.get(
     "/tickets/{ticket_id}/detail",
     response_model=schemas.TicketDetailResponse,
 )
@@ -1006,8 +1051,16 @@ def get_ticket_detail(
     context: Annotated[
         AuthorizationContext, Depends(require_permission(perms.WEIGHBRIDGE_TICKETS_READ))
     ],
+    limit: Limit = 50,
+    offset: Offset = 0,
 ) -> schemas.TicketDetailResponse:
-    detail = queries.get_ticket_detail(session, ticket_id, context.org_id)
+    detail = queries.get_ticket_detail(
+        session,
+        ticket_id,
+        context.org_id,
+        measurement_limit=limit,
+        measurement_offset=offset,
+    )
     return schemas.TicketDetailResponse(
         ticket=_ticket_response(detail.ticket),
         gate_entry=_gate_entry_response(detail.gate_entry),
@@ -1052,8 +1105,12 @@ def list_measurements(
     context: Annotated[
         AuthorizationContext, Depends(require_permission(perms.WEIGHBRIDGE_TICKETS_READ))
     ],
+    limit: Limit = 50,
+    offset: Offset = 0,
 ) -> list[schemas.MeasurementResponse]:
-    views = queries.list_measurements(session, ticket_id, context.org_id)
+    views = queries.list_measurements(
+        session, ticket_id, context.org_id, limit=limit, offset=offset
+    )
     return [_measurement_response(view) for view in views]
 
 

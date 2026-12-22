@@ -40,6 +40,10 @@ from pyrb.modules.procurement.domain.errors import (
     WeighbridgeTicketNotFoundError,
 )
 from pyrb.modules.procurement.domain.rules import CONTRACT_STATUSES, PO_STATUSES
+from pyrb.modules.procurement.domain.weighbridge_rules import (
+    GATE_ENTRY_STATUSES,
+    TICKET_STATUSES,
+)
 from pyrb.modules.procurement.infrastructure.models import (
     Contract,
     ContractLine,
@@ -478,6 +482,7 @@ def list_gate_entries(
     supplier_party_id: uuid.UUID | None = None,
     transporter_party_id: uuid.UUID | None = None,
     status: str | None = None,
+    statuses: tuple[str, ...] | None = None,
     gate_entry_number: str | None = None,
     vehicle_registration_normalized: str | None = None,
     contract_id: uuid.UUID | None = None,
@@ -487,12 +492,19 @@ def list_gate_entries(
     limit: int = 50,
     offset: int = 0,
 ) -> list[GateEntryView]:
+    if status is not None and status not in GATE_ENTRY_STATUSES:
+        raise ProcurementInvalidError("Unknown gate entry status filter.")
+    if statuses is not None:
+        unknown = set(statuses) - GATE_ENTRY_STATUSES
+        if unknown:
+            raise ProcurementInvalidError("Unknown gate entry status filter.")
     rows = GateEntryRepository(session).list_in_org(
         org_id,
         branch_id=branch_id,
         supplier_party_id=supplier_party_id,
         transporter_party_id=transporter_party_id,
         status=status,
+        statuses=statuses,
         gate_entry_number=gate_entry_number,
         vehicle_registration_normalized=vehicle_registration_normalized,
         contract_id=contract_id,
@@ -545,6 +557,7 @@ def list_tickets(
     purchase_order_id: uuid.UUID | None = None,
     station_id: uuid.UUID | None = None,
     status: str | None = None,
+    statuses: tuple[str, ...] | None = None,
     arrival_from: datetime | None = None,
     arrival_to: datetime | None = None,
     finalized_from: datetime | None = None,
@@ -554,6 +567,12 @@ def list_tickets(
     limit: int = 50,
     offset: int = 0,
 ) -> list[WeighbridgeTicketView]:
+    if status is not None and status not in TICKET_STATUSES:
+        raise ProcurementInvalidError("Unknown weighbridge ticket status filter.")
+    if statuses is not None:
+        unknown = set(statuses) - TICKET_STATUSES
+        if unknown:
+            raise ProcurementInvalidError("Unknown weighbridge ticket status filter.")
     rows = WeighbridgeTicketRepository(session).list_in_org(
         org_id,
         branch_id=branch_id,
@@ -566,6 +585,7 @@ def list_tickets(
         purchase_order_id=purchase_order_id,
         station_id=station_id,
         status=status,
+        statuses=statuses,
         arrival_from=arrival_from,
         arrival_to=arrival_to,
         finalized_from=finalized_from,
@@ -578,8 +598,24 @@ def list_tickets(
     return [_ticket_view(row) for row in rows]
 
 
+def get_replacement_ticket(
+    session: SASession,
+    ticket_id: uuid.UUID,
+    org_id: uuid.UUID,
+) -> WeighbridgeTicketView:
+    row = WeighbridgeTicketRepository(session).replacement_for_source(ticket_id, org_id)
+    if row is None:
+        raise WeighbridgeTicketNotFoundError()
+    return _ticket_view(row)
+
+
 def get_ticket_detail(
-    session: SASession, ticket_id: uuid.UUID, org_id: uuid.UUID
+    session: SASession,
+    ticket_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    measurement_limit: int = 50,
+    measurement_offset: int = 0,
 ) -> WeighbridgeTicketDetailView:
     ticket_row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, org_id)
     if ticket_row is None:
@@ -589,7 +625,12 @@ def get_ticket_detail(
     )
     if gate_row is None:
         raise GateEntryNotFoundError()
-    events = WeighmentEventRepository(session).list_for_ticket(ticket_id, org_id)
+    events = WeighmentEventRepository(session).list_for_ticket(
+        ticket_id,
+        org_id,
+        limit=measurement_limit,
+        offset=measurement_offset,
+    )
     return WeighbridgeTicketDetailView(
         ticket=_ticket_view(ticket_row),
         gate_entry=gate_entry_view(gate_row),
@@ -601,23 +642,38 @@ def list_measurements(
     session: SASession,
     ticket_id: uuid.UUID,
     org_id: uuid.UUID,
+    *,
+    limit: int = 50,
+    offset: int = 0,
 ) -> list[WeighmentEventView]:
     ticket_row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, org_id)
     if ticket_row is None:
         raise WeighbridgeTicketNotFoundError()
-    events = WeighmentEventRepository(session).list_for_ticket(ticket_id, org_id)
+    events = WeighmentEventRepository(session).list_for_ticket(
+        ticket_id, org_id, limit=limit, offset=offset
+    )
     return [_event_view(event) for event in events]
 
 
 def get_gate_entry_detail(
-    session: SASession, gate_entry_id: uuid.UUID, org_id: uuid.UUID
+    session: SASession,
+    gate_entry_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    measurement_limit: int = 50,
+    measurement_offset: int = 0,
 ) -> GateEntryDetailView:
     gate_row = GateEntryRepository(session).get_in_org(gate_entry_id, org_id)
     if gate_row is None:
         raise GateEntryNotFoundError()
     ticket_row = WeighbridgeTicketRepository(session).active_for_gate_entry(gate_entry_id, org_id)
     events = (
-        WeighmentEventRepository(session).list_for_ticket(ticket_row.id, org_id)
+        WeighmentEventRepository(session).list_for_ticket(
+            ticket_row.id,
+            org_id,
+            limit=measurement_limit,
+            offset=measurement_offset,
+        )
         if ticket_row is not None
         else []
     )
