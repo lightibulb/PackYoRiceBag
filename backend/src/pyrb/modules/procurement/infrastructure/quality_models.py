@@ -773,6 +773,7 @@ class QualityInspection(Base):
     designated_sample_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )
+    designated_sample_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     current_evaluation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )

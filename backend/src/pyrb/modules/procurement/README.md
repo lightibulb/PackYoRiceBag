@@ -510,7 +510,7 @@ No inventory, payable, or quality record is created in P3.2.
 - None of these independently creates inventory, a purchase receipt, or a
   supplier payable. Physical net load is never overwritten by a deduction.
 
-## Domain model (schema `procurement`, migration 0038)
+## Domain model (schema `procurement`, migrations 0038/0039)
 
 - `quality_parameter` — org-scoped percentage parameter definition: code, name,
   description, `value_kind='percentage'` (only supported kind), accepted
@@ -531,6 +531,14 @@ No inventory, payable, or quality record is created in P3.2.
 - `quality_specification_requirement` — ordered requirement per parameter:
   reference value, `min_acceptable`, `max_acceptable`, `warning_threshold`,
   `rejection_threshold`, `required`, optional `deduction_policy_id`.
+Migration 0039 adds `designated_sample_reason` and database triggers enforcing
+historical document immutability: approved/active/retired specifications and
+policies cannot have core fields changed or be deleted; requirements are
+draft-only insert/update/delete; parameter definition core fields are immutable;
+samples/evaluations/deduction lines are append-only; observations allow only
+active -> inactive deactivation; decisions allow only authoritative -> superseded
+deactivation.
+
 - `quality_inspection` — org/branch-scoped visit-level assessment linked to a
   finalized ticket and gate entry; snapshots supplier/product/contract/PO/line
   references from the gate entry; pins one specification version; status,

@@ -2346,3 +2346,83 @@ def test_unscheduled_visit_requires_and_accepts_explicit_product_resolution(
     )
     assert explicit.status_code == 201, explicit.text
     assert explicit.json()["product_id"] == str(seed["product_id"])
+
+
+def test_database_immutability_and_append_only_guards(db_settings, db_engine) -> None:
+    import sqlalchemy as sa
+
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="TRIGGERS")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QTRIG")
+    inspection_id = _create_inspection(admin, seed, ticket_id, setup["specification_id"])
+    sample_id = _add_sample(admin, seed, inspection_id)
+    obs = _record_obs(admin, seed, inspection_id, sample_id, setup["parameter_id"], "18")
+    evaluation = _evaluate(admin, seed, inspection_id)
+    decision = _finalize_decision(admin, seed, inspection_id, outcome="accepted")
+    assert decision.status_code == 201, decision.text
+    decision_id = decision.json()["id"]
+    evaluation_id = evaluation["evaluation"]["id"]
+    line_id = evaluation["deduction_lines"][0]["id"]
+    spec_id = setup["specification_id"]
+
+    def expect_immutable(sql: str, params: dict) -> None:
+        with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
+            conn.execute(sa.text(sql), params)
+        assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+
+    expect_immutable(
+        "UPDATE procurement.quality_specification SET description = 'mutated' WHERE id = :id",
+        {"id": spec_id},
+    )
+    expect_immutable(
+        "DELETE FROM procurement.quality_specification WHERE id = :id",
+        {"id": spec_id},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_specification_requirement "
+        "SET min_acceptable = 12 WHERE specification_id = :id",
+        {"id": spec_id},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_parameter SET code = 'MUTATED' WHERE id = :id",
+        {"id": setup["parameter_id"]},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_observation SET observed_value = 19 WHERE id = :id",
+        {"id": obs["id"]},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_evaluation SET calculation_version = 'mutated' WHERE id = :id",
+        {"id": evaluation_id},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_evaluation_deduction SET deduction_amount = 0 WHERE id = :id",
+        {"id": line_id},
+    )
+    expect_immutable(
+        "UPDATE procurement.quality_decision SET outcome = 'rejected' WHERE id = :id",
+        {"id": decision_id},
+    )
+
+    # Draft requirements remain editable while the parent specification is draft.
+    draft = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/new-version",
+        params=_params(seed),
+    )
+    assert draft.status_code == 201, draft.text
+    draft_spec_id = draft.json()["specification"]["id"]
+    draft_requirement_id = draft.json()["requirements"][0]["id"]
+    with db_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "UPDATE procurement.quality_specification_requirement "
+                "SET min_acceptable = 12 WHERE id = :id"
+            ),
+            {"id": draft_requirement_id},
+        )
+        conn.execute(
+            sa.text("DELETE FROM procurement.quality_specification_requirement WHERE id = :id"),
+            {"id": draft_requirement_id},
+        )
+    assert draft_spec_id

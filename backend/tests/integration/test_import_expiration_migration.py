@@ -146,7 +146,7 @@ def test_fresh_database_head_has_real_expired_state(privileged_pg_url) -> None:
             with engine.connect() as conn:
                 assert (
                     conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0038"
+                    == "0039"
                 )
                 definition = conn.execute(
                     sa.text(
@@ -199,7 +199,7 @@ def test_populated_0034_upgrades_to_head_preserving_data(privileged_pg_url) -> N
             with engine.connect() as conn:
                 assert (
                     conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0038"
+                    == "0039"
                 )
                 for status, job_id in jobs.items():
                     stored = conn.execute(
