@@ -700,6 +700,12 @@ def _decimal_text(value: Decimal | None) -> str | None:
     return None if value is None else format(value, "f")
 
 
+def _canonical_decimal(value: Decimal, scale: int) -> str:
+    """Format at the storage scale so same-session ORM values compare stably."""
+    quantum = Decimal(1).scaleb(-scale)
+    return format(Decimal(value).quantize(quantum), "f")
+
+
 def _policy_snapshot(
     policies: dict[uuid.UUID, DeductionPolicy],
     packaging_policy: DeductionPolicy | None,
@@ -868,7 +874,7 @@ def _inputs_snapshot(
                 "parameter_code": requirement.parameter_code,
                 "sample_id": observation.sample_id,
                 "observation_id": observation.observation_id,
-                "value": format(observation.value, "f"),
+                "value": _canonical_decimal(observation.value, 6),
                 "unit": "percentage_point",
             }
         )
@@ -877,7 +883,7 @@ def _inputs_snapshot(
         "gate_entry_id": str(ticket.gate_entry_id),
         "loaded_weighment_event_id": str(ticket.loaded_weighment_event_id),
         "empty_weighment_event_id": str(ticket.empty_weighment_event_id),
-        "physical_net_load": format(Decimal(ticket.net_load_weight or 0), "f"),
+        "physical_net_load": _canonical_decimal(Decimal(ticket.net_load_weight or 0), 12),
         "physical_net_load_unit_code": ticket.net_load_unit_code,
         "designated_sample_id": None
         if inspection.designated_sample_id is None
