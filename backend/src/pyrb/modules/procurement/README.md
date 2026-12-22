@@ -701,7 +701,7 @@ pending_review -> finalized`, plus `superseded` and `voided` terminals.
 | ready_for_evaluation | evaluated / pending_review | request evaluation | `quality_inspections.evaluate` | ticket still eligible; pinned spec effective; policies eligible; engine result persisted | `quality_evaluation.generated` | 409 ineligible/stale, 422 missing/basis/percent |
 | evaluated | pending_review | submit for review | `quality_inspections.evaluate` | current evaluation exists | `quality_inspection.submitted_for_review` | 409 invalid transition |
 | evaluated/pending_review | finalized | finalize decision | `quality_inspections.finalize` (+ `override` when required) | current evaluation recomputed and matched; authoritative outcome rules | `quality_decision.finalized` (+ `.rejected` / `quality_override.authorized` when applicable) | 409 finalized/voided/stale, 422 override reason |
-| finalized | superseded | request reinspection | `quality_inspections.reinspect` | source finalized; creates new draft inspection pinning same ticket/spec, marks original decision non-authoritative | `quality_reinspection.requested`, `quality_inspection.superseded` | 409 superseded/voided/conflict |
+| finalized | superseded | request reinspection | `quality_inspections.reinspect` | source finalized; creates new draft inspection on same ticket, preserving pinned spec unless explicit active `specification_id` is supplied to adopt revised terms; marks original decision non-authoritative | `quality_reinspection.requested`, `quality_inspection.superseded` | 409 superseded/voided/conflict |
 | non-terminal/finalized | voided | void inspection | `quality_inspections.void` | reason required; deactivates authoritative decision if present (preserves row) | `quality_inspection.voided` | 409 superseded |
 
 Evaluation is deterministic and independent of current mutable configuration:
@@ -719,7 +719,12 @@ never overwritten by the decision.
 - Ordinary finalize is allowed when the outcome equals the recommendation and
   no mandatory rejection is overridden.
 - `conditionally_accepted` requires the override capability and a justification;
-  it is eligible for receiving only as an explicitly authorized decision.
+  the approver and timestamp are recorded in `override_authorized_by_id/at`
+  (even when the outcome equals a conditional recommendation), and it is
+  eligible for receiving only as an explicitly authorized decision. P1.2 has no
+  separation-of-duties policy: the same actor may hold multiple capabilities;
+  override/conditional actions are controlled by the dedicated capability,
+  reason, preserved calculated recommendation, and audit trail.
 - Any outcome different from the recommendation, or acceptance/conditional
   acceptance despite `mandatory_rejection`, requires the override capability and
   a documented override reason; `is_override`, `calculated_recommendation`, and
@@ -741,6 +746,13 @@ never overwritten by the decision.
   references and never changes contract status, ordered quantities, agreed
   prices, allocation, or receivables. Contract-specific quality terms are
   explicit P3.3 specifications; free-text `commercial_terms` remain text.
+  Contract amendment after an inspection begins never silently changes the
+  pinned specification. Adopting revised terms requires an explicit operation:
+  either controlled void followed by a new inspection with the revised active
+  specification, or `POST /quality-inspections/{id}/reinspect` with an explicit
+  active `specification_id` (validated for branch/product/contract/effective
+  dates); reinspection without `specification_id` preserves the original pinned
+  specification.
 - **Product reference resolution:** a product resolved from gate/PO/contract
   references is checked against linked contract/PO lines; multiple unresolved
   products are rejected. A visit with no product reference may be explicitly

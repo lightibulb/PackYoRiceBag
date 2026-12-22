@@ -1155,8 +1155,8 @@ def handle_finalize_decision(
         reason=cleaned_reason,
         is_override=is_override,
         override_reason=effective_override_reason if is_override else None,
-        override_authorized_by_id=context.user_id if is_override else None,
-        override_authorized_at=now if is_override else None,
+        override_authorized_by_id=context.user_id if approval_required else None,
+        override_authorized_at=now if approval_required else None,
         is_authoritative=True,
         superseded_at=None,
         decided_at=now,
@@ -1231,6 +1231,7 @@ def handle_reinspect(
     *,
     inspection_id: uuid.UUID,
     reason: str,
+    specification_id: uuid.UUID | None = None,
     idempotency_key: str | None = None,
 ) -> QualityInspection:
     if not context.has(perms.QUALITY_INSPECTIONS_REINSPECT):
@@ -1269,6 +1270,26 @@ def handle_reinspect(
             "A reinspection can only be requested for a finalized inspection."
         )
     quality_common.assert_ticket_eligible(session, org_id=org_id, ticket=ticket, gate=gate)
+    replacement_specification_id = original.specification_id
+    replacement_inspection_date = original.inspection_date
+    if specification_id is not None:
+        if original.product_id is None:
+            raise ProcurementReferenceInvalidError(
+                "A quality evaluation requires a resolved product reference."
+            )
+        replacement_inspection_date = quality_common.validate_inspection_date(
+            None, datetime.now(UTC)
+        )
+        specification = quality_common.resolve_specification(
+            session,
+            org_id=org_id,
+            branch_id=original.branch_id,
+            product_id=original.product_id,
+            contract_id=original.contract_id,
+            inspection_date=replacement_inspection_date,
+            specification_id=specification_id,
+        )
+        replacement_specification_id = specification.id
     period_key = str(datetime.now(UTC).year)
     sequence = DocumentSequenceRepository(session).next_number(
         org_id, "quality_inspection", period_key
@@ -1286,9 +1307,9 @@ def handle_reinspect(
         contract_id=original.contract_id,
         purchase_order_id=original.purchase_order_id,
         purchase_order_line_id=original.purchase_order_line_id,
-        specification_id=original.specification_id,
+        specification_id=replacement_specification_id,
         status=INSPECTION_STATUS_DRAFT,
-        inspection_date=original.inspection_date,
+        inspection_date=replacement_inspection_date,
         inspected_at=datetime.now(UTC),
         inspection_method=original.inspection_method,
         reinspects_inspection_id=original.id,

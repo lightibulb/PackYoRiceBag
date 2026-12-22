@@ -2348,6 +2348,7 @@ def request_quality_reinspection(
         context,
         inspection_id=inspection_id,
         reason=body.reason,
+        specification_id=body.specification_id,
         idempotency_key=idempotency_key,
     )
     return _qinsp_response(quality_queries.inspection_view(row))

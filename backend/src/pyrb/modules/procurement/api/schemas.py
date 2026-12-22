@@ -750,6 +750,7 @@ class QualityFinalizeDecisionRequest(_StrictRequest):
 
 class QualityReinspectRequest(_StrictRequest):
     reason: str = Field(min_length=1, max_length=2000)
+    specification_id: uuid.UUID | None = None
 
 
 class QualityVoidInspectionRequest(_StrictRequest):

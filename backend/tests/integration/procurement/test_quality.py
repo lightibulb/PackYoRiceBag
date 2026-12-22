@@ -1890,6 +1890,7 @@ def test_conditional_acceptance_requires_override_capability_and_reason(
     assert body["calculated_recommendation"] == "conditionally_accepted"
     assert body["is_override"] is False
     assert body["reason"] == "Accepted subject to drying"
+    assert body["override_authorized_by_id"] == str(seed["admin_id"])
     eligible = admin.get(
         "/api/v1/procurement/quality-operations/inspections",
         params={**_params(seed), "view": "eligible_for_receiving"},
@@ -2437,3 +2438,44 @@ def test_database_immutability_and_append_only_guards(db_settings, db_engine) ->
             {"id": draft_requirement_id},
         )
     assert draft_spec_id
+
+
+def test_reinspection_can_explicitly_adopt_new_active_specification(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup_v1 = _default_setup(admin, seed, rejection="20", suffix="REV1")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QREVISE")
+    original_id = _create_inspection(admin, seed, ticket_id, setup_v1["specification_id"])
+    sample_id = _add_sample(admin, seed, original_id)
+    _record_obs(admin, seed, original_id, sample_id, setup_v1["parameter_id"], "25")
+    _evaluate(admin, seed, original_id)
+    first = _finalize_decision(
+        admin, seed, original_id, outcome="rejected", reason="Excess moisture"
+    )
+    assert first.status_code == 201, first.text
+    setup_v2 = _default_setup(admin, seed, rejection="20", suffix="REV2")
+    retire_v1 = admin.post(
+        f"/api/v1/procurement/quality-specifications/{setup_v1['specification_id']}/retire",
+        params=_params(seed),
+        json={"reason": "Replaced by revised terms"},
+    )
+    assert retire_v1.status_code == 200, retire_v1.text
+    reinspected = admin.post(
+        f"/api/v1/procurement/quality-inspections/{original_id}/reinspect",
+        params=_params(seed),
+        json={
+            "reason": "Adopt revised contract terms",
+            "specification_id": str(setup_v2["specification_id"]),
+        },
+        headers={"Idempotency-Key": f"qr-rev-{uuid7()}"},
+    )
+    assert reinspected.status_code == 201, reinspected.text
+    body = reinspected.json()
+    assert body["specification_id"] == str(setup_v2["specification_id"])
+    replacement_id = UUID(body["id"])
+    sample2 = _add_sample(admin, seed, replacement_id)
+    _record_obs(admin, seed, replacement_id, sample2, setup_v2["parameter_id"], "14")
+    evaluation = _evaluate(admin, seed, replacement_id)
+    assert evaluation["evaluation"]["recommendation"] == "accepted"
+    final = _finalize_decision(admin, seed, replacement_id, outcome="accepted")
+    assert final.status_code == 201, final.text
