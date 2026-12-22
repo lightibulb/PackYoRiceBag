@@ -840,13 +840,32 @@ def test_scenario_k_historical_conversion_stability(db_settings, db_engine) -> N
     finally:
         session.close()
 
-    # Change the configured conversion after finalization.
+    # Change the configured conversion after finalization. P2.3 unit definitions
+    # are immutable (factor updates are rejected by trigger), so a configuration
+    # change is deactivating the old unit and introducing a new one with a
+    # different factor.
     session = seed["factory"]()
     try:
         maund = session.get(UnitOfMeasure, seed["maund_id"])
-        maund.factor_to_canonical = Decimal("99.999999")
+        maund.is_active = False
         session.add(maund)
+        session.flush()
+        new_maund = UnitOfMeasure(
+            id=uuid7(),
+            organization_id=seed["org_id"],
+            code="MAUND2",
+            name="Maund 2",
+            dimension_code="mass",
+            factor_to_canonical=Decimal("99.999999"),
+            is_canonical=False,
+            is_system_defined=False,
+            is_active=True,
+            created_by_id=seed["admin_id"],
+            updated_by_id=seed["admin_id"],
+        )
+        session.add(new_maund)
         session.commit()
+        assert new_maund.factor_to_canonical == Decimal("99.999999")
     finally:
         session.close()
 
