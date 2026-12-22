@@ -613,3 +613,92 @@ platform-level audit of pre-handler auth/permission denials, and deliberate
 optional omissions (driver identity, vehicle master, station capacity/location,
 cross-station weighing). All are documented in the module README and
 `OPEN-ISSUES.md`.
+
+---
+
+# P3.3 — Quality Inspection & Procurement Deductions
+
+## A. Repository inspection (recorded before implementation)
+
+- **Starting commit/branch:** `cf13686` on `main` (working tree has unrelated
+  pre-existing user changes; preserved and not committed).
+- **Current migration head:** `0037` (`0037_procurement_gate_entry_weighbridge.py`).
+- **Permission registry at start:** 107 organization-scoped capabilities (12
+  P3.2 procurement capabilities seeded by 0037); org-scoped authorization with
+  branch validation on documents (ADR-029 / D12 B3 boundary documented).
+- **Documents inspected:** `AGENTS.md`, `PROMPT.md` (P3.3), `REMEDIATION.md`;
+  P0.1 (`05-bounded-contexts`, `06-domain-model`, ADR-015), P0.2 (`04-backend-
+  structure`, `07-shared-code-policy`, `09-domain-logic-placement`), P0.3
+  (`03-logical-organization`, `05-integrity-relationships`, `10-org-isolation`),
+  P0.4 (`05-backend-testing`, `07-concurrency-catalogue`, `08-domain-invariant-
+  catalogue`, `10-numerical-property`); `docs/project/STATUS.md`,
+  `OPEN-ISSUES.md`, `PHASE3-GATES.md`; procurement module README; P3.1/P3.2
+  migrations 0036/0037 and code; permission registry; audit catalogue/service;
+  MDM UoM/product models; CI workflow and least-privilege role provisioning.
+- **Existing components to reuse:** platform `AppError`/RFC 9457 handling,
+  `AuthorizationContext`/`require_permission`, org-active guard, audit
+  `AuditRecorder`/`user_action_spec` (same-transaction, `branch_id` populated),
+  procurement `document_sequence` + `IdempotencyRecord` conventions,
+  `Contract`/`ContractLine`/`PurchaseOrder`/`PurchaseOrderLine` references,
+  `GateEntry`/`WeighbridgeTicket`/`WeighmentEvent` finalized net-load evidence,
+  P2.3 `UnitOfMeasure` snapshots, Decimal context/rounding conventions, and the
+  P3.2 repository/locking/transaction/test patterns.
+- **P3.1 integration findings:** contracts and purchase orders snapshot
+  commercial terms and line quantities/prices/factors, but have NO structured
+  quality specification or deduction fields; `commercial_terms`/`commercial_notes`
+  are free text and must not be reinterpreted as executable rules. Contract/PO
+  branch + supplier + product/line consistency already exists in
+  `common.resolve_procurement_references`. Quality evaluation must not alter
+  contract/PO status, allocation, ordered quantities, or prices.
+- **P3.2 integration findings:** finalized tickets are eligible only when
+  `status='finalized'`, non-voided, with committed loaded/empty event ids,
+  positive canonical `net_load_weight`, org+branch consistent gate entry and
+  station. `handle_void_ticket` locks gate then ticket and deactivates
+  measurements. P3.3 must coordinate with that lock order so a finalized
+  quality decision cannot silently remain valid against a concurrently voided
+  ticket.
+- **Existing quality functionality:** none (no quality tables, routes,
+  permissions, or calculation engine). P3.2 explicitly excluded quality.
+- **Architectural ambiguity resolved conservatively:** P0.1 names a `weighqc`
+  bounded context for inspections while procurement owns typed deduction
+  computation; the repository has no `weighqc` module and P3.2 placed the
+  weighbridge inside `procurement`/schema `procurement`. Adding a new module
+  would be an unapproved architecture change and a competing representation.
+  P3.3 will therefore live in the existing `procurement` module and schema
+  (migration 0038), reusing P3.1/P3.2 models. This is recorded as an
+  architectural assumption for independent review.
+- **Proposed domain model:** org/branch-scoped quality parameter definitions
+  (percentage-only bounded representation), versioned quality specifications
+  with requirements and effective dates, versioned typed deduction policies,
+  branch-scoped quality inspections linked to a finalized ticket/gate/commercial
+  references with a pinned specification version, samples, append-only
+  observations (supersession/correction history), immutable evaluations with
+  deduction lines and calculation trace, and one authoritative quality decision
+  per inspection (with reinspection chain and supersession).
+- **Proposed calculation strategy:** pure domain engine separate from persistence
+  and API; Decimal context 28, percentage points 0..100 with <=6 dp, canonical KG
+  net load at scale 12, explicit policy types (`no_deduction`,
+  `moisture_direct_percentage_point`, `dry_matter_equivalent`,
+  `impurity_percentage`, `fixed_mass_deduction`, `packaging_tare`), explicit
+  basis (`original_net_load` vs `remaining_after_previous`), explicit rule order,
+  half-even final quantization at policy scale (default 12), no bonus below
+  reference moisture, no arbitrary expressions, duplicate rule-key rejection,
+  and full snapshot/trace stored on evaluation.
+- **Proposed lifecycles:** specification/policy `draft -> approved -> active ->
+  retired` (draft editable; approved/active immutable; new version required for
+  changes); inspection `draft -> sampling -> ready_for_evaluation -> evaluated
+  -> pending_review -> finalized`, plus `superseded`/`voided`; one authoritative
+  evaluation flag and one authoritative decision per ticket enforced by partial
+  unique indexes.
+- **Proposed concurrency strategy:** org `FOR SHARE` first; quality aggregate
+  row `FOR UPDATE` (gate/ticket lock order preserved for ticket invalidation);
+  finalization locks inspection then ticket (gate->ticket order consistent with
+  P3.2), revalidates ticket eligibility/status, authoritative observation set,
+  pinned active specification/policies, and recomputes/verifies the evaluation
+  before commit; optimistic `expected_version` on draft/finalize operations;
+  idempotency records for create/observe/evaluate/finalize/reinspect/override/
+  void; real PostgreSQL barrier tests.
+- **Existing defects blocking P3.3:** none found in P3.1/P3.2 that block P3.3;
+  P3.2 green CI and documented boundaries remain intact. One platform boundary
+  remains inherited: branch-level grant provisioning is deferred (org-scoped
+  capabilities), so branch consistency is enforced on document references.
