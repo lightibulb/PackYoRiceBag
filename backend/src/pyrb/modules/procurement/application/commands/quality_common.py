@@ -19,6 +19,7 @@ from pyrb.modules.iam import AuthorizationContext
 from pyrb.modules.procurement.application.commands import common
 from pyrb.modules.procurement.domain.errors import (
     DeductionPolicyNotEligibleError,
+    GateEntryNotFoundError,
     IneligibleTicketError,
     MissingRequiredObservationError,
     ProcurementInvalidError,
@@ -26,6 +27,7 @@ from pyrb.modules.procurement.domain.errors import (
     QualityParameterNotFoundError,
     QualitySpecificationNotFoundError,
     UnsupportedProductAllocationError,
+    WeighbridgeTicketNotFoundError,
 )
 from pyrb.modules.procurement.domain.quality_rules import (
     DeductionLineResult,
@@ -160,13 +162,13 @@ def lock_quality_ticket(
     """Lock gate first, then ticket, then re-read (P3.2-compatible order)."""
     row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, context.org_id)
     if row is None:
-        raise IneligibleTicketError()
+        raise WeighbridgeTicketNotFoundError()
     gate = GateEntryRepository(session).get_for_update(row.gate_entry_id, context.org_id)
     if gate is None:
-        raise IneligibleTicketError()
+        raise GateEntryNotFoundError()
     ticket = WeighbridgeTicketRepository(session).get_for_update(ticket_id, context.org_id)
     if ticket is None:
-        raise IneligibleTicketError()
+        raise WeighbridgeTicketNotFoundError()
     return ticket, gate
 
 

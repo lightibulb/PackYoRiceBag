@@ -440,6 +440,28 @@ class QualitySpecificationRequirementRepository:
         )
         return int(self._session.execute(stmt).scalar_one()) + 1
 
+    def count_by_specifications(
+        self, specification_ids: list[uuid.UUID] | set[uuid.UUID], org_id: uuid.UUID
+    ) -> dict[uuid.UUID, int]:
+        ordered = sorted(set(specification_ids))
+        if not ordered:
+            return {}
+        stmt = (
+            select(
+                QualitySpecificationRequirement.specification_id,
+                func.count(QualitySpecificationRequirement.id),
+            )
+            .where(
+                QualitySpecificationRequirement.organization_id == org_id,
+                QualitySpecificationRequirement.specification_id.in_(ordered),
+            )
+            .group_by(QualitySpecificationRequirement.specification_id)
+        )
+        return {
+            specification_id: int(count)
+            for specification_id, count in self._session.execute(stmt).all()
+        }
+
     def add(self, row: QualitySpecificationRequirement) -> None:
         self._session.add(row)
 

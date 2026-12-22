@@ -376,7 +376,7 @@ def handle_record_sample(
     collected = quality_common.validate_collected_at(collected_at)
     payload = {
         "inspection_id": str(inspection_id),
-        "collected_at": collected.isoformat(),
+        "collected_at": None if collected_at is None else collected.isoformat(),
         "notes": notes,
     }
     digest = common.request_hash(payload)
@@ -496,7 +496,7 @@ def handle_record_observation(
         "sample_id": str(sample_id),
         "parameter_id": str(parameter_id),
         "value": str(value),
-        "measured_at": measured.isoformat(),
+        "measured_at": None if measured_at is None else measured.isoformat(),
         "measurement_method": measurement_method,
     }
     digest = common.request_hash(payload)
@@ -619,7 +619,7 @@ def handle_correct_observation(
         "observation_id": str(observation_id),
         "value": str(value),
         "reason": cleaned_reason,
-        "measured_at": measured.isoformat(),
+        "measured_at": None if measured_at is None else measured.isoformat(),
         "measurement_method": measurement_method,
     }
     digest = common.request_hash(payload)

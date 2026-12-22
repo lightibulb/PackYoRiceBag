@@ -331,7 +331,10 @@ def list_specifications(
         limit=limit,
         offset=offset,
     )
-    return [_specification_view(row, 0) for row in rows]
+    counts = QualitySpecificationRequirementRepository(session).count_by_specifications(
+        {row.id for row in rows}, org_id
+    )
+    return [_specification_view(row, counts.get(row.id, 0)) for row in rows]
 
 
 def inspection_view(row: QualityInspection) -> QualityInspectionView:
