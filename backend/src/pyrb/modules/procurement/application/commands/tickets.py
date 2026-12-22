@@ -9,7 +9,7 @@ net load from the authoritative active pair.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -27,6 +27,7 @@ from pyrb.modules.procurement.domain.errors import (
     MeasurementMissingError,
     MeasurementNotFoundError,
     MeasurementRoleConflictError,
+    MeasurementSequenceInvalidError,
     MeasurementUnitIncompatibleError,
     StationBranchMismatchError,
     StationUnavailableError,
@@ -35,7 +36,6 @@ from pyrb.modules.procurement.domain.errors import (
     TicketVoidedError,
     WeighbridgeStationNotFoundError,
     WeighbridgeTicketNotFoundError,
-    WeightInvalidError,
 )
 from pyrb.modules.procurement.domain.rules import normalize_required_text
 from pyrb.modules.procurement.domain.weighbridge_rules import (
@@ -119,6 +119,7 @@ def _audit_ticket(
             category=CATEGORY_BUSINESS,
             user_id=context.user_id,
             org_id=ticket.organization_id,
+            branch_id=ticket.branch_id,
             resource=_resource(ticket.id),
             metadata=payload,
         )
@@ -153,12 +154,41 @@ def _locked_ticket_with_gate(
     return ticket, gate
 
 
-def _validate_measured_at(measured_at: datetime) -> datetime:
+def _validate_measured_at(
+    measured_at: datetime,
+    *,
+    gate: GateEntry,
+    not_before: datetime | None = None,
+) -> datetime:
+    """Apply the documented measurement-time policy.
+
+    Policy: actual measurement time may be entered manually (same weigh/reweigh
+    permission), but it must not be in the future, must fall at/after gate
+    arrival within a small clock-skew tolerance, and a reweigh must not precede
+    the active measurement it supersedes. Server recording time remains
+    authoritative and is never taken from the client.
+    """
     if measured_at.tzinfo is None:
         measured_at = measured_at.replace(tzinfo=UTC)
     now = datetime.now(UTC)
+    tolerance = timedelta(seconds=_MAX_CLOCK_SKEW_SECONDS)
     if measured_at > now:
-        raise WeightInvalidError("Measured-at must not be in the future.")
+        raise MeasurementSequenceInvalidError("Measured-at must not be in the future.")
+    arrival = gate.arrival_at
+    if arrival.tzinfo is None:
+        arrival = arrival.replace(tzinfo=UTC)
+    if measured_at < arrival - tolerance:
+        raise MeasurementSequenceInvalidError(
+            "Measured-at must not precede the gate arrival for this visit."
+        )
+    if not_before is not None:
+        superseded_at = (
+            not_before if not_before.tzinfo is not None else not_before.replace(tzinfo=UTC)
+        )
+        if measured_at < superseded_at - tolerance:
+            raise MeasurementSequenceInvalidError(
+                "A reweigh must not precede the measurement it supersedes."
+            )
     return measured_at
 
 
@@ -352,7 +382,7 @@ def handle_record_measurement(
 
     weight = validate_weight(weight_value, field="weight_value")
     unit_code, unit_factor, dimension_code = _unit_snapshot_for_weighment(session, org_id, unit_id)
-    measured_at = _validate_measured_at(measured_at)
+    measured_at = _validate_measured_at(measured_at, gate=gate)
     canonical = canonical_weight(weight, unit_factor)
 
     sequence = WeighmentEventRepository(session).next_sequence_no(ticket.id, org_id)
@@ -385,9 +415,12 @@ def handle_record_measurement(
 
     active_roles = WeighmentEventRepository(session).active_roles(ticket.id, org_id)
     ticket.status = ticket_status_for_active_roles(active_roles)
+    ticket.version += 1
+    ticket.updated_by_id = context.user_id
 
     if gate.status == GATE_ENTRY_STATUS_REGISTERED:
         gate.status = GATE_ENTRY_STATUS_WEIGHING
+        gate.version += 1
         gate.updated_by_id = context.user_id
 
     common.idempotency_stage(session, org_id, "weighbridge_ticket.weigh", key, digest, event.id)
@@ -492,13 +525,17 @@ def handle_reweigh_measurement(
 
     weight = validate_weight(weight_value, field="weight_value")
     unit_code, unit_factor, dimension_code = _unit_snapshot_for_weighment(session, org_id, unit_id)
-    measured_at = _validate_measured_at(measured_at)
+    measured_at = _validate_measured_at(
+        measured_at, gate=gate, not_before=existing_active.measured_at
+    )
     canonical = canonical_weight(weight, unit_factor)
 
     # Supersede the previous active event for this role.
     existing_active.is_active = False
     existing_active.supersedes_event_id = None  # remains the root
     existing_active.reweigh_reason = None
+    ticket.version += 1
+    ticket.updated_by_id = context.user_id
 
     sequence = WeighmentEventRepository(session).next_sequence_no(ticket.id, org_id)
     event = WeighmentEvent(
@@ -648,6 +685,7 @@ def handle_finalize_ticket(
         GATE_ENTRY_STATUS_WEIGHING,
     ):
         gate.status = GATE_ENTRY_STATUS_WEIGHMENT_COMPLETED
+        gate.version += 1
         gate.updated_by_id = context.user_id
 
     common.idempotency_stage(session, org_id, "weighbridge_ticket.finalize", key, digest, ticket.id)
@@ -723,8 +761,18 @@ def handle_void_ticket(
     ticket.updated_by_id = context.user_id
     ticket.version += 1
 
+    # A voided ticket's measurements must never be treated as active evidence.
+    # Preserve the rows (append-only history) but clear the active flag.
+    events = WeighmentEventRepository(session).list_for_ticket(ticket.id, org_id)
+    deactivated = 0
+    for event in events:
+        if event.is_active:
+            event.is_active = False
+            deactivated += 1
+
     if gate.status == GATE_ENTRY_STATUS_WEIGHMENT_COMPLETED:
         gate.status = GATE_ENTRY_STATUS_WEIGHING
+        gate.version += 1
         gate.updated_by_id = context.user_id
 
     common.idempotency_stage(session, org_id, "weighbridge_ticket.void", key, digest, ticket.id)
@@ -733,7 +781,10 @@ def handle_void_ticket(
         context,
         action=PROCUREMENT_WEIGHBRIDGE_TICKET_VOIDED,
         ticket=ticket,
-        metadata={"void_reason": cleaned_reason},
+        metadata={
+            "void_reason": cleaned_reason,
+            "deactivated_measurements": deactivated,
+        },
     )
     try:
         session.commit()

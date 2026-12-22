@@ -249,6 +249,17 @@ class MeasurementMissingError(AppError):
     safe_detail = "Finalization requires one active loaded and one active empty measurement."
 
 
+class MeasurementSequenceInvalidError(AppError):
+    status_code = 422
+    code = "procurement.measurement_sequence_invalid"
+    title = "Invalid Measurement Sequence"
+    safe_detail = (
+        "The measurement timestamp must not be in the future, must fall within "
+        "the visit window, and a reweigh must not precede the measurement it "
+        "supersedes."
+    )
+
+
 class InvalidMeasurementPairError(AppError):
     status_code = 422
     code = "procurement.invalid_measurement_pair"
