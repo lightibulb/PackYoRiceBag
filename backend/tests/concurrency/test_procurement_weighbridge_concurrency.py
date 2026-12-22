@@ -11,6 +11,7 @@ from decimal import Decimal
 from threading import Barrier, Thread
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
 from pyrb.modules.iam.infrastructure.models import User
@@ -23,6 +24,7 @@ from pyrb.modules.procurement.application.commands import gate_entries, stations
 from pyrb.modules.procurement.domain.errors import (
     ActiveTicketConflictError,
     IdempotencyConflictError,
+    InvalidMeasurementPairError,
     InvalidTransitionError,
     MeasurementRoleConflictError,
     TicketFinalizedError,
@@ -648,6 +650,181 @@ def test_concurrent_void_race_finalization(db_engine) -> None:
         else:
             assert ticket.finalized_at is not None
             assert ticket.net_load_weight == Decimal("10000.000000000000")
+    finally:
+        session.close()
+
+
+# --- Transaction rollback on invalid finalization ---
+
+
+def test_transaction_rollback_on_invalid_finalization(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="7000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="8000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    failing = seed["factory"]()
+    try:
+        with pytest.raises(InvalidMeasurementPairError):
+            tickets.handle_finalize_ticket(failing, seed["context"], ticket_id=ticket_id)
+    finally:
+        failing.rollback()
+        failing.close()
+
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status == "ready_for_finalization"
+        assert ticket.finalized_at is None
+        assert ticket.net_load_weight is None
+        assert ticket.loaded_weighment_event_id is None
+    finally:
+        session.close()
+
+
+# --- Referential integrity ---
+
+
+def test_referential_integrity_rejects_unknown_unit(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    session = seed["factory"]()
+    try:
+        event = WeighmentEvent(
+            id=uuid7(),
+            organization_id=seed["org_id"],
+            branch_id=seed["branch_id"],
+            ticket_id=ticket_id,
+            gate_entry_id=gate_id,
+            station_id=station_id,
+            measurement_role="loaded",
+            sequence_no=1,
+            weight_value=Decimal("1"),
+            unit_id=uuid7(),  # does not exist
+            unit_code_snapshot="KG",
+            unit_factor_snapshot=Decimal("1"),
+            dimension_code="mass",
+            canonical_weight=Decimal("1"),
+            entry_source="manual",
+            is_active=True,
+            supersedes_event_id=None,
+            reweigh_reason=None,
+            measured_at=datetime.now(UTC),
+            recorded_by_id=seed["actor_id"],
+        )
+        session.add(event)
+        with pytest.raises(IntegrityError):
+            session.commit()
+    finally:
+        session.rollback()
+        session.close()
+
+
+# --- Decimal persistence ---
+
+
+def test_decimal_persistence_canonical_weight(db_engine) -> None:
+    seed = _seed(db_engine)
+    factor = Decimal("37.32417216")
+    session = seed["factory"]()
+    try:
+        maund = UnitOfMeasure(
+            id=uuid7(),
+            organization_id=seed["org_id"],
+            code="MAUND",
+            name="Maund",
+            dimension_code="mass",
+            factor_to_canonical=factor,
+            is_canonical=False,
+            is_system_defined=False,
+            is_active=True,
+            created_by_id=seed["actor_id"],
+            updated_by_id=seed["actor_id"],
+        )
+        session.add(maund)
+        session.commit()
+        maund_id = maund.id
+    finally:
+        session.close()
+
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="100",
+            unit_id=maund_id,
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="10",
+            unit_id=maund_id,
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    session = seed["factory"]()
+    try:
+        result = tickets.handle_finalize_ticket(session, seed["context"], ticket_id=ticket_id)
+        assert result.net_load_weight == Decimal("3359.175494400000")
+        assert result.net_load_unit_code == "KG"
+    finally:
+        session.close()
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.net_load_weight == Decimal("3359.175494400000")
     finally:
         session.close()
 

@@ -60,6 +60,11 @@ def test_normalize_vehicle_registration() -> None:
     display, normalized = normalize_vehicle_registration("  la 1234  ")
     assert display == "la 1234"
     assert normalized == "LA1234"
+    # Not one rigid provincial format: punctuation/other scripts are preserved
+    # in the displayed value while comparison uses alphanumerics only.
+    display, normalized = normalize_vehicle_registration("AP-123(M)")
+    assert display == "AP-123(M)"
+    assert normalized == "AP123M"
     for bad in ("", "   ", "A", "!@#", "a" * 40, "AB" * 20):
         with pytest.raises(InvalidVehicleError):
             normalize_vehicle_registration(bad)
