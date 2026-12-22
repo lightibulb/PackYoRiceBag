@@ -10,7 +10,7 @@
   procurement deductions implemented (migration 0038) and CI-green on real
   PostgreSQL, independent review pending; D11 deployment artifacts complete,
   live HTTPS verification pending deployment.**
-- **Migration head:** **0039** (`0039_procurement_quality_integrity_guards.py`).
+- **Migration head:** **0040** (`0040_procurement_quality_reinspection_index.py`).
 - **Permission registry:** **119** capabilities: 112 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities and
   migration 0038 seeds 12 P3.3 quality capabilities (specifications, inspections,

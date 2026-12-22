@@ -1142,6 +1142,7 @@ def test_finalization_commit_conflict_rolls_back_partial_state(db_engine) -> Non
                 updated_by_id=seed["actor_id"],
             )
         )
+        session.flush()
         session.add(
             QualityDecision(
                 id=uuid7(),
