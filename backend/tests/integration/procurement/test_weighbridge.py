@@ -1,0 +1,994 @@
+"""P3.2 HTTP + DB integration tests for gate entries and weighbridge operations.
+
+Real PostgreSQL. Marker db/security (also integration by directory auto-marker).
+These verify the central invariant: a gate entry establishes a visit, a weighment
+establishes a measurement, and a finalized ticket establishes physical net load.
+None of these establishes quality acceptance, payable quantity, or inventory
+ownership.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, UTC
+from decimal import Decimal
+from threading import Barrier, Thread
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from pyrb.config import Settings
+from pyrb.main import create_app
+from pyrb.modules.iam.application.auth_service import hash_password
+from pyrb.modules.iam.infrastructure.authorization_repositories import PermissionRepository
+from pyrb.modules.iam.infrastructure.models import Grant, Membership, Role, RolePermission, User
+from pyrb.modules.mdm.infrastructure.models import Party, PartyRole
+from pyrb.modules.mdm.infrastructure.product_models import Product
+from pyrb.modules.mdm.infrastructure.uom_models import UnitOfMeasure
+from pyrb.modules.org.infrastructure.models import Branch, Organization
+from pyrb.modules.procurement.application import permissions as pperms
+from pyrb.modules.procurement.infrastructure.models import (
+    Contract,
+    PurchaseOrder,
+)
+from pyrb.modules.procurement.infrastructure.repositories import (
+    ContractRepository,
+    PurchaseOrderRepository,
+)
+from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+    GateEntry,
+    WeighbridgeStation,
+    WeighbridgeTicket,
+    WeighmentEvent,
+)
+from pyrb.platform.audit.models import AuditEvent
+from pyrb.platform.db import create_session_factory
+from pyrb.platform.ids import uuid7
+
+pytestmark = [pytest.mark.db, pytest.mark.security]
+PASSWORD = "p32-api-password"
+KG_CODE = "KG"
+MAUND_FACTOR = Decimal("37.32417216")
+
+
+def _dec(value) -> Decimal:
+    return Decimal(str(value))
+
+
+def _uniq(prefix: str) -> str:
+    return f"{prefix}{uuid7().hex[-12:].upper()}"
+
+
+def _add_user(session, org_id, codes):
+    user = User(
+        id=uuid7(),
+        login_identity=f"p32-{uuid7()}@example.com",
+        password_hash=hash_password(PASSWORD),
+        display_name="P32 API",
+        is_active=True,
+    )
+    session.add(user)
+    session.flush()
+    role = Role(
+        id=uuid7(),
+        org_id=org_id,
+        name=_uniq("r-"),
+        description="",
+        is_system=False,
+        is_active=True,
+    )
+    session.add(role)
+    session.flush()
+    for permission in PermissionRepository(session).by_codes(frozenset(codes)):
+        session.add(RolePermission(id=uuid7(), role_id=role.id, permission_id=permission.id))
+    membership = Membership(id=uuid7(), user_id=user.id, org_id=org_id, is_active=True)
+    session.add(membership)
+    session.flush()
+    session.add(Grant(id=uuid7(), org_id=org_id, membership_id=membership.id, role_id=role.id))
+    return user
+
+
+def _seed(db_engine):
+    factory = create_session_factory(db_engine)
+    session = factory()
+    try:
+        actor = User(
+            id=uuid7(),
+            login_identity=f"seed-{uuid7()}@example.com",
+            password_hash=hash_password(PASSWORD),
+            display_name="Seed",
+            is_active=True,
+        )
+        session.add(actor)
+        session.flush()
+        org = Organization(id=uuid7(), code=_uniq("P32"), name="P32 Org", status="active")
+        other_org = Organization(id=uuid7(), code=_uniq("P33"), name="Other Org", status="active")
+        session.add_all([org, other_org])
+        session.flush()
+        branch = Branch(
+            id=uuid7(),
+            organization_id=org.id,
+            code="B1",
+            name="Main Branch",
+            status="active",
+        )
+        other_branch = Branch(
+            id=uuid7(),
+            organization_id=org.id,
+            code="B2",
+            name="Second Branch",
+            status="active",
+        )
+        session.add_all([branch, other_branch])
+        session.flush()
+        supplier = Party(
+            id=uuid7(),
+            organization_id=org.id,
+            party_type="organization",
+            display_name="Paddy Supplier A",
+            display_name_normalized="paddy supplier a",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        supplier_b = Party(
+            id=uuid7(),
+            organization_id=org.id,
+            party_type="organization",
+            display_name="Paddy Supplier B",
+            display_name_normalized="paddy supplier b",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        transporter = Party(
+            id=uuid7(),
+            organization_id=org.id,
+            party_type="organization",
+            display_name="Haulage Co",
+            display_name_normalized="haulage co",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        session.add_all([supplier, supplier_b, transporter])
+        session.flush()
+        session.add(
+            PartyRole(
+                id=uuid7(),
+                organization_id=org.id,
+                party_id=supplier.id,
+                role_code="supplier",
+                is_active=True,
+                assigned_by_id=actor.id,
+            )
+        )
+        session.add(
+            PartyRole(
+                id=uuid7(),
+                organization_id=org.id,
+                party_id=supplier_b.id,
+                role_code="supplier",
+                is_active=True,
+                assigned_by_id=actor.id,
+            )
+        )
+        session.add(
+            PartyRole(
+                id=uuid7(),
+                organization_id=org.id,
+                party_id=transporter.id,
+                role_code="transporter",
+                is_active=True,
+                assigned_by_id=actor.id,
+            )
+        )
+        product = Product(
+            id=uuid7(),
+            organization_id=org.id,
+            code="PADDY",
+            name="Paddy",
+            name_normalized="paddy",
+            product_type="goods",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        kg = UnitOfMeasure(
+            id=uuid7(),
+            organization_id=org.id,
+            code="KG",
+            name="Kilogram",
+            dimension_code="mass",
+            factor_to_canonical=Decimal("1"),
+            is_canonical=True,
+            is_system_defined=True,
+            is_active=True,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        maund = UnitOfMeasure(
+            id=uuid7(),
+            organization_id=org.id,
+            code="MAUND",
+            name="Maund",
+            dimension_code="mass",
+            factor_to_canonical=MAUND_FACTOR,
+            is_canonical=False,
+            is_system_defined=False,
+            is_active=True,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        session.add_all([product, kg, maund])
+        session.flush()
+        station = WeighbridgeStation(
+            id=uuid7(),
+            organization_id=org.id,
+            branch_id=branch.id,
+            code="WB-01",
+            name="Main Weighbridge",
+            is_active=True,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        station_b2 = WeighbridgeStation(
+            id=uuid7(),
+            organization_id=org.id,
+            branch_id=other_branch.id,
+            code="WB-02",
+            name="Second Branch Weighbridge",
+            is_active=True,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        session.add_all([station, station_b2])
+        session.flush()
+        admin = _add_user(session, org.id, frozenset(c for c, _ in pperms.PERMISSIONS))
+        weigher = _add_user(
+            session,
+            org.id,
+            frozenset(
+                {
+                    pperms.GATE_ENTRIES_READ,
+                    pperms.GATE_ENTRIES_REGISTER,
+                    pperms.GATE_ENTRIES_DEPART,
+                    pperms.WEIGHBRIDGE_STATIONS_READ,
+                    pperms.WEIGHBRIDGE_TICKETS_READ,
+                    pperms.WEIGHBRIDGE_TICKETS_CREATE,
+                    pperms.WEIGHBRIDGE_TICKETS_WEIGH,
+                    pperms.WEIGHBRIDGE_TICKETS_REWEIGH,
+                    pperms.WEIGHBRIDGE_TICKETS_FINALIZE,
+                    pperms.WEIGHBRIDGE_TICKETS_VOID,
+                    pperms.OPERATIONS_READ,
+                }
+            ),
+        )
+        reader = _add_user(
+            session,
+            org.id,
+            frozenset(
+                {
+                    pperms.GATE_ENTRIES_READ,
+                    pperms.WEIGHBRIDGE_STATIONS_READ,
+                    pperms.WEIGHBRIDGE_TICKETS_READ,
+                    pperms.OPERATIONS_READ,
+                }
+            ),
+        )
+        other_admin = _add_user(session, other_org.id, frozenset(c for c, _ in pperms.PERMISSIONS))
+        session.commit()
+        return {
+            "factory": factory,
+            "org_id": org.id,
+            "other_org_id": other_org.id,
+            "branch_id": branch.id,
+            "other_branch_id": other_branch.id,
+            "supplier_id": supplier.id,
+            "supplier_b_id": supplier_b.id,
+            "transporter_id": transporter.id,
+            "product_id": product.id,
+            "kg_id": kg.id,
+            "maund_id": maund.id,
+            "station_id": station.id,
+            "station_b2_id": station_b2.id,
+            "admin": admin.login_identity,
+            "weigher": weigher.login_identity,
+            "reader": reader.login_identity,
+            "other_admin": other_admin.login_identity,
+        }
+    finally:
+        session.close()
+
+
+def _client(db_settings: Settings, login: str) -> TestClient:
+    client = TestClient(create_app(db_settings))
+    client.__enter__()
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"login_identity": login, "password": PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    client.headers["x-csrf-token"] = response.json()["csrf_token"]
+    return client
+
+
+def _params(seed) -> dict:
+    return {"org_id": str(seed["org_id"])}
+
+
+def _register_gate(client, seed, *, vehicle="LA-1234", supplier_id=None, **overrides) -> UUID:
+    payload = {
+        "branch_id": str(seed["branch_id"]),
+        "vehicle_registration": vehicle,
+        "transporter_party_id": str(seed["transporter_id"]),
+    }
+    if supplier_id is not None:
+        payload["supplier_party_id"] = str(supplier_id)
+    payload.update(overrides)
+    r = client.post(
+        "/api/v1/procurement/gate-entries",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": f"ge-{uuid7()}"},
+    )
+    assert r.status_code == 201, r.text
+    return UUID(r.json()["id"])
+
+
+def _create_ticket(client, seed, gate_entry_id, station_id=None) -> UUID:
+    payload = {"gate_entry_id": str(gate_entry_id)}
+    if station_id is not None:
+        payload["station_id"] = str(station_id)
+    else:
+        payload["station_id"] = str(seed["station_id"])
+    r = client.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r.status_code == 201, r.text
+    return UUID(r.json()["id"])
+
+
+def _record_measurement(
+    client, seed, ticket_id, role, weight, unit_id=None, measured_at=None
+) -> dict:
+    payload = {
+        "measurement_role": role,
+        "weight_value": str(weight),
+        "unit_id": str(unit_id or seed["kg_id"]),
+    }
+    if measured_at is not None:
+        payload["measured_at"] = measured_at.isoformat()
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/measurements",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": f"meas-{uuid7()}"},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _finalize(client, seed, ticket_id) -> dict:
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/finalize",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"fin-{uuid7()}"},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _void(client, seed, ticket_id, reason="No longer required") -> dict:
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/void",
+        params=_params(seed),
+        json={"reason": reason},
+        headers={"Idempotency-Key": f"void-{uuid7()}"},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _db_ticket(factory, ticket_id):
+    session = factory()
+    try:
+        return session.get(WeighbridgeTicket, ticket_id)
+    finally:
+        session.close()
+
+
+def _db_events(factory, ticket_id):
+    session = factory()
+    try:
+        return (
+            session.execute(select(WeighmentEvent).where(WeighmentEvent.ticket_id == ticket_id))
+            .scalars()
+            .all()
+        )
+    finally:
+        session.close()
+
+
+# --- Scenario A: loaded-first paddy delivery ---
+
+
+def test_scenario_a_loaded_first_paddy_delivery(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LA-1234", supplier_id=seed["supplier_id"])
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "18000")
+    _record_measurement(client, seed, ticket_id, "empty", "8000")
+    result = _finalize(client, seed, ticket_id)
+    assert result["net_load_weight"] == "10000.000000000000"
+    assert result["net_load_unit_code"] == "KG"
+    assert result["status"] == "finalized"
+    ticket = _db_ticket(seed["factory"], ticket_id)
+    assert ticket.net_load_weight == Decimal("10000.000000000000")
+    # Physical net load only; no inventory/payable record is asserted here.
+
+
+# --- Scenario B: empty-first weighing ---
+
+
+def test_scenario_b_empty_first_weighing(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LB-5555")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "empty", "7500")
+    _record_measurement(client, seed, ticket_id, "loaded", "17800")
+    result = _finalize(client, seed, ticket_id)
+    assert result["net_load_weight"] == "10300.000000000000"
+    assert result["status"] == "finalized"
+
+
+# --- Scenario C: incorrect measurement, controlled reweigh ---
+
+
+def test_scenario_c_incorrect_measurement_reweigh(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LC-9999")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "18000")  # incorrect
+    _record_measurement(client, seed, ticket_id, "empty", "8000")
+    events_before = _db_events(seed["factory"], ticket_id)
+    loaded_before = [e for e in events_before if e.measurement_role == "loaded"][0]
+    # Supervisor reweighs the loaded side with a reason.
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/reweigh",
+        params=_params(seed),
+        json={
+            "measurement_role": "loaded",
+            "weight_value": "18100",
+            "unit_id": str(seed["kg_id"]),
+            "measured_at": datetime.now(UTC).isoformat(),
+            "reweigh_reason": "First reading was mis-keyed.",
+        },
+        headers={"Idempotency-Key": f"rw-{uuid7()}"},
+    )
+    assert r.status_code == 200, r.text
+    events_after = _db_events(seed["factory"], ticket_id)
+    loaded_after = [e for e in events_after if e.measurement_role == "loaded" and e.is_active]
+    assert len(loaded_after) == 1
+    assert Decimal(loaded_after[0].canonical_weight) == Decimal("18100.000000000000")
+    # Original measurement remains visible but inactive.
+    originals = [e for e in events_after if e.id == loaded_before.id]
+    assert len(originals) == 1
+    assert originals[0].is_active is False
+    assert originals[0].supersedes_event_id is None
+    assert loaded_after[0].supersedes_event_id == loaded_before.id
+    # Finalization uses the replacement reading.
+    result = _finalize(client, seed, ticket_id)
+    assert result["net_load_weight"] == "10100.000000000000"
+    audit_count = select(AuditEvent).where(
+        AuditEvent.action.in_(
+            (
+                "procurement.weighment.reweighed",
+                "procurement.weighment.superseded",
+            )
+        )
+    )
+    session = seed["factory"]()
+    try:
+        assert session.execute(audit_count).scalar() >= 2
+    finally:
+        session.close()
+
+
+# --- Scenario D: invalid weight pair rejected at finalization ---
+
+
+def test_scenario_d_invalid_weight_pair(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LD-1111")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "7000")
+    _record_measurement(client, seed, ticket_id, "empty", "8000")
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/finalize",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"fin-{uuid7()}"},
+    )
+    assert r.status_code == 422, r.text
+    assert "procurement.invalid_measurement_pair" in r.text
+    ticket = _db_ticket(seed["factory"], ticket_id)
+    assert ticket.status != "finalized"
+
+
+# --- Scenario E: repeated truck visit creates separate visits and tickets ---
+
+
+def test_scenario_e_repeated_truck_visit(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_morning = _register_gate(client, seed, vehicle="TRUCK-1")
+    ticket_morning = _create_ticket(client, seed, gate_morning)
+    _record_measurement(client, seed, ticket_morning, "loaded", "18000")
+    _record_measurement(client, seed, ticket_morning, "empty", "8000")
+    _finalize(client, seed, ticket_morning)
+    # Same vehicle returns in the afternoon: a new visit is allowed because the
+    # morning visit is departed/cancelled-free and completed. Register a fresh
+    # gate entry (the morning one can be departed to free the vehicle).
+    client.post(
+        f"/api/v1/procurement/gate-entries/{gate_morning}/depart",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"dep-{uuid7()}"},
+    )
+    gate_afternoon = _register_gate(client, seed, vehicle="TRUCK-1")
+    ticket_afternoon = _create_ticket(client, seed, gate_afternoon)
+    _record_measurement(client, seed, ticket_afternoon, "loaded", "16000")
+    _record_measurement(client, seed, ticket_afternoon, "empty", "7000")
+    _finalize(client, seed, ticket_afternoon)
+    assert ticket_morning != ticket_afternoon
+    assert gate_morning != gate_afternoon
+
+
+# --- Scenario F: duplicate idempotency key yields a single measurement ---
+
+
+def test_scenario_f_idempotent_measurement_retry(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LF-2222")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    key = f"idem-{uuid7()}"
+    measured = datetime.now(UTC).isoformat()
+    payload = {
+        "measurement_role": "loaded",
+        "weight_value": "15000",
+        "unit_id": str(seed["kg_id"]),
+        "measured_at": measured,
+    }
+    r1 = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/measurements",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": key},
+    )
+    assert r1.status_code == 201, r1.text
+    # Simulate a client timeout/retry with the same key and identical payload.
+    r2 = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/measurements",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": key},
+    )
+    assert r2.status_code == 201, r2.text
+    assert r1.json()["id"] == r2.json()["id"]
+    events = _db_events(seed["factory"], ticket_id)
+    loaded = [e for e in events if e.measurement_role == "loaded" and e.is_active]
+    assert len(loaded) == 1
+
+
+# --- Scenario I: supplier mismatch rejected ---
+
+
+def test_scenario_i_supplier_mismatch(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    # Gate entry references supplier A but PO belongs to supplier B.
+    contract_id, po_id, line_id = _approved_po(seed, supplier_id=seed["supplier_b_id"])
+    r = client.post(
+        "/api/v1/procurement/gate-entries",
+        params=_params(seed),
+        json={
+            "branch_id": str(seed["branch_id"]),
+            "vehicle_registration": "LI-3333",
+            "supplier_party_id": str(seed["supplier_id"]),
+            "purchase_order_id": str(po_id),
+        },
+        headers={"Idempotency-Key": f"ge-{uuid7()}"},
+    )
+    assert r.status_code == 422, r.text
+    assert "procurement.reference_invalid" in r.text
+
+
+def _approved_po(seed, *, supplier_id):
+    """Create an approved contract + PO linked to supplier_id via direct commands."""
+    from pyrb.modules.iam.domain.authorization import AuthorizationContext
+    from pyrb.modules.procurement.application.commands import contracts, purchase_orders
+    from pyrb.modules.procurement.domain.rules import (
+        CONTRACT_STATUS_APPROVED,
+        PO_STATUS_ISSUED,
+        assert_transition,
+    )
+
+    factory = seed["factory"]
+    org_id = seed["org_id"]
+    branch_id = seed["branch_id"]
+    product_id = seed["product_id"]
+    kg_id = seed["kg_id"]
+    context = AuthorizationContext(
+        user_id=uuid7(), org_id=org_id, permissions=frozenset(c for c, _ in pperms.PERMISSIONS)
+    )
+    session = factory()
+    try:
+        contract = contracts.handle_create_contract(
+            session,
+            context,
+            branch_id=branch_id,
+            supplier_party_id=supplier_id,
+            contract_date=datetime(2026, 6, 1).date(),
+            effective_date=datetime(2026, 6, 1).date(),
+            expiry_date=datetime(2026, 12, 31).date(),
+            currency="PKR",
+        )
+        line = contracts.handle_add_contract_line(
+            session,
+            context,
+            contract_id=contract.id,
+            product_id=product_id,
+            contracted_quantity="10000",
+            unit_id=kg_id,
+            price_basis_quantity="1",
+            price_basis_unit_id=kg_id,
+            unit_price="100",
+        )
+        contracts.handle_submit_contract(session, context, contract_id=contract.id)
+        contracts.handle_approve_contract(session, context, contract_id=contract.id)
+        po = purchase_orders.handle_create_purchase_order(
+            session,
+            context,
+            branch_id=branch_id,
+            supplier_party_id=supplier_id,
+            contract_id=contract.id,
+            order_date=datetime(2026, 7, 1).date(),
+            currency="PKR",
+        )
+        purchase_orders.handle_add_purchase_order_line(
+            session,
+            context,
+            po_id=po.id,
+            product_id=product_id,
+            contract_line_id=line.id,
+            ordered_quantity="8000",
+            unit_id=kg_id,
+            price_basis_quantity="1",
+            price_basis_unit_id=kg_id,
+            unit_price="100",
+        )
+        purchase_orders.handle_submit_purchase_order(session, context, po_id=po.id)
+        purchase_orders.handle_approve_purchase_order(session, context, po_id=po.id)
+        purchase_orders.handle_issue_purchase_order(session, context, po_id=po.id)
+        session.commit()
+        return contract.id, po.id, line.id
+    finally:
+        session.close()
+
+
+# --- Scenario J: cross-branch station rejected ---
+
+
+def test_scenario_j_cross_branch_station(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LJ-4444")
+    # Ticket created at the branch-B station while the gate entry is branch A.
+    r = client.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json={
+            "gate_entry_id": str(gate_id),
+            "station_id": str(seed["station_b2_id"]),
+        },
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r.status_code == 422, r.text
+    assert "procurement.station_branch_mismatch" in r.text
+
+
+# --- Scenario K: historical conversion stability ---
+
+
+def test_scenario_k_historical_conversion_stability(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LK-5555")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    # Finalize using KG (factor 1).
+    _record_measurement(client, seed, ticket_id, "loaded", "10000", unit_id=seed["kg_id"])
+    _record_measurement(client, seed, ticket_id, "empty", "4000", unit_id=seed["kg_id"])
+    result = _finalize(client, seed, ticket_id)
+    assert result["net_load_weight"] == "6000.000000000000"
+    ticket = _db_ticket(seed["factory"], ticket_id)
+    net_before = ticket.net_load_weight
+    # The historical event retains its snapshotted factor regardless of any later
+    # unit-config change (not modeled here; the snapshot is the guarantee).
+    events = _db_events(seed["factory"], ticket_id)
+    assert all(e.unit_code_snapshot == "KG" for e in events)
+    assert all(e.unit_factor_snapshot == Decimal("1") for e in events)
+    assert ticket.net_load_weight == net_before
+
+
+# --- Scenario M: cancelled commitment after gate entry ---
+
+
+def test_scenario_m_cancelled_commitment_preserves_gate_entry(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    contract_id, po_id, line_id = _approved_po(seed, supplier_id=seed["supplier_id"])
+    gate_id = _register_gate(
+        client,
+        seed,
+        vehicle="LM-6666",
+        supplier_id=seed["supplier_id"],
+        contract_id=contract_id,
+        purchase_order_id=po_id,
+        purchase_order_line_id=line_id,
+    )
+    session = seed["factory"]()
+    try:
+        ge = session.get(GateEntry, gate_id)
+        assert ge.supplier_party_id == seed["supplier_id"]
+        assert ge.purchase_order_id == po_id
+    finally:
+        session.close()
+    # Cancel the PO directly (business operation out of P3.2 scope, simulated).
+    session = seed["factory"]()
+    try:
+        po = session.get(PurchaseOrder, po_id)
+        po.status = "cancelled"
+        session.add(po)
+        session.commit()
+    finally:
+        session.close()
+    # Historical association preserved; the existing visit may continue weighing.
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "12000")
+    _record_measurement(client, seed, ticket_id, "empty", "6000")
+    _finalize(client, seed, ticket_id)
+    session = seed["factory"]()
+    try:
+        ge = session.get(GateEntry, gate_id)
+        assert ge.purchase_order_id == po_id
+    finally:
+        session.close()
+
+
+# --- Scenario N: vehicle leaves without completing weighing ---
+
+
+def test_scenario_n_vehicle_leaves_without_weighing(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LN-7777")
+    # Vehicle departs before any ticket/measurement; no zero-weight ticket.
+    r = client.post(
+        f"/api/v1/procurement/gate-entries/{gate_id}/depart",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"dep-{uuid7()}"},
+    )
+    assert r.status_code == 200, r.text
+    session = seed["factory"]()
+    try:
+        ge = session.get(GateEntry, gate_id)
+        assert ge.status == "departed"
+        assert ge.departure_at is not None
+        tickets = (
+            session.execute(
+                select(WeighbridgeTicket).where(WeighbridgeTicket.gate_entry_id == gate_id)
+            )
+            .scalars()
+            .all()
+        )
+        assert tickets == []
+    finally:
+        session.close()
+
+
+# --- Station lifecycle ---
+
+
+def test_station_create_update_activate_deactivate(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    r = client.post(
+        "/api/v1/procurement/weighbridge-stations",
+        params=_params(seed),
+        json={"branch_id": str(seed["branch_id"]), "code": "WB-03", "name": "Scale 3"},
+        headers={"Idempotency-Key": f"st-{uuid7()}"},
+    )
+    assert r.status_code == 201, r.text
+    station_id = UUID(r.json()["id"])
+    assert r.json()["is_active"] is True
+    # Duplicate code rejected.
+    r2 = client.post(
+        "/api/v1/procurement/weighbridge-stations",
+        params=_params(seed),
+        json={"branch_id": str(seed["branch_id"]), "code": "WB-03", "name": "Dup"},
+        headers={"Idempotency-Key": f"st-{uuid7()}"},
+    )
+    assert r2.status_code == 409, r2.text
+    # Deactivate.
+    r3 = client.post(
+        f"/api/v1/procurement/weighbridge-stations/{station_id}/deactivate",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"st-{uuid7()}"},
+    )
+    assert r3.status_code == 200, r3.text
+    assert r3.json()["is_active"] is False
+    # Using an inactive station for a ticket is rejected.
+    gate_id = _register_gate(client, seed, vehicle="LS-8888")
+    r4 = client.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json={"gate_entry_id": str(gate_id), "station_id": str(station_id)},
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r4.status_code == 422, r4.text
+    assert "procurement.station_unavailable" in r4.text
+
+
+# --- Voiding and replacement ticket ---
+
+
+def test_void_and_replacement_ticket(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LT-9999")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "10000")
+    _record_measurement(client, seed, ticket_id, "empty", "4000")
+    _finalize(client, seed, ticket_id)
+    _void(client, seed, ticket_id, reason="Wrong vehicle")
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status == "voided"
+        assert ticket.void_reason == "Wrong vehicle"
+        # Measurements preserved.
+        events = (
+            session.execute(select(WeighmentEvent).where(WeighmentEvent.ticket_id == ticket_id))
+            .scalars()
+            .all()
+        )
+        assert len(events) == 2
+    finally:
+        session.close()
+    # Replacement requires a voided source, no existing replacement, active visit.
+    r = client.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json={
+            "gate_entry_id": str(gate_id),
+            "station_id": str(seed["station_id"]),
+            "replaces_ticket_id": str(ticket_id),
+        },
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r.status_code == 201, r.text
+    replacement_id = UUID(r.json()["id"])
+    assert r.json()["replaces_ticket_id"] == str(ticket_id)
+    # Second replacement for same source rejected.
+    r2 = client.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json={
+            "gate_entry_id": str(gate_id),
+            "station_id": str(seed["station_id"]),
+            "replaces_ticket_id": str(ticket_id),
+        },
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r2.status_code == 409, r2.text
+
+
+# --- Permission enforcement ---
+
+
+def test_missing_permission_rejected(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    reader = _client(db_settings, seed["reader"])
+    # Reader cannot register a gate entry.
+    r = reader.post(
+        "/api/v1/procurement/gate-entries",
+        params=_params(seed),
+        json={"branch_id": str(seed["branch_id"]), "vehicle_registration": "LX-1111"},
+        headers={"Idempotency-Key": f"ge-{uuid7()}"},
+    )
+    assert r.status_code == 403, r.text
+
+
+def test_cross_organization_isolation(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    gate_id = _register_gate(admin, seed, vehicle="LZ-2222")
+    other_admin = _client(db_settings, seed["other_admin"])
+    # Other org cannot see the gate entry.
+    r = other_admin.get(
+        f"/api/v1/procurement/gate-entries/{gate_id}",
+        params={"org_id": str(seed["other_org_id"])},
+    )
+    assert r.status_code == 404, r.text
+    # Other org cannot create a ticket for it.
+    r2 = other_admin.post(
+        "/api/v1/procurement/tickets",
+        params={"org_id": str(seed["other_org_id"])},
+        json={"gate_entry_id": str(gate_id), "station_id": str(seed["station_id"])},
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert r2.status_code == 404, r2.text
+
+
+def test_api_filtering_and_pagination(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    _register_gate(client, seed, vehicle="PAG-001")
+    _register_gate(client, seed, vehicle="PAG-002")
+    r = client.get(
+        "/api/v1/procurement/gate-entries",
+        params={**_params(seed), "limit": 1, "offset": 0},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body) == 1
+    # List with a status filter.
+    r2 = client.get(
+        "/api/v1/procurement/gate-entries",
+        params={**_params(seed), "status": "registered"},
+    )
+    assert r2.status_code == 200, r2.text
+    assert len(r2.json()) >= 2
+
+
+def test_audit_events_persisted(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LAUD-1")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "9000")
+    _record_measurement(client, seed, ticket_id, "empty", "3000")
+    _finalize(client, seed, ticket_id)
+    session = seed["factory"]()
+    try:
+        actions = {
+            r[0]
+            for r in session.execute(
+                select(AuditEvent.action).where(
+                    AuditEvent.org_id == seed["org_id"],
+                    AuditEvent.category == "business",
+                )
+            ).all()
+        }
+    finally:
+        session.close()
+    for expected in (
+        "procurement.gate_entry.registered",
+        "procurement.weighbridge_ticket.created",
+        "procurement.weighment.recorded",
+        "procurement.weighbridge_ticket.finalized",
+    ):
+        assert expected in actions, expected

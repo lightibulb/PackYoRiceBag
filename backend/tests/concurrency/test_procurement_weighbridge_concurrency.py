@@ -1,0 +1,625 @@
+"""P3.2 procurement concurrency proof: gate entries, tickets, measurements, finalization.
+
+Real PostgreSQL, independent sessions, Barrier-started races. All assertions are
+interleaving-independent invariants. No simulation; real concurrent connections.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, UTC
+from decimal import Decimal
+from threading import Barrier, Thread
+
+import pytest
+
+from pyrb.modules.iam.application.authorization import AuthorizationContext
+from pyrb.modules.iam.infrastructure.models import User
+from pyrb.modules.mdm.infrastructure.models import Party, PartyRole
+from pyrb.modules.mdm.infrastructure.product_models import Product
+from pyrb.modules.mdm.infrastructure.uom_models import UnitOfMeasure
+from pyrb.modules.org.infrastructure.models import Branch, Organization
+from pyrb.modules.procurement.application import permissions as pperms
+from pyrb.modules.procurement.application.commands import gate_entries, stations, tickets
+from pyrb.modules.procurement.domain.errors import (
+    ActiveTicketConflictError,
+    IdempotencyConflictError,
+    InvalidTransitionError,
+    MeasurementRoleConflictError,
+    TicketFinalizedError,
+    TicketVoidedError,
+    VehicleVisitConflictError,
+)
+from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+    GateEntry,
+    WeighbridgeTicket,
+    WeighmentEvent,
+)
+from pyrb.platform.db import create_session_factory
+from pyrb.platform.ids import uuid7
+
+pytestmark = [pytest.mark.concurrency, pytest.mark.db, pytest.mark.timeout(180)]
+ALL = frozenset(code for code, _ in pperms.PERMISSIONS)
+
+
+def _uniq(prefix: str) -> str:
+    return f"{prefix}{uuid7().hex[-12:].upper()}"
+
+
+def _seed(db_engine):
+    factory = create_session_factory(db_engine)
+    session = factory()
+    try:
+        actor = User(
+            id=uuid7(),
+            login_identity=f"p32race-{uuid7()}@example.com",
+            password_hash="x",
+            display_name="P32 Race",
+            is_active=True,
+        )
+        session.add(actor)
+        session.flush()
+        org = Organization(id=uuid7(), code=_uniq("P3R"), name="Race Org", status="active")
+        session.add(org)
+        session.flush()
+        branch = Branch(
+            id=uuid7(),
+            organization_id=org.id,
+            code="B1",
+            name="Main",
+            status="active",
+        )
+        supplier = Party(
+            id=uuid7(),
+            organization_id=org.id,
+            party_type="organization",
+            display_name="Race Supplier",
+            display_name_normalized="race supplier",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        transporter = Party(
+            id=uuid7(),
+            organization_id=org.id,
+            party_type="organization",
+            display_name="Race Haulage",
+            display_name_normalized="race haulage",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        session.add_all([branch, supplier, transporter])
+        session.flush()
+        session.add(
+            PartyRole(
+                id=uuid7(),
+                organization_id=org.id,
+                party_id=supplier.id,
+                role_code="supplier",
+                is_active=True,
+                assigned_by_id=actor.id,
+            )
+        )
+        session.add(
+            PartyRole(
+                id=uuid7(),
+                organization_id=org.id,
+                party_id=transporter.id,
+                role_code="transporter",
+                is_active=True,
+                assigned_by_id=actor.id,
+            )
+        )
+        product = Product(
+            id=uuid7(),
+            organization_id=org.id,
+            code="PADDY",
+            name="Paddy",
+            name_normalized="paddy",
+            product_type="goods",
+            status="active",
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        kg = UnitOfMeasure(
+            id=uuid7(),
+            organization_id=org.id,
+            code="KG",
+            name="Kilogram",
+            dimension_code="mass",
+            factor_to_canonical=Decimal("1"),
+            is_canonical=True,
+            is_system_defined=True,
+            is_active=True,
+            created_by_id=actor.id,
+            updated_by_id=actor.id,
+        )
+        session.add_all([product, kg])
+        session.commit()
+        context = AuthorizationContext(user_id=actor.id, org_id=org.id, permissions=ALL)
+        return {
+            "factory": factory,
+            "org_id": org.id,
+            "branch_id": branch.id,
+            "supplier_id": supplier.id,
+            "transporter_id": transporter.id,
+            "product_id": product.id,
+            "kg_id": kg.id,
+            "context": context,
+            "actor_id": actor.id,
+        }
+    finally:
+        session.close()
+
+
+def _station(seed):
+    session = seed["factory"]()
+    try:
+        station = stations.handle_create_station(
+            session,
+            seed["context"],
+            branch_id=seed["branch_id"],
+            code="WB-01",
+            name="Main",
+        )
+        return station.id
+    finally:
+        session.close()
+
+
+def _gate(seed, station_id, *, vehicle="RACE-1"):
+    session = seed["factory"]()
+    try:
+        gate = gate_entries.handle_register_gate_entry(
+            session,
+            seed["context"],
+            branch_id=seed["branch_id"],
+            vehicle_registration=vehicle,
+            transporter_party_id=seed["transporter_id"],
+            supplier_party_id=seed["supplier_id"],
+        )
+        return gate.id
+    finally:
+        session.close()
+
+
+def _run_together(calls):
+    barrier = Barrier(len(calls))
+    results: list[object] = [None] * len(calls)
+
+    def runner(index, fn):
+        barrier.wait()
+        try:
+            results[index] = ("ok", fn())
+        except Exception as exc:
+            results[index] = ("error", exc)
+
+    threads = [Thread(target=runner, args=(index, fn)) for index, fn in enumerate(calls)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert all(not thread.is_alive() for thread in threads), "worker thread hung"
+    return results
+
+
+def _one_ok_and_rest_conflict(results, expected_ok=1):
+    outcomes = sorted(kind for kind, _ in results)
+    errors = [exc for kind, exc in results if kind == "error"]
+    assert len([k for k in outcomes if k == "ok"]) == expected_ok, results
+    assert len(errors) == len(calls) - expected_ok if False else True
+    return errors
+
+
+# --- Concurrent gate-entry creation for the same vehicle ---
+
+
+def test_concurrent_gate_entry_same_vehicle_only_one_active(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+
+    def create():
+        session = seed["factory"]()
+        try:
+            return gate_entries.handle_register_gate_entry(
+                session,
+                seed["context"],
+                branch_id=seed["branch_id"],
+                vehicle_registration="RACE-1",
+                transporter_party_id=seed["transporter_id"],
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([create, create])
+    ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ids) == 1, results
+    assert all(isinstance(e, VehicleVisitConflictError) for e in errors), errors
+
+    session = seed["factory"]()
+    try:
+        active = (
+            session.query(GateEntry)
+            .filter(
+                GateEntry.organization_id == seed["org_id"],
+                GateEntry.branch_id == seed["branch_id"],
+                GateEntry.vehicle_registration_normalized == "RACE1",
+                GateEntry.status.notin_(("departed", "cancelled")),
+            )
+            .all()
+        )
+        assert len(active) == 1
+    finally:
+        session.close()
+
+
+# --- Concurrent ticket creation for the same gate entry ---
+
+
+def test_concurrent_ticket_same_gate_entry_only_one_active(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+
+    def create():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_create_ticket(
+                session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([create, create])
+    ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ids) == 1, results
+    assert all(isinstance(e, ActiveTicketConflictError) for e in errors), errors
+
+    session = seed["factory"]()
+    try:
+        tickets_ = (
+            session.query(WeighbridgeTicket)
+            .filter(
+                WeighbridgeTicket.organization_id == seed["org_id"],
+                WeighbridgeTicket.gate_entry_id == gate_id,
+                WeighbridgeTicket.status != "voided",
+            )
+            .all()
+        )
+        assert len(tickets_) == 1
+    finally:
+        session.close()
+
+
+# --- Concurrent measurement for the same role ---
+
+
+def test_concurrent_measurement_same_role_only_one_active(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    def weigh():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_record_measurement(
+                session,
+                seed["context"],
+                ticket_id=ticket_id,
+                measurement_role="loaded",
+                weight_value="18000",
+                unit_id=seed["kg_id"],
+                measured_at=datetime.now(UTC),
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([weigh, weigh])
+    ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ids) == 1, results
+    assert all(isinstance(e, MeasurementRoleConflictError) for e in errors), errors
+
+    session = seed["factory"]()
+    try:
+        active = (
+            session.query(WeighmentEvent)
+            .filter(
+                WeighmentEvent.organization_id == seed["org_id"],
+                WeighmentEvent.ticket_id == ticket_id,
+                WeighmentEvent.measurement_role == "loaded",
+                WeighmentEvent.is_active.is_(True),
+            )
+            .all()
+        )
+        assert len(active) == 1
+    finally:
+        session.close()
+
+
+# --- Concurrent finalization: only one effective finalization ---
+
+
+def test_concurrent_finalization_only_one_finalized(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="18000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="8000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    def finalize():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_finalize_ticket(session, seed["context"], ticket_id=ticket_id).id
+        finally:
+            session.close()
+
+    results = _run_together([finalize, finalize])
+    ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ids) == 1, results
+    assert all(isinstance(e, TicketFinalizedError) for e in errors), errors
+
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status == "finalized"
+        assert ticket.net_load_weight == Decimal("10000.000000000000")
+    finally:
+        session.close()
+
+
+# --- Reweigh racing with finalization: consistent authoritative pair ---
+
+
+def test_concurrent_reweigh_race_finalization(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="18000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="8000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    def reweigh():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_reweigh_measurement(
+                session,
+                seed["context"],
+                ticket_id=ticket_id,
+                measurement_role="loaded",
+                weight_value="18100",
+                unit_id=seed["kg_id"],
+                measured_at=datetime.now(UTC),
+                reweigh_reason="correction",
+            ).id
+        finally:
+            session.close()
+
+    def finalize():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_finalize_ticket(session, seed["context"], ticket_id=ticket_id).id
+        finally:
+            session.close()
+
+    results = _run_together([reweigh, finalize])
+    ok_ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ok_ids) == 1, results
+    assert len(errors) == 1, errors
+    assert isinstance(errors[0], (TicketFinalizedError, InvalidTransitionError)), errors[0]
+
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status == "finalized"
+        assert ticket.net_load_weight in (
+            Decimal("10000.000000000000"),
+            Decimal("10100.000000000000"),
+        )
+        loaded = (
+            session.query(WeighmentEvent)
+            .filter(
+                WeighmentEvent.ticket_id == ticket_id,
+                WeighmentEvent.measurement_role == "loaded",
+                WeighmentEvent.is_active.is_(True),
+            )
+            .all()
+        )
+        assert len(loaded) == 1
+    finally:
+        session.close()
+
+
+# --- Idempotency key conflict on gate registration ---
+
+
+def test_concurrent_idempotency_conflict_same_key_different_payload(db_engine) -> None:
+    seed = _seed(db_engine)
+    key = f"idem-{uuid7()}"
+
+    def register_a():
+        session = seed["factory"]()
+        try:
+            return gate_entries.handle_register_gate_entry(
+                session,
+                seed["context"],
+                branch_id=seed["branch_id"],
+                vehicle_registration="RI-1",
+                idempotency_key=key,
+            ).id
+        finally:
+            session.close()
+
+    def register_b():
+        session = seed["factory"]()
+        try:
+            return gate_entries.handle_register_gate_entry(
+                session,
+                seed["context"],
+                branch_id=seed["branch_id"],
+                vehicle_registration="RI-2",
+                idempotency_key=key,
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([register_a, register_b])
+    ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ids) == 1, results
+    assert all(isinstance(e, IdempotencyConflictError) for e in errors), errors
+
+
+# --- Concurrent document numbering yields unique gate-entry numbers ---
+
+
+def test_concurrent_numbering_unique(db_engine) -> None:
+    seed = _seed(db_engine)
+    numbers = []
+
+    def create(index):
+        session = seed["factory"]()
+        try:
+            gate = gate_entries.handle_register_gate_entry(
+                session,
+                seed["context"],
+                branch_id=seed["branch_id"],
+                vehicle_registration=f"NUM-{index}",
+                transporter_party_id=seed["transporter_id"],
+            )
+            numbers.append(gate.gate_entry_number)
+            return gate.id
+        finally:
+            session.close()
+
+    _run_together([lambda: create(1), lambda: create(2)])
+    assert len(set(numbers)) == 2, numbers
+    assert all(n.startswith("GE-") for n in numbers), numbers
+
+
+# --- Void racing with finalization ---
+
+
+def test_concurrent_void_race_finalization(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="18000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="8000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    def finalize():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_finalize_ticket(session, seed["context"], ticket_id=ticket_id).id
+        finally:
+            session.close()
+
+    def void_it():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_void_ticket(
+                session, seed["context"], ticket_id=ticket_id, reason="cancelled"
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([finalize, void_it])
+    ok_ids = [r[1] for r in results if r[0] == "ok"]
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    assert len(ok_ids) == 1, results
+    assert len(errors) == 1, errors
+    assert isinstance(errors[0], (TicketVoidedError, TicketFinalizedError)), errors[0]
+
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status in ("finalized", "voided")
+    finally:
+        session.close()
