@@ -250,9 +250,7 @@ def handle_register_gate_entry(
     except IntegrityError as exc:
         session.rollback()
         name = integrity_constraint_name(exc)
-        if name == _ACTIVE_VEHICLE_INDEX:
-            raise VehicleVisitConflictError() from exc
-        if key is not None and name == _IDEMPOTENCY_UQ:
+        if key is not None:
             existing = IdempotencyRepository(session).find(org_id, "gate_entry.register", key)
             if existing is not None:
                 if existing.request_hash != digest:
@@ -260,7 +258,10 @@ def handle_register_gate_entry(
                 row = GateEntryRepository(session).get_in_org(existing.resource_id, org_id)
                 if row is not None:
                     return row
-            raise IdempotencyConflictError() from exc
+            if name == _IDEMPOTENCY_UQ:
+                raise IdempotencyConflictError() from exc
+        if name == _ACTIVE_VEHICLE_INDEX:
+            raise VehicleVisitConflictError() from exc
         raise
     return gate
 

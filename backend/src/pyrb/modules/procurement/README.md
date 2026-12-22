@@ -102,7 +102,9 @@ any non-voided state -> voided
 - `voided`: terminal; preserves the ticket and its measurements; reason required.
 
 Reweigh is pre-finalization only: supersedes the active measurement for a role
-rather than overwriting it.
+rather than overwriting it. Measurements, reweighs, and finalization are refused
+once the visit has departed or been cancelled; departure serializes against
+ticket mutations on the gate-entry row lock.
 
 ### Weighment event (measurement)
 
@@ -153,8 +155,9 @@ load remain exactly as computed at measurement time.
 
 - Original measurements are never overwritten or deleted.
 - A controlled reweigh (permission `weighbridge_tickets.reweigh`, pre-finalization
-  only) deactivates the active event for the role, records `supersedes_event_id`
-  and `reweigh_reason`, and inserts a new active event.
+  only, while the visit is on-site) deactivates the active event for the role,
+  records `supersedes_event_id` and `reweigh_reason`, and inserts a new active
+  event.
 - Finalization uses only active events; the replacement reading is authoritative.
 - Audit history identifies both the original recording and the reweigh/supersede
   actions (`procurement.weighment.recorded`, `.reweighed`, `.superseded`).
@@ -165,10 +168,14 @@ load remain exactly as computed at measurement time.
 
 - `void` (permission `weighbridge_tickets.void`) sets status `voided` with a
   non-empty reason and voided metadata; preserves the ticket and its
-  measurements; prevents subsequent finalization/reweigh.
+  measurements; prevents subsequent finalization/reweigh. Voiding a finalized
+  ticket returns an on-site `weighment_completed` visit to `weighing` so a
+  replacement can be weighed.
 - A replacement ticket (`weighbridge_tickets.create` with `replaces_ticket_id`)
-  requires a voided source ticket, no existing replacement, and an active
-  (on-site) gate-entry visit. At most one replacement per source ticket.
+  requires a voided source ticket on the same gate entry, no existing
+  replacement, and an active (on-site) gate-entry visit. At most one replacement
+  per source ticket; replacement creation records
+  `procurement.weighbridge_ticket.replacement_created`.
 - Document numbers are never reused.
 
 ## Procurement reference rules
@@ -212,7 +219,9 @@ organization and operation. A repeated request with the same key and identical
 payload returns the existing result without a second business event; a differing
 payload raises `409 procurement.idempotency_conflict`. The key is never derived
 from vehicle registration or measurement value alone (two legitimate
-measurements can have identical weights).
+measurements can have identical weights). Concurrent identical retries re-check
+the idempotency record after acquiring the aggregate lock, so only one business
+event is created.
 
 ## Transaction and concurrency strategy
 
@@ -220,11 +229,18 @@ measurements can have identical weights).
   never do. Audit events record in the caller's transaction and commit or roll
   back with the operation.
 - Lock order: active org FOR SHARE (`require_active_organization`) → gate entry
-  FOR UPDATE → ticket FOR UPDATE (`populate_existing=True`).
+  FOR UPDATE → ticket FOR UPDATE (`populate_existing=True`). Every ticket
+  mutation locks the gate entry before the ticket, serializing against departure
+  and against other ticket mutations.
 - Database-level partial unique indexes enforce visit/ticket/role invariants
   even under concurrency; handler pre-checks provide clear domain errors.
-- Concurrent finalization/void/reweigh serialize on the ticket row lock; only
-  one effective transition succeeds.
+- Concurrent finalization/void/reweigh serialize on the gate/ticket row locks.
+  Interleaving-independent invariants: one active measurement per role; one
+  effective finalization; a finalized ticket either retains its consistent
+  authoritative pair or is voided; no measurement/reweigh/finalization after
+  departure; reweigh-vs-finalize yields a finalized ticket consistent with the
+  active measurement pair (replacement reading if reweigh won, original if
+  finalization won).
 
 ## Permission requirements (12, org-scoped, seeded by migration 0037)
 

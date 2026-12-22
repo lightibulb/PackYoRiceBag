@@ -9,13 +9,13 @@ ownership.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from pyrb.config import Settings
 from pyrb.main import create_app
@@ -288,6 +288,7 @@ def _seed(db_engine):
             "station_id": station.id,
             "station_b2_id": station_b2.id,
             "admin": admin.login_identity,
+            "admin_id": admin.id,
             "weigher": weigher.login_identity,
             "reader": reader.login_identity,
             "other_admin": other_admin.login_identity,
@@ -350,13 +351,14 @@ def _create_ticket(client, seed, gate_entry_id, station_id=None) -> UUID:
 def _record_measurement(
     client, seed, ticket_id, role, weight, unit_id=None, measured_at=None
 ) -> dict:
+    if measured_at is None:
+        measured_at = datetime.now(UTC)
     payload = {
         "measurement_role": role,
         "weight_value": str(weight),
         "unit_id": str(unit_id or seed["kg_id"]),
+        "measured_at": measured_at.isoformat(),
     }
-    if measured_at is not None:
-        payload["measured_at"] = measured_at.isoformat()
     r = client.post(
         f"/api/v1/procurement/tickets/{ticket_id}/measurements",
         params=_params(seed),
@@ -482,17 +484,22 @@ def test_scenario_c_incorrect_measurement_reweigh(db_settings, db_engine) -> Non
     # Finalization uses the replacement reading.
     result = _finalize(client, seed, ticket_id)
     assert result["net_load_weight"] == "10100.000000000000"
-    audit_count = select(AuditEvent).where(
-        AuditEvent.action.in_(
-            (
-                "procurement.weighment.reweighed",
-                "procurement.weighment.superseded",
-            )
+    audit_count = (
+        select(func.count())
+        .select_from(AuditEvent)
+        .where(
+            AuditEvent.org_id == seed["org_id"],
+            AuditEvent.action.in_(
+                (
+                    "procurement.weighment.reweighed",
+                    "procurement.weighment.superseded",
+                )
+            ),
         )
     )
     session = seed["factory"]()
     try:
-        assert session.execute(audit_count).scalar() >= 2
+        assert session.execute(audit_count).scalar_one() >= 2
     finally:
         session.close()
 
@@ -618,8 +625,11 @@ def _approved_po(seed, *, supplier_id):
     branch_id = seed["branch_id"]
     product_id = seed["product_id"]
     kg_id = seed["kg_id"]
+    today = datetime.now(UTC).date()
     context = AuthorizationContext(
-        user_id=uuid7(), org_id=org_id, permissions=frozenset(c for c, _ in pperms.PERMISSIONS)
+        user_id=seed["admin_id"],
+        org_id=org_id,
+        permissions=frozenset(c for c, _ in pperms.PERMISSIONS),
     )
     session = factory()
     try:
@@ -628,9 +638,9 @@ def _approved_po(seed, *, supplier_id):
             context,
             branch_id=branch_id,
             supplier_party_id=supplier_id,
-            contract_date=datetime(2026, 6, 1).date(),
-            effective_date=datetime(2026, 6, 1).date(),
-            expiry_date=datetime(2026, 12, 31).date(),
+            contract_date=today,
+            effective_date=today - timedelta(days=30),
+            expiry_date=today + timedelta(days=365),
             currency="PKR",
         )
         line = contracts.handle_add_contract_line(
@@ -652,7 +662,7 @@ def _approved_po(seed, *, supplier_id):
             branch_id=branch_id,
             supplier_party_id=supplier_id,
             contract_id=contract.id,
-            order_date=datetime(2026, 7, 1).date(),
+            order_date=today,
             currency="PKR",
         )
         purchase_orders.handle_add_purchase_order_line(
@@ -674,6 +684,106 @@ def _approved_po(seed, *, supplier_id):
         return contract.id, po.id, line.id
     finally:
         session.close()
+
+
+# --- Scenario L: physical net load only (no quality deductions) ---
+
+
+def test_scenario_l_no_quality_deduction_or_modification(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LL-1234")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "18000")
+    _record_measurement(client, seed, ticket_id, "empty", "8000")
+    result = _finalize(client, seed, ticket_id)
+    # Physical net load is recorded unchanged; P3.2 exposes no deduction or
+    # payable-quantity fields and never modifies the original measurements.
+    assert result["net_load_weight"] == "10000.000000000000"
+    assert result["loaded_weight_canonical"] == "18000.000000000000"
+    assert result["empty_weight_canonical"] == "8000.000000000000"
+    assert "payable" not in result
+    assert "deduction" not in result
+    events = _db_events(seed["factory"], ticket_id)
+    assert sorted(Decimal(e.canonical_weight) for e in events) == [
+        Decimal("8000.000000000000"),
+        Decimal("18000.000000000000"),
+    ]
+
+
+# --- Decimal persistence with configured unit conversion ---
+
+
+def test_decimal_persistence_with_configured_unit(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LMAUND-1")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "100", unit_id=seed["maund_id"])
+    _record_measurement(client, seed, ticket_id, "empty", "10", unit_id=seed["maund_id"])
+    result = _finalize(client, seed, ticket_id)
+    assert result["loaded_weight_canonical"] == "3732.417216000000"
+    assert result["empty_weight_canonical"] == "373.241721600000"
+    assert result["net_load_weight"] == "3359.175494400000"
+    assert result["net_load_unit_code"] == "KG"
+    ticket = _db_ticket(seed["factory"], ticket_id)
+    assert ticket.net_load_weight == Decimal("3359.175494400000")
+    events = _db_events(seed["factory"], ticket_id)
+    assert all(e.unit_code_snapshot == "MAUND" for e in events)
+    assert all(Decimal(e.unit_factor_snapshot) == MAUND_FACTOR for e in events)
+
+
+# --- Failed finalization rolls back cleanly ---
+
+
+def test_failed_finalization_rolls_back_and_can_be_corrected(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LROLL-1")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "7000")
+    _record_measurement(client, seed, ticket_id, "empty", "8000")
+    r = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/finalize",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"fin-{uuid7()}"},
+    )
+    assert r.status_code == 422, r.text
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert ticket.status == "ready_for_finalization"
+        assert ticket.finalized_at is None
+        assert ticket.finalized_by_id is None
+        assert ticket.net_load_weight is None
+        finalized_audits = session.execute(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(
+                AuditEvent.org_id == seed["org_id"],
+                AuditEvent.action == "procurement.weighbridge_ticket.finalized",
+            )
+        ).scalar_one()
+        assert finalized_audits == 0
+    finally:
+        session.close()
+    # Controlled reweigh corrects the loaded reading, then finalization succeeds.
+    r2 = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/reweigh",
+        params=_params(seed),
+        json={
+            "measurement_role": "loaded",
+            "weight_value": "9000",
+            "unit_id": str(seed["kg_id"]),
+            "measured_at": datetime.now(UTC).isoformat(),
+            "reweigh_reason": "Corrected after failed finalization.",
+        },
+        headers={"Idempotency-Key": f"rw-{uuid7()}"},
+    )
+    assert r2.status_code == 200, r2.text
+    result = _finalize(client, seed, ticket_id)
+    assert result["net_load_weight"] == "1000.000000000000"
 
 
 # --- Scenario J: cross-branch station rejected ---
@@ -802,8 +912,9 @@ def test_scenario_n_vehicle_leaves_without_weighing(db_settings, db_engine) -> N
 
 def test_station_create_update_activate_deactivate(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
     client = _client(db_settings, seed["weigher"])
-    r = client.post(
+    r = admin.post(
         "/api/v1/procurement/weighbridge-stations",
         params=_params(seed),
         json={"branch_id": str(seed["branch_id"]), "code": "WB-03", "name": "Scale 3"},
@@ -813,7 +924,7 @@ def test_station_create_update_activate_deactivate(db_settings, db_engine) -> No
     station_id = UUID(r.json()["id"])
     assert r.json()["is_active"] is True
     # Duplicate code rejected.
-    r2 = client.post(
+    r2 = admin.post(
         "/api/v1/procurement/weighbridge-stations",
         params=_params(seed),
         json={"branch_id": str(seed["branch_id"]), "code": "WB-03", "name": "Dup"},
@@ -821,7 +932,7 @@ def test_station_create_update_activate_deactivate(db_settings, db_engine) -> No
     )
     assert r2.status_code == 409, r2.text
     # Deactivate.
-    r3 = client.post(
+    r3 = admin.post(
         f"/api/v1/procurement/weighbridge-stations/{station_id}/deactivate",
         params=_params(seed),
         json={},

@@ -39,6 +39,7 @@ from pyrb.modules.procurement.domain.errors import (
 )
 from pyrb.modules.procurement.domain.rules import normalize_required_text
 from pyrb.modules.procurement.domain.weighbridge_rules import (
+    GATE_ENTRY_STATUS_CANCELLED,
     GATE_ENTRY_STATUS_DEPARTED,
     GATE_ENTRY_STATUS_REGISTERED,
     GATE_ENTRY_STATUS_WEIGHING,
@@ -66,6 +67,7 @@ from pyrb.modules.procurement.infrastructure.repositories import (
     WeighmentEventRepository,
 )
 from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+    GateEntry,
     WeighbridgeTicket,
     WeighmentEvent,
 )
@@ -73,6 +75,7 @@ from pyrb.platform.audit.catalogue import (
     CATEGORY_BUSINESS,
     PROCUREMENT_WEIGHBRIDGE_TICKET_CREATED,
     PROCUREMENT_WEIGHBRIDGE_TICKET_FINALIZED,
+    PROCUREMENT_WEIGHBRIDGE_TICKET_REPLACEMENT_CREATED,
     PROCUREMENT_WEIGHBRIDGE_TICKET_VOIDED,
     PROCUREMENT_WEIGHMENT_RECORDED,
     PROCUREMENT_WEIGHMENT_REWEIGHED,
@@ -122,23 +125,32 @@ def _audit_ticket(
     )
 
 
-def _locked_ticket(
-    session: SASession, context: AuthorizationContext, ticket_id: uuid.UUID
-) -> WeighbridgeTicket:
-    ticket = WeighbridgeTicketRepository(session).get_for_update(ticket_id, context.org_id)
-    if ticket is None:
-        raise WeighbridgeTicketNotFoundError()
-    return ticket
-
-
 def _locked_gate(
     session: SASession, context: AuthorizationContext, gate_entry_id: uuid.UUID
-) -> Any:
-
+) -> GateEntry:
     gate = GateEntryRepository(session).get_for_update(gate_entry_id, context.org_id)
     if gate is None:
         raise GateEntryNotFoundError()
     return gate
+
+
+def _locked_ticket_with_gate(
+    session: SASession, context: AuthorizationContext, ticket_id: uuid.UUID
+) -> tuple[WeighbridgeTicket, GateEntry]:
+    """Lock the visit before the ticket, per the documented lock order.
+
+    The gate row is read first to discover the visit id, then locked, then the
+    ticket is locked and refreshed. This serializes ticket mutations against
+    departure and against each other.
+    """
+    row = WeighbridgeTicketRepository(session).get_in_org(ticket_id, context.org_id)
+    if row is None:
+        raise WeighbridgeTicketNotFoundError()
+    gate = _locked_gate(session, context, row.gate_entry_id)
+    ticket = WeighbridgeTicketRepository(session).get_for_update(ticket_id, context.org_id)
+    if ticket is None:
+        raise WeighbridgeTicketNotFoundError()
+    return ticket, gate
 
 
 def _validate_measured_at(measured_at: datetime) -> datetime:
@@ -187,13 +199,15 @@ def handle_create_ticket(
         raise IdempotencyConflictError()
 
     gate = _locked_gate(session, context, gate_entry_id)
-    if gate.status in (GATE_ENTRY_STATUS_DEPARTED, "cancelled"):
-        from pyrb.modules.procurement.domain.weighbridge_rules import (
-            GATE_ENTRY_STATUS_CANCELLED,
-        )
-
-        if gate.status == GATE_ENTRY_STATUS_CANCELLED:
-            raise InvalidTransitionError("Cannot create a ticket for a cancelled visit.")
+    existing = common.idempotency_lookup(session, org_id, "weighbridge_ticket.create", key, digest)
+    if existing is not None:
+        row = WeighbridgeTicketRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is not None:
+            return row
+        raise IdempotencyConflictError()
+    if gate.status == GATE_ENTRY_STATUS_CANCELLED:
+        raise InvalidTransitionError("Cannot create a ticket for a cancelled visit.")
+    if gate.status == GATE_ENTRY_STATUS_DEPARTED:
         raise InvalidTransitionError("Cannot create a ticket for a departed visit.")
 
     station = WeighbridgeStationRepository(session).get_for_update(station_id, org_id)
@@ -211,14 +225,14 @@ def handle_create_ticket(
         source = WeighbridgeTicketRepository(session).get_in_org(replaces_ticket_id, org_id)
         if source is None:
             raise WeighbridgeTicketNotFoundError()
+        if source.gate_entry_id != gate.id or source.branch_id != gate.branch_id:
+            raise TicketReplacementNotAllowedError()
         if source.status != TICKET_STATUS_VOIDED:
             raise TicketReplacementNotAllowedError()
         if (
             WeighbridgeTicketRepository(session).replacement_for_source(replaces_ticket_id, org_id)
             is not None
         ):
-            raise TicketReplacementNotAllowedError()
-        if gate.status in (GATE_ENTRY_STATUS_DEPARTED, "cancelled"):
             raise TicketReplacementNotAllowedError()
 
     period_key = str(datetime.now(UTC).year)
@@ -242,7 +256,11 @@ def handle_create_ticket(
     _audit_ticket(
         session,
         context,
-        action=PROCUREMENT_WEIGHBRIDGE_TICKET_CREATED,
+        action=(
+            PROCUREMENT_WEIGHBRIDGE_TICKET_REPLACEMENT_CREATED
+            if replaces_ticket_id is not None
+            else PROCUREMENT_WEIGHBRIDGE_TICKET_CREATED
+        ),
         ticket=ticket,
         metadata={
             "replaces_ticket_id": None if replaces_ticket_id is None else str(replaces_ticket_id),
@@ -253,11 +271,7 @@ def handle_create_ticket(
     except IntegrityError as exc:
         session.rollback()
         name = integrity_constraint_name(exc)
-        if name == _ACTIVE_TICKET_INDEX:
-            raise ActiveTicketConflictError() from exc
-        if name == _REPLACEMENT_INDEX:
-            raise TicketReplacementNotAllowedError() from exc
-        if key is not None and name == _IDEMPOTENCY_UQ:
+        if key is not None:
             existing = IdempotencyRepository(session).find(org_id, "weighbridge_ticket.create", key)
             if existing is not None:
                 if existing.request_hash != digest:
@@ -265,7 +279,12 @@ def handle_create_ticket(
                 row = WeighbridgeTicketRepository(session).get_in_org(existing.resource_id, org_id)
                 if row is not None:
                     return row
-            raise IdempotencyConflictError() from exc
+            if name == _IDEMPOTENCY_UQ:
+                raise IdempotencyConflictError() from exc
+        if name == _ACTIVE_TICKET_INDEX:
+            raise ActiveTicketConflictError() from exc
+        if name == _REPLACEMENT_INDEX:
+            raise TicketReplacementNotAllowedError() from exc
         raise
     return ticket
 
@@ -311,11 +330,19 @@ def handle_record_measurement(
             return row
         raise IdempotencyConflictError()
 
-    ticket = _locked_ticket(session, context, ticket_id)
+    ticket, gate = _locked_ticket_with_gate(session, context, ticket_id)
+    existing = common.idempotency_lookup(session, org_id, "weighbridge_ticket.weigh", key, digest)
+    if existing is not None:
+        row = WeighmentEventRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is not None:
+            return row
+        raise IdempotencyConflictError()
     if ticket.status == TICKET_STATUS_VOIDED:
         raise TicketVoidedError()
     if ticket.status == TICKET_STATUS_FINALIZED:
         raise TicketFinalizedError()
+    if gate.status in (GATE_ENTRY_STATUS_DEPARTED, GATE_ENTRY_STATUS_CANCELLED):
+        raise InvalidTransitionError("Cannot record a measurement after the visit has ended.")
 
     if (
         WeighmentEventRepository(session).active_for_role(ticket.id, measurement_role, org_id)
@@ -356,8 +383,7 @@ def handle_record_measurement(
     active_roles = WeighmentEventRepository(session).active_roles(ticket.id, org_id)
     ticket.status = ticket_status_for_active_roles(active_roles)
 
-    gate = GateEntryRepository(session).get_in_org(ticket.gate_entry_id, org_id)
-    if gate is not None and gate.status == GATE_ENTRY_STATUS_REGISTERED:
+    if gate.status == GATE_ENTRY_STATUS_REGISTERED:
         gate.status = GATE_ENTRY_STATUS_WEIGHING
         gate.updated_by_id = context.user_id
 
@@ -441,11 +467,19 @@ def handle_reweigh_measurement(
             return row
         raise IdempotencyConflictError()
 
-    ticket = _locked_ticket(session, context, ticket_id)
+    ticket, gate = _locked_ticket_with_gate(session, context, ticket_id)
+    existing = common.idempotency_lookup(session, org_id, "weighbridge_ticket.reweigh", key, digest)
+    if existing is not None:
+        row = WeighmentEventRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is not None:
+            return row
+        raise IdempotencyConflictError()
     if ticket.status == TICKET_STATUS_VOIDED:
         raise TicketVoidedError()
     if ticket.status == TICKET_STATUS_FINALIZED:
         raise TicketFinalizedError()
+    if gate.status in (GATE_ENTRY_STATUS_DEPARTED, GATE_ENTRY_STATUS_CANCELLED):
+        raise InvalidTransitionError("Cannot reweigh after the visit has ended.")
 
     existing_active = WeighmentEventRepository(session).active_for_role(
         ticket.id, measurement_role, org_id
@@ -561,8 +595,22 @@ def handle_finalize_ticket(
             return row
         raise IdempotencyConflictError()
 
-    ticket = _locked_ticket(session, context, ticket_id)
+    ticket, gate = _locked_ticket_with_gate(session, context, ticket_id)
+    existing = common.idempotency_lookup(
+        session, org_id, "weighbridge_ticket.finalize", key, digest
+    )
+    if existing is not None:
+        row = WeighbridgeTicketRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is not None:
+            return row
+        raise IdempotencyConflictError()
     common.check_expected_version(ticket.version, expected_version)
+    if ticket.status == TICKET_STATUS_VOIDED:
+        raise TicketVoidedError()
+    if ticket.status == TICKET_STATUS_FINALIZED:
+        raise TicketFinalizedError()
+    if gate.status in (GATE_ENTRY_STATUS_DEPARTED, GATE_ENTRY_STATUS_CANCELLED):
+        raise InvalidTransitionError("Cannot finalize a ticket after the visit has ended.")
     assert_transition(ticket.status, TICKET_STATUS_FINALIZED, TICKET_TRANSITIONS)
 
     active_roles = WeighmentEventRepository(session).active_roles(ticket.id, org_id)
@@ -592,8 +640,7 @@ def handle_finalize_ticket(
     ticket.updated_by_id = context.user_id
     ticket.version += 1
 
-    gate = GateEntryRepository(session).get_in_org(ticket.gate_entry_id, org_id)
-    if gate is not None and gate.status in (
+    if gate.status in (
         GATE_ENTRY_STATUS_REGISTERED,
         GATE_ENTRY_STATUS_WEIGHING,
     ):
@@ -653,7 +700,13 @@ def handle_void_ticket(
             return row
         raise IdempotencyConflictError()
 
-    ticket = _locked_ticket(session, context, ticket_id)
+    ticket, gate = _locked_ticket_with_gate(session, context, ticket_id)
+    existing = common.idempotency_lookup(session, org_id, "weighbridge_ticket.void", key, digest)
+    if existing is not None:
+        row = WeighbridgeTicketRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is not None:
+            return row
+        raise IdempotencyConflictError()
     if ticket.status == TICKET_STATUS_VOIDED:
         return ticket
     assert_transition(ticket.status, TICKET_STATUS_VOIDED, TICKET_TRANSITIONS)
@@ -666,6 +719,10 @@ def handle_void_ticket(
     ticket.void_reason = cleaned_reason
     ticket.updated_by_id = context.user_id
     ticket.version += 1
+
+    if gate.status == GATE_ENTRY_STATUS_WEIGHMENT_COMPLETED:
+        gate.status = GATE_ENTRY_STATUS_WEIGHING
+        gate.updated_by_id = context.user_id
 
     common.idempotency_stage(session, org_id, "weighbridge_ticket.void", key, digest, ticket.id)
     _audit_ticket(

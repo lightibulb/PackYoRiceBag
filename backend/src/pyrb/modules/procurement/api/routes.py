@@ -609,11 +609,20 @@ def _gate_entry_response(view: queries.GateEntryView) -> schemas.GateEntryRespon
 
 
 def _ticket_response(view: queries.WeighbridgeTicketView) -> schemas.TicketResponse:
-    return schemas.TicketResponse(**view.__dict__)
+    data = dict(view.__dict__)
+    for field in (
+        "loaded_weight_canonical",
+        "empty_weight_canonical",
+        "net_load_weight",
+    ):
+        value = getattr(view, field)
+        if value is not None:
+            data[field] = format(value, "f")
+    return schemas.TicketResponse(**data)
 
 
 def _measurement_response(view: queries.WeighmentEventView) -> schemas.MeasurementResponse:
-    data = view.__dict__
+    data = dict(view.__dict__)
     data["weight_value"] = format(view.weight_value, "f")
     data["unit_factor_snapshot"] = format(view.unit_factor_snapshot, "f")
     data["canonical_weight"] = format(view.canonical_weight, "f")

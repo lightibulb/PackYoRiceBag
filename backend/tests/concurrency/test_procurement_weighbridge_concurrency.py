@@ -455,20 +455,23 @@ def test_concurrent_reweigh_race_finalization(db_engine) -> None:
             session.close()
 
     results = _run_together([reweigh, finalize])
-    ok_ids = [r[1] for r in results if r[0] == "ok"]
+    ok_count = sum(1 for kind, _ in results if kind == "ok")
     errors = [exc for _, exc in results if isinstance(exc, Exception)]
-    assert len(ok_ids) == 1, results
-    assert len(errors) == 1, errors
-    assert isinstance(errors[0], (TicketFinalizedError, InvalidTransitionError)), errors[0]
+    # Serialization allows either order: reweigh-then-finalize (both succeed,
+    # net uses the replacement) or finalize-then-reweigh (reweigh is rejected,
+    # net uses the original). Finalization always succeeds; reweigh fails only
+    # when finalization won the lock.
+    assert ok_count in (1, 2), results
+    assert all(isinstance(e, TicketFinalizedError) for e in errors), errors
+    if errors:
+        assert ok_count == 1, results
+    else:
+        assert ok_count == 2, results
 
     session = seed["factory"]()
     try:
         ticket = session.get(WeighbridgeTicket, ticket_id)
         assert ticket.status == "finalized"
-        assert ticket.net_load_weight in (
-            Decimal("10000.000000000000"),
-            Decimal("10100.000000000000"),
-        )
         loaded = (
             session.query(WeighmentEvent)
             .filter(
@@ -478,7 +481,26 @@ def test_concurrent_reweigh_race_finalization(db_engine) -> None:
             )
             .all()
         )
+        empty = (
+            session.query(WeighmentEvent)
+            .filter(
+                WeighmentEvent.ticket_id == ticket_id,
+                WeighmentEvent.measurement_role == "empty",
+                WeighmentEvent.is_active.is_(True),
+            )
+            .all()
+        )
         assert len(loaded) == 1
+        assert len(empty) == 1
+        assert ticket.loaded_weighment_event_id == loaded[0].id
+        assert ticket.empty_weighment_event_id == empty[0].id
+        assert ticket.loaded_weight_canonical == loaded[0].canonical_weight
+        assert ticket.empty_weight_canonical == empty[0].canonical_weight
+        assert ticket.net_load_weight == (loaded[0].canonical_weight - empty[0].canonical_weight)
+        if errors:
+            assert ticket.net_load_weight == Decimal("10000.000000000000")
+        else:
+            assert ticket.net_load_weight == Decimal("10100.000000000000")
     finally:
         session.close()
 
@@ -602,15 +624,110 @@ def test_concurrent_void_race_finalization(db_engine) -> None:
             session.close()
 
     results = _run_together([finalize, void_it])
-    ok_ids = [r[1] for r in results if r[0] == "ok"]
+    ok_count = sum(1 for kind, _ in results if kind == "ok")
     errors = [exc for _, exc in results if isinstance(exc, Exception)]
-    assert len(ok_ids) == 1, results
-    assert len(errors) == 1, errors
-    assert isinstance(errors[0], (TicketVoidedError, TicketFinalizedError)), errors[0]
+    # Serialization allows either order: finalize-then-void (both succeed,
+    # finalized evidence is preserved and then voided) or void-then-finalize
+    # (finalization is rejected because the ticket is voided). The void always
+    # succeeds, so the final status is always voided.
+    assert ok_count in (1, 2), results
+    assert all(isinstance(e, TicketVoidedError) for e in errors), errors
+    if errors:
+        assert ok_count == 1, results
+    else:
+        assert ok_count == 2, results
 
     session = seed["factory"]()
     try:
         ticket = session.get(WeighbridgeTicket, ticket_id)
-        assert ticket.status in ("finalized", "voided")
+        assert ticket.status == "voided"
+        assert ticket.void_reason == "cancelled"
+        if errors:
+            assert ticket.finalized_at is None
+            assert ticket.net_load_weight is None
+        else:
+            assert ticket.finalized_at is not None
+            assert ticket.net_load_weight == Decimal("10000.000000000000")
+    finally:
+        session.close()
+
+
+# --- Departure racing with finalization ---
+
+
+def test_concurrent_departure_race_finalization(db_engine) -> None:
+    seed = _seed(db_engine)
+    station_id = _station(seed)
+    gate_id = _gate(seed, station_id)
+    session = seed["factory"]()
+    try:
+        ticket = tickets.handle_create_ticket(
+            session, seed["context"], gate_entry_id=gate_id, station_id=station_id
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="loaded",
+            weight_value="18000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        tickets.handle_record_measurement(
+            session,
+            seed["context"],
+            ticket_id=ticket.id,
+            measurement_role="empty",
+            weight_value="8000",
+            unit_id=seed["kg_id"],
+            measured_at=datetime.now(UTC),
+        )
+        session.commit()
+        ticket_id = ticket.id
+    finally:
+        session.close()
+
+    def depart():
+        session = seed["factory"]()
+        try:
+            return gate_entries.handle_depart_gate_entry(
+                session, seed["context"], gate_entry_id=gate_id
+            ).id
+        finally:
+            session.close()
+
+    def finalize():
+        session = seed["factory"]()
+        try:
+            return tickets.handle_finalize_ticket(session, seed["context"], ticket_id=ticket_id).id
+        finally:
+            session.close()
+
+    results = _run_together([depart, finalize])
+    ok_count = sum(1 for kind, _ in results if kind == "ok")
+    errors = [exc for _, exc in results if isinstance(exc, Exception)]
+    # Departure always succeeds (from weighing/weighment_completed). Finalization
+    # succeeds only when it wins the gate lock; once the visit has departed, a
+    # new finalization is refused.
+    assert ok_count in (1, 2), results
+    assert all(isinstance(e, InvalidTransitionError) for e in errors), errors
+    if errors:
+        assert ok_count == 1, results
+    else:
+        assert ok_count == 2, results
+
+    session = seed["factory"]()
+    try:
+        gate = session.get(GateEntry, gate_id)
+        ticket = session.get(WeighbridgeTicket, ticket_id)
+        assert gate.status == "departed"
+        assert gate.departure_at is not None
+        if errors:
+            assert ticket.status == "ready_for_finalization"
+            assert ticket.finalized_at is None
+            assert ticket.net_load_weight is None
+        else:
+            assert ticket.status == "finalized"
+            assert ticket.net_load_weight == Decimal("10000.000000000000")
     finally:
         session.close()
