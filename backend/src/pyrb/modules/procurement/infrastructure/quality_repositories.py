@@ -935,6 +935,21 @@ class QualityDecisionRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def get_authoritative_for_ticket_for_update(
+        self, ticket_id: uuid.UUID, org_id: uuid.UUID
+    ) -> QualityDecision | None:
+        stmt = (
+            select(QualityDecision)
+            .where(
+                QualityDecision.weighbridge_ticket_id == ticket_id,
+                QualityDecision.organization_id == org_id,
+                QualityDecision.is_authoritative.is_(True),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def add(self, row: QualityDecision) -> None:
         self._session.add(row)
 

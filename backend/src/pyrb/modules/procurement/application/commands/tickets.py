@@ -765,7 +765,9 @@ def handle_void_ticket(
     ticket.updated_by_id = context.user_id
     ticket.version += 1
     invalidated_quality_decisions = 0
-    decision = QualityDecisionRepository(session).get_for_update(ticket.id, org_id)
+    decision = QualityDecisionRepository(session).get_authoritative_for_ticket_for_update(
+        ticket.id, org_id
+    )
     if decision is not None and decision.is_authoritative:
         decision.is_authoritative = False
         decision.superseded_at = now

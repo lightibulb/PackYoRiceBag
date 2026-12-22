@@ -2523,10 +2523,12 @@ def test_database_immutability_and_append_only_guards(
     expect_immutable(
         "UPDATE procurement.quality_evaluation SET calculation_version = 'mutated' WHERE id = :id",
         {"id": evaluation_id},
+        engine=privileged_engine,
     )
     expect_immutable(
         "UPDATE procurement.quality_evaluation_deduction SET deduction_amount = 0 WHERE id = :id",
         {"id": line_id},
+        engine=privileged_engine,
     )
     expect_immutable(
         "UPDATE procurement.quality_decision SET outcome = 'rejected' WHERE id = :id",
