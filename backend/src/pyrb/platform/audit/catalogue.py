@@ -174,3 +174,23 @@ PROCUREMENT_PURCHASE_ORDER_APPROVED: Final = "procurement.purchase_order.approve
 PROCUREMENT_PURCHASE_ORDER_ISSUED: Final = "procurement.purchase_order.issued"
 PROCUREMENT_PURCHASE_ORDER_CANCELLED: Final = "procurement.purchase_order.cancelled"
 PROCUREMENT_ALLOCATION_CHANGED: Final = "procurement.allocation.changed"
+
+# --- P3.2: gate entries, weighbridge stations, tickets, and measurements ---
+PROCUREMENT_GATE_ENTRY_REGISTERED: Final = "procurement.gate_entry.registered"
+PROCUREMENT_GATE_ENTRY_ARRIVED: Final = "procurement.gate_entry.arrived"
+PROCUREMENT_GATE_ENTRY_UPDATED: Final = "procurement.gate_entry.updated"
+PROCUREMENT_GATE_ENTRY_DEPARTED: Final = "procurement.gate_entry.departed"
+PROCUREMENT_GATE_ENTRY_CANCELLED: Final = "procurement.gate_entry.cancelled"
+PROCUREMENT_WEIGHBRIDGE_STATION_CREATED: Final = "procurement.weighbridge_station.created"
+PROCUREMENT_WEIGHBRIDGE_STATION_UPDATED: Final = "procurement.weighbridge_station.updated"
+PROCUREMENT_WEIGHBRIDGE_STATION_ACTIVATED: Final = "procurement.weighbridge_station.activated"
+PROCUREMENT_WEIGHBRIDGE_STATION_DEACTIVATED: Final = "procurement.weighbridge_station.deactivated"
+PROCUREMENT_WEIGHBRIDGE_TICKET_CREATED: Final = "procurement.weighbridge_ticket.created"
+PROCUREMENT_WEIGHBRIDGE_TICKET_FINALIZED: Final = "procurement.weighbridge_ticket.finalized"
+PROCUREMENT_WEIGHBRIDGE_TICKET_VOIDED: Final = "procurement.weighbridge_ticket.voided"
+PROCUREMENT_WEIGHBRIDGE_TICKET_REPLACEMENT_CREATED: Final = (
+    "procurement.weighbridge_ticket.replacement_created"
+)
+PROCUREMENT_WEIGHMENT_RECORDED: Final = "procurement.weighment.recorded"
+PROCUREMENT_WEIGHMENT_REWEIGHED: Final = "procurement.weighment.reweighed"
+PROCUREMENT_WEIGHMENT_SUPERSEDED: Final = "procurement.weighment.superseded"

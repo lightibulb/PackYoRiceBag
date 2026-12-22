@@ -33,7 +33,15 @@ FORBIDDEN_PASSWORDS = frozenset(
         "postgres",
     }
 )
-SCHEMAS: tuple[str, ...] = ("iam", "org", "fiscal", "config", "audit", "mdm", "procurement")
+SCHEMAS: tuple[str, ...] = (
+    "iam",
+    "org",
+    "fiscal",
+    "config",
+    "audit",
+    "mdm",
+    "procurement",
+)
 
 # Explicit runtime DML. audit.event is append-only; permission catalogue is
 # seeded by migrations and only read by the application; DELETE is limited to
@@ -77,6 +85,10 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "procurement.purchase_order_line": "SELECT, INSERT, UPDATE, DELETE",
     "procurement.document_sequence": "SELECT, INSERT, UPDATE",
     "procurement.idempotency_record": "SELECT, INSERT",
+    "procurement.weighbridge_station": "SELECT, INSERT, UPDATE",
+    "procurement.gate_entry": "SELECT, INSERT, UPDATE",
+    "procurement.weighbridge_ticket": "SELECT, INSERT, UPDATE",
+    "procurement.weighment_event": "SELECT, INSERT, UPDATE",
     "audit.event": "SELECT, INSERT",
 }
 
@@ -298,7 +310,9 @@ def build_statements() -> tuple[str, ...]:
         statements.append(f"GRANT SELECT ON TABLE {table} TO pyrb_report")
     for table, columns in sorted(REPORT_COLUMN_PRIVILEGES.items()):
         column_list = ", ".join(columns)
-        statements.append(f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report")
+        statements.append(
+            f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report"
+        )
     for schema in ("iam", "org", "fiscal", "config", "mdm", "procurement"):
         statements.append(
             f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} "
@@ -375,7 +389,9 @@ def main() -> int:
         except SQLAlchemyError as exc:
             state = getattr(getattr(exc, "orig", None), "sqlstate", None)
             suffix = f" (sqlstate {state})" if state else ""
-            sys.stderr.write(f"provisioning failed{suffix}; credentials are not shown\n")
+            sys.stderr.write(
+                f"provisioning failed{suffix}; credentials are not shown\n"
+            )
             return 1
     finally:
         engine.dispose()

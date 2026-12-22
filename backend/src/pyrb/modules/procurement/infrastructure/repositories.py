@@ -25,6 +25,12 @@ from pyrb.modules.procurement.infrastructure.models import (
     PurchaseOrder,
     PurchaseOrderLine,
 )
+from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+    GateEntry,
+    WeighbridgeStation,
+    WeighbridgeTicket,
+    WeighmentEvent,
+)
 
 
 def lock_contract_allocation(session: SASession, contract_id: uuid.UUID) -> None:
@@ -387,4 +393,361 @@ class IdempotencyRepository:
         return self._session.execute(stmt).scalar_one_or_none()
 
     def add(self, row: IdempotencyRecord) -> None:
+        self._session.add(row)
+
+
+# --- P3.2: gate entries, weighbridge stations, tickets, and measurements ---
+
+
+class WeighbridgeStationRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(self, station_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeStation | None":
+        stmt = select(WeighbridgeStation).where(
+            WeighbridgeStation.id == station_id,
+            WeighbridgeStation.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(
+        self, station_id: uuid.UUID, org_id: uuid.UUID
+    ) -> "WeighbridgeStation | None":
+        stmt = (
+            select(WeighbridgeStation)
+            .where(
+                WeighbridgeStation.id == station_id,
+                WeighbridgeStation.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_by_code(self, org_id: uuid.UUID, code: str) -> "WeighbridgeStation | None":
+        stmt = select(WeighbridgeStation).where(
+            WeighbridgeStation.organization_id == org_id,
+            WeighbridgeStation.code == code,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: "WeighbridgeStation") -> None:
+        self._session.add(row)
+
+    def list_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        is_active: bool | None = None,
+        code: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list["WeighbridgeStation"]:
+        stmt: Select[Any] = select(WeighbridgeStation).where(
+            WeighbridgeStation.organization_id == org_id
+        )
+        if branch_id is not None:
+            stmt = stmt.where(WeighbridgeStation.branch_id == branch_id)
+        if is_active is not None:
+            stmt = stmt.where(WeighbridgeStation.is_active.is_(is_active))
+        if code is not None:
+            stmt = stmt.where(WeighbridgeStation.code == code)
+        stmt = stmt.order_by(WeighbridgeStation.created_at.desc(), WeighbridgeStation.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+
+class GateEntryRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> "GateEntry | None":
+        stmt = select(GateEntry).where(
+            GateEntry.id == gate_entry_id,
+            GateEntry.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(self, gate_entry_id: uuid.UUID, org_id: uuid.UUID) -> "GateEntry | None":
+        stmt = (
+            select(GateEntry)
+            .where(
+                GateEntry.id == gate_entry_id,
+                GateEntry.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_vehicle(
+        self,
+        org_id: uuid.UUID,
+        branch_id: uuid.UUID,
+        vehicle_registration_normalized: str,
+    ) -> "GateEntry | None":
+        stmt = select(GateEntry).where(
+            GateEntry.organization_id == org_id,
+            GateEntry.branch_id == branch_id,
+            GateEntry.vehicle_registration_normalized == vehicle_registration_normalized,
+            GateEntry.status.notin_(("departed", "cancelled")),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: "GateEntry") -> None:
+        self._session.add(row)
+
+    def list_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        supplier_party_id: uuid.UUID | None = None,
+        transporter_party_id: uuid.UUID | None = None,
+        status: str | None = None,
+        statuses: tuple[str, ...] | None = None,
+        gate_entry_number: str | None = None,
+        vehicle_registration_normalized: str | None = None,
+        contract_id: uuid.UUID | None = None,
+        purchase_order_id: uuid.UUID | None = None,
+        arrival_from: Any = None,
+        arrival_to: Any = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list["GateEntry"]:
+        stmt: Select[Any] = select(GateEntry).where(GateEntry.organization_id == org_id)
+        if branch_id is not None:
+            stmt = stmt.where(GateEntry.branch_id == branch_id)
+        if supplier_party_id is not None:
+            stmt = stmt.where(GateEntry.supplier_party_id == supplier_party_id)
+        if transporter_party_id is not None:
+            stmt = stmt.where(GateEntry.transporter_party_id == transporter_party_id)
+        if status is not None:
+            stmt = stmt.where(GateEntry.status == status)
+        if statuses is not None:
+            stmt = stmt.where(GateEntry.status.in_(statuses))
+        if gate_entry_number is not None:
+            stmt = stmt.where(GateEntry.gate_entry_number == gate_entry_number)
+        if vehicle_registration_normalized is not None:
+            stmt = stmt.where(
+                GateEntry.vehicle_registration_normalized == vehicle_registration_normalized
+            )
+        if contract_id is not None:
+            stmt = stmt.where(GateEntry.contract_id == contract_id)
+        if purchase_order_id is not None:
+            stmt = stmt.where(GateEntry.purchase_order_id == purchase_order_id)
+        if arrival_from is not None:
+            stmt = stmt.where(GateEntry.arrival_at >= arrival_from)
+        if arrival_to is not None:
+            stmt = stmt.where(GateEntry.arrival_at < arrival_to)
+        stmt = stmt.order_by(GateEntry.arrival_at.desc(), GateEntry.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+    def list_incomplete_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list["GateEntry"]:
+        """Departed or cancelled visits without a currently finalized ticket."""
+        finalized_exists = (
+            select(WeighbridgeTicket.id)
+            .where(
+                WeighbridgeTicket.organization_id == org_id,
+                WeighbridgeTicket.gate_entry_id == GateEntry.id,
+                WeighbridgeTicket.status == "finalized",
+            )
+            .exists()
+        )
+        stmt: Select[Any] = select(GateEntry).where(
+            GateEntry.organization_id == org_id,
+            GateEntry.status.in_(("departed", "cancelled")),
+            ~finalized_exists,
+        )
+        if branch_id is not None:
+            stmt = stmt.where(GateEntry.branch_id == branch_id)
+        stmt = stmt.order_by(GateEntry.arrival_at.desc(), GateEntry.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+
+class WeighbridgeTicketRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeTicket | None":
+        stmt = select(WeighbridgeTicket).where(
+            WeighbridgeTicket.id == ticket_id,
+            WeighbridgeTicket.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> "WeighbridgeTicket | None":
+        stmt = (
+            select(WeighbridgeTicket)
+            .where(
+                WeighbridgeTicket.id == ticket_id,
+                WeighbridgeTicket.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_gate_entry(
+        self, gate_entry_id: uuid.UUID, org_id: uuid.UUID
+    ) -> "WeighbridgeTicket | None":
+        stmt = select(WeighbridgeTicket).where(
+            WeighbridgeTicket.organization_id == org_id,
+            WeighbridgeTicket.gate_entry_id == gate_entry_id,
+            WeighbridgeTicket.status != "voided",
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def replacement_for_source(
+        self, source_ticket_id: uuid.UUID, org_id: uuid.UUID
+    ) -> "WeighbridgeTicket | None":
+        stmt = select(WeighbridgeTicket).where(
+            WeighbridgeTicket.organization_id == org_id,
+            WeighbridgeTicket.replaces_ticket_id == source_ticket_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: "WeighbridgeTicket") -> None:
+        self._session.add(row)
+
+    def list_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        supplier_party_id: uuid.UUID | None = None,
+        vehicle_registration_normalized: str | None = None,
+        gate_entry_id: uuid.UUID | None = None,
+        gate_entry_number: str | None = None,
+        ticket_number: str | None = None,
+        contract_id: uuid.UUID | None = None,
+        purchase_order_id: uuid.UUID | None = None,
+        station_id: uuid.UUID | None = None,
+        status: str | None = None,
+        arrival_from: Any = None,
+        arrival_to: Any = None,
+        finalized_from: Any = None,
+        finalized_to: Any = None,
+        voided_from: Any = None,
+        voided_to: Any = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list["WeighbridgeTicket"]:
+        stmt: Select[Any] = (
+            select(WeighbridgeTicket)
+            .join(
+                GateEntry,
+                (GateEntry.id == WeighbridgeTicket.gate_entry_id)
+                & (GateEntry.organization_id == WeighbridgeTicket.organization_id),
+            )
+            .where(WeighbridgeTicket.organization_id == org_id)
+        )
+        if branch_id is not None:
+            stmt = stmt.where(WeighbridgeTicket.branch_id == branch_id)
+        if supplier_party_id is not None:
+            stmt = stmt.where(GateEntry.supplier_party_id == supplier_party_id)
+        if vehicle_registration_normalized is not None:
+            stmt = stmt.where(
+                GateEntry.vehicle_registration_normalized == vehicle_registration_normalized
+            )
+        if gate_entry_id is not None:
+            stmt = stmt.where(WeighbridgeTicket.gate_entry_id == gate_entry_id)
+        if gate_entry_number is not None:
+            stmt = stmt.where(GateEntry.gate_entry_number == gate_entry_number)
+        if ticket_number is not None:
+            stmt = stmt.where(WeighbridgeTicket.ticket_number == ticket_number)
+        if contract_id is not None:
+            stmt = stmt.where(GateEntry.contract_id == contract_id)
+        if purchase_order_id is not None:
+            stmt = stmt.where(GateEntry.purchase_order_id == purchase_order_id)
+        if station_id is not None:
+            stmt = stmt.where(WeighbridgeTicket.station_id == station_id)
+        if status is not None:
+            stmt = stmt.where(WeighbridgeTicket.status == status)
+        if arrival_from is not None:
+            stmt = stmt.where(GateEntry.arrival_at >= arrival_from)
+        if arrival_to is not None:
+            stmt = stmt.where(GateEntry.arrival_at < arrival_to)
+        if finalized_from is not None:
+            stmt = stmt.where(WeighbridgeTicket.finalized_at >= finalized_from)
+        if finalized_to is not None:
+            stmt = stmt.where(WeighbridgeTicket.finalized_at < finalized_to)
+        if voided_from is not None:
+            stmt = stmt.where(WeighbridgeTicket.voided_at >= voided_from)
+        if voided_to is not None:
+            stmt = stmt.where(WeighbridgeTicket.voided_at < voided_to)
+        stmt = stmt.order_by(WeighbridgeTicket.created_at.desc(), WeighbridgeTicket.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+
+class WeighmentEventRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(self, event_id: uuid.UUID, org_id: uuid.UUID) -> "WeighmentEvent | None":
+        stmt = select(WeighmentEvent).where(
+            WeighmentEvent.id == event_id,
+            WeighmentEvent.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def list_for_ticket(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> list["WeighmentEvent"]:
+        stmt = (
+            select(WeighmentEvent)
+            .where(
+                WeighmentEvent.ticket_id == ticket_id,
+                WeighmentEvent.organization_id == org_id,
+            )
+            .order_by(WeighmentEvent.sequence_no)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def get_in_ticket(
+        self, event_id: uuid.UUID, ticket_id: uuid.UUID, org_id: uuid.UUID
+    ) -> "WeighmentEvent | None":
+        stmt = select(WeighmentEvent).where(
+            WeighmentEvent.id == event_id,
+            WeighmentEvent.ticket_id == ticket_id,
+            WeighmentEvent.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_role(
+        self, ticket_id: uuid.UUID, role: str, org_id: uuid.UUID
+    ) -> "WeighmentEvent | None":
+        stmt = select(WeighmentEvent).where(
+            WeighmentEvent.ticket_id == ticket_id,
+            WeighmentEvent.measurement_role == role,
+            WeighmentEvent.organization_id == org_id,
+            WeighmentEvent.is_active.is_(True),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_roles(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> set[str]:
+        stmt = select(WeighmentEvent.measurement_role).where(
+            WeighmentEvent.ticket_id == ticket_id,
+            WeighmentEvent.organization_id == org_id,
+            WeighmentEvent.is_active.is_(True),
+        )
+        return {row[0] for row in self._session.execute(stmt).all()}
+
+    def next_sequence_no(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> int:
+        stmt = select(func.coalesce(func.max(WeighmentEvent.sequence_no), 0)).where(
+            WeighmentEvent.ticket_id == ticket_id,
+            WeighmentEvent.organization_id == org_id,
+        )
+        return int(self._session.execute(stmt).scalar_one()) + 1
+
+    def add(self, row: "WeighmentEvent") -> None:
         self._session.add(row)

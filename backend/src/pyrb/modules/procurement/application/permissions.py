@@ -1,8 +1,8 @@
 """Procurement permission codes. Seeded by migration 0036 (frozen literals there).
 
-Organization-scoped in P3.1; every document requires a branch_id validated
-against the organization. Descriptions MUST match migration 0036 (contract test
-pins both).
+Organization-scoped in P3.1 and P3.2; every document requires a branch_id
+validated against the organization. Descriptions MUST match migrations 0036/0037
+(contract tests pin both).
 """
 
 from __future__ import annotations
@@ -24,6 +24,18 @@ PURCHASE_ORDERS_SUBMIT: Final = "procurement:purchase_orders.submit"
 PURCHASE_ORDERS_APPROVE: Final = "procurement:purchase_orders.approve"
 PURCHASE_ORDERS_ISSUE: Final = "procurement:purchase_orders.issue"
 PURCHASE_ORDERS_CANCEL: Final = "procurement:purchase_orders.cancel"
+GATE_ENTRIES_READ: Final = "procurement:gate_entries.read"
+GATE_ENTRIES_REGISTER: Final = "procurement:gate_entries.register"
+GATE_ENTRIES_DEPART: Final = "procurement:gate_entries.depart"
+WEIGHBRIDGE_STATIONS_READ: Final = "procurement:weighbridge_stations.read"
+WEIGHBRIDGE_STATIONS_MANAGE: Final = "procurement:weighbridge_stations.manage"
+WEIGHBRIDGE_TICKETS_READ: Final = "procurement:weighbridge_tickets.read"
+WEIGHBRIDGE_TICKETS_CREATE: Final = "procurement:weighbridge_tickets.create"
+WEIGHBRIDGE_TICKETS_WEIGH: Final = "procurement:weighbridge_tickets.weigh"
+WEIGHBRIDGE_TICKETS_REWEIGH: Final = "procurement:weighbridge_tickets.reweigh"
+WEIGHBRIDGE_TICKETS_FINALIZE: Final = "procurement:weighbridge_tickets.finalize"
+WEIGHBRIDGE_TICKETS_VOID: Final = "procurement:weighbridge_tickets.void"
+OPERATIONS_READ: Final = "procurement:operations.read"
 
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (CONTRACTS_READ, "List and view procurement contracts and their lines."),
@@ -41,4 +53,22 @@ PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (PURCHASE_ORDERS_APPROVE, "Approve a pending purchase order and consume contract allocation."),
     (PURCHASE_ORDERS_ISSUE, "Issue an approved purchase order to the supplier."),
     (PURCHASE_ORDERS_CANCEL, "Cancel a purchase order and release contract allocation."),
+    (GATE_ENTRIES_READ, "List and view gate entries."),
+    (
+        GATE_ENTRIES_REGISTER,
+        "Register, update, and cancel gate entries and procurement references.",
+    ),
+    (GATE_ENTRIES_DEPART, "Record vehicle departure from the mill."),
+    (WEIGHBRIDGE_STATIONS_READ, "List and view weighbridge stations."),
+    (WEIGHBRIDGE_STATIONS_MANAGE, "Create, update, activate, and deactivate weighbridge stations."),
+    (WEIGHBRIDGE_TICKETS_READ, "List and view weighbridge tickets and measurement history."),
+    (WEIGHBRIDGE_TICKETS_CREATE, "Create weighbridge tickets and replacement tickets."),
+    (WEIGHBRIDGE_TICKETS_WEIGH, "Record loaded and empty weighment events."),
+    (WEIGHBRIDGE_TICKETS_REWEIGH, "Record a controlled reweigh superseding an active measurement."),
+    (
+        WEIGHBRIDGE_TICKETS_FINALIZE,
+        "Finalize a weighbridge ticket and calculate physical net load.",
+    ),
+    (WEIGHBRIDGE_TICKETS_VOID, "Void a weighbridge ticket with a reason."),
+    (OPERATIONS_READ, "View bounded gate and weighbridge operational queries."),
 )

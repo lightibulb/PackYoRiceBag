@@ -543,7 +543,7 @@ class DocumentSequence(Base):
     __tablename__ = "document_sequence"
     __table_args__ = (
         CheckConstraint(
-            "document_type IN ('contract','purchase_order')",
+            "document_type IN ('contract','purchase_order','gate_entry','weighbridge_ticket')",
             name="document_type_allowed",
         ),
         CheckConstraint("next_value >= 1", name="next_value_positive"),

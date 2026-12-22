@@ -91,6 +91,18 @@ EXPECTED_ORG_CODES = frozenset(
         "procurement:purchase_orders.approve",
         "procurement:purchase_orders.issue",
         "procurement:purchase_orders.cancel",
+        "procurement:gate_entries.read",
+        "procurement:gate_entries.register",
+        "procurement:gate_entries.depart",
+        "procurement:weighbridge_stations.read",
+        "procurement:weighbridge_stations.manage",
+        "procurement:weighbridge_tickets.read",
+        "procurement:weighbridge_tickets.create",
+        "procurement:weighbridge_tickets.weigh",
+        "procurement:weighbridge_tickets.reweigh",
+        "procurement:weighbridge_tickets.finalize",
+        "procurement:weighbridge_tickets.void",
+        "procurement:operations.read",
     }
 )
 

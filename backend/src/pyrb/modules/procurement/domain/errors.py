@@ -146,3 +146,166 @@ class AmendmentInvalidError(AppError):
     code = "procurement.amendment_invalid"
     title = "Amendment Not Permitted"
     safe_detail = "The proposed amendment is not permitted for the current contract state."
+
+
+# --- P3.2: gate entry and weighbridge operations ---
+
+
+class GateEntryNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.gate_entry_not_found"
+    title = "Gate Entry Not Found"
+    safe_detail = "The gate entry does not exist in this organization."
+
+
+class WeighbridgeStationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.weighbridge_station_not_found"
+    title = "Weighbridge Station Not Found"
+    safe_detail = "The weighbridge station does not exist in this organization."
+
+
+class WeighbridgeTicketNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.weighbridge_ticket_not_found"
+    title = "Weighbridge Ticket Not Found"
+    safe_detail = "The weighbridge ticket does not exist in this organization."
+
+
+class InvalidVehicleError(AppError):
+    status_code = 422
+    code = "procurement.vehicle_invalid"
+    title = "Invalid Vehicle Registration"
+    safe_detail = (
+        "Vehicle registration must contain letters or digits and be at most "
+        "32 displayed characters."
+    )
+
+
+class StationUnavailableError(AppError):
+    status_code = 422
+    code = "procurement.station_unavailable"
+    title = "Weighbridge Station Unavailable"
+    safe_detail = "The weighbridge station must be active and belong to this organization."
+
+
+class StationBranchMismatchError(AppError):
+    status_code = 422
+    code = "procurement.station_branch_mismatch"
+    title = "Station Branch Mismatch"
+    safe_detail = "The weighbridge station must belong to the same branch as the ticket."
+
+
+class ProcurementReferenceInvalidError(AppError):
+    status_code = 422
+    code = "procurement.reference_invalid"
+    title = "Invalid Procurement Reference"
+    safe_detail = (
+        "Supplier, contract, purchase order, line, and product references must be "
+        "consistent and belong to the same organization and branch."
+    )
+
+
+class CommitmentNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.commitment_not_eligible"
+    title = "Procurement Commitment Not Eligible"
+    safe_detail = (
+        "Referenced contracts must be approved and purchase orders must be approved "
+        "or issued and not cancelled."
+    )
+
+
+class WeightInvalidError(AppError):
+    status_code = 422
+    code = "procurement.weight_invalid"
+    title = "Invalid Weight"
+    safe_detail = (
+        "Measurement weights must be finite positive decimals with at most 3 "
+        "decimal places and below the supported numeric envelope."
+    )
+
+
+class MeasurementUnitIncompatibleError(AppError):
+    status_code = 422
+    code = "procurement.measurement_unit_incompatible"
+    title = "Incompatible Measurement Unit"
+    safe_detail = "Measurements require an active mass-dimension unit of measure."
+
+
+class MeasurementRoleConflictError(AppError):
+    status_code = 409
+    code = "procurement.measurement_role_conflict"
+    title = "Measurement Role Conflict"
+    safe_detail = (
+        "An active measurement already occupies this role; use controlled reweigh to supersede it."
+    )
+
+
+class MeasurementMissingError(AppError):
+    status_code = 409
+    code = "procurement.measurement_missing"
+    title = "Measurement Missing"
+    safe_detail = "Finalization requires one active loaded and one active empty measurement."
+
+
+class InvalidMeasurementPairError(AppError):
+    status_code = 422
+    code = "procurement.invalid_measurement_pair"
+    title = "Invalid Measurement Pair"
+    safe_detail = "Loaded weight must be strictly greater than empty weight."
+
+
+class TicketFinalizedError(AppError):
+    status_code = 409
+    code = "procurement.ticket_already_finalized"
+    title = "Ticket Already Finalized"
+    safe_detail = "A finalized ticket cannot be modified by ordinary operations."
+
+
+class TicketVoidedError(AppError):
+    status_code = 409
+    code = "procurement.ticket_voided"
+    title = "Ticket Voided"
+    safe_detail = "A voided ticket cannot be finalized, reweighed, or otherwise reused."
+
+
+class VehicleVisitConflictError(AppError):
+    status_code = 409
+    code = "procurement.vehicle_visit_conflict"
+    title = "Active Vehicle Visit Exists"
+    safe_detail = (
+        "An active gate entry already exists for this vehicle in the branch; "
+        "depart or cancel it before registering another visit."
+    )
+
+
+class ActiveTicketConflictError(AppError):
+    status_code = 409
+    code = "procurement.active_ticket_conflict"
+    title = "Active Ticket Exists"
+    safe_detail = "The gate entry already has a non-voided weighbridge ticket."
+
+
+class DuplicateStationCodeError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_station_code"
+    title = "Duplicate Weighbridge Station Code"
+    safe_detail = "A weighbridge station with that code already exists in this organization."
+
+
+class MeasurementNotFoundError(AppError):
+    status_code = 409
+    code = "procurement.measurement_not_found"
+    title = "Active Measurement Not Found"
+    safe_detail = "No active measurement exists for this role to correct or reweigh."
+
+
+class TicketReplacementNotAllowedError(AppError):
+    status_code = 409
+    code = "procurement.ticket_replacement_not_allowed"
+    title = "Replacement Ticket Not Allowed"
+    safe_detail = (
+        "A replacement ticket requires a voided source ticket with no existing "
+        "replacement and an active on-site visit."
+    )

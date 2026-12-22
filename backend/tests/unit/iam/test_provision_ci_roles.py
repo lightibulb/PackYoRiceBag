@@ -130,6 +130,10 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
     assert runtime["procurement.contract_revision"] == "SELECT, INSERT"
     assert runtime["procurement.purchase_order"] == "SELECT, INSERT, UPDATE"
     assert runtime["procurement.purchase_order_line"] == "SELECT, INSERT, UPDATE, DELETE"
+    assert runtime["procurement.weighbridge_station"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.gate_entry"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.weighbridge_ticket"] == "SELECT, INSERT, UPDATE"
+    assert runtime["procurement.weighment_event"] == "SELECT, INSERT, UPDATE"
     assert runtime["procurement.document_sequence"] == "SELECT, INSERT, UPDATE"
     assert runtime["procurement.idempotency_record"] == "SELECT, INSERT"
     assert "DELETE" in runtime["config.setting_value"]

@@ -24,6 +24,9 @@ from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models
 from pyrb.modules.org.infrastructure import location_models as org_loc_models
 from pyrb.modules.org.infrastructure import models as org_models
 from pyrb.modules.procurement.infrastructure import models as procurement_models
+from pyrb.modules.procurement.infrastructure import (
+    weighbridge_models as procurement_weighbridge_models,
+)
 from pyrb.platform.audit import models as audit_models
 
 _TABLES = (
@@ -66,6 +69,10 @@ _TABLES = (
     procurement_models.PurchaseOrderLine.__table__,
     procurement_models.DocumentSequence.__table__,
     procurement_models.IdempotencyRecord.__table__,
+    procurement_weighbridge_models.WeighbridgeStation.__table__,
+    procurement_weighbridge_models.GateEntry.__table__,
+    procurement_weighbridge_models.WeighbridgeTicket.__table__,
+    procurement_weighbridge_models.WeighmentEvent.__table__,
 )
 
 _CONSTRAINT_SQL = text(
