@@ -33,6 +33,7 @@ from pyrb.modules.procurement.application.commands import (
 )
 from pyrb.modules.procurement.domain.errors import (
     ActiveInspectionConflictError,
+    ConflictingQualityDecisionError,
     DeductionPolicyInUseError,
     IdempotencyConflictError,
     IneligibleTicketError,
@@ -1096,5 +1097,96 @@ def test_concurrent_specification_approval_vs_policy_retirement(db_engine) -> No
     try:
         assert session.get(QualitySpecification, spec_id).status == "approved"
         assert session.get(DeductionPolicy, policy_id).status == "active"
+    finally:
+        session.close()
+
+
+# --- Late commit failure rollback -------------------------------------------
+
+
+def test_finalization_commit_conflict_rolls_back_partial_state(db_engine) -> None:
+    seed = _seed(db_engine)
+    setup = _quality_setup(seed, suffix="LATEROLLBACK")
+    ticket_id = _finalized_ticket(seed, vehicle="ER-14")
+    fixture = _inspection(seed, ticket_id, setup["specification_id"], setup["parameter_id"])
+    # Create an unrelated superseded inspection + authoritative decision for the
+    # same ticket so finalization of the target inspection hits the partial
+    # unique authoritative-decision index at commit time.
+    session = seed["factory"]()
+    try:
+        target = session.get(QualityInspection, fixture["inspection_id"])
+        other_id = uuid7()
+        now = datetime.now(UTC)
+        session.add(
+            QualityInspection(
+                id=other_id,
+                organization_id=seed["org_id"],
+                branch_id=seed["branch_id"],
+                inspection_number=f"QI-CONFLICT-{uuid7().hex[-8:].upper()}",
+                gate_entry_id=target.gate_entry_id,
+                weighbridge_ticket_id=ticket_id,
+                supplier_party_id=target.supplier_party_id,
+                product_id=target.product_id,
+                product_variant_id=target.product_variant_id,
+                contract_id=target.contract_id,
+                purchase_order_id=target.purchase_order_id,
+                purchase_order_line_id=target.purchase_order_line_id,
+                specification_id=target.specification_id,
+                status="superseded",
+                inspection_date=target.inspection_date,
+                inspected_at=target.inspected_at,
+                superseded_by_inspection_id=target.id,
+                superseded_at=now,
+                version=0,
+                created_by_id=seed["actor_id"],
+                updated_by_id=seed["actor_id"],
+            )
+        )
+        session.add(
+            QualityDecision(
+                id=uuid7(),
+                organization_id=seed["org_id"],
+                branch_id=seed["branch_id"],
+                inspection_id=other_id,
+                evaluation_id=fixture["evaluation_id"],
+                weighbridge_ticket_id=ticket_id,
+                outcome="accepted",
+                calculated_recommendation="accepted",
+                reason=None,
+                is_override=False,
+                is_authoritative=True,
+                superseded_at=None,
+                decided_at=now,
+                decided_by_id=seed["actor_id"],
+            )
+        )
+        session.commit()
+    finally:
+        session.close()
+    finalize_session = seed["factory"]()
+    try:
+        with pytest.raises(ConflictingQualityDecisionError):
+            quality_inspections.handle_finalize_decision(
+                finalize_session,
+                seed["context"],
+                inspection_id=fixture["inspection_id"],
+                outcome="accepted",
+            )
+    finally:
+        finalize_session.rollback()
+        finalize_session.close()
+    session = seed["factory"]()
+    try:
+        target = session.get(QualityInspection, fixture["inspection_id"])
+        assert target.status == "evaluated"
+        assert target.finalized_at is None
+        assert (
+            session.execute(
+                select(QualityDecision).where(
+                    QualityDecision.inspection_id == fixture["inspection_id"]
+                )
+            ).scalar_one_or_none()
+            is None
+        )
     finally:
         session.close()
