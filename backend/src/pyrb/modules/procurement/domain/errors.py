@@ -320,3 +320,319 @@ class TicketReplacementNotAllowedError(AppError):
         "A replacement ticket requires a voided source ticket with no existing "
         "replacement and an active on-site visit."
     )
+
+
+# --- P3.3: quality inspection and procurement deductions ---
+
+
+class QualityParameterNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_parameter_not_found"
+    title = "Quality Parameter Not Found"
+    safe_detail = "The quality parameter does not exist in this organization."
+
+
+class QualitySpecificationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_specification_not_found"
+    title = "Quality Specification Not Found"
+    safe_detail = "The quality specification does not exist in this organization."
+
+
+class DeductionPolicyNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.deduction_policy_not_found"
+    title = "Deduction Policy Not Found"
+    safe_detail = "The deduction policy does not exist in this organization."
+
+
+class QualityInspectionNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_inspection_not_found"
+    title = "Quality Inspection Not Found"
+    safe_detail = "The quality inspection does not exist in this organization."
+
+
+class QualitySampleNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_sample_not_found"
+    title = "Quality Sample Not Found"
+    safe_detail = "The quality sample does not exist on this inspection."
+
+
+class QualityObservationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_observation_not_found"
+    title = "Quality Observation Not Found"
+    safe_detail = "The quality observation does not exist on this inspection."
+
+
+class QualityEvaluationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_evaluation_not_found"
+    title = "Quality Evaluation Not Found"
+    safe_detail = "The quality evaluation does not exist for this inspection."
+
+
+class QualityDecisionNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.quality_decision_not_found"
+    title = "Quality Decision Not Found"
+    safe_detail = "No quality decision has been recorded for this inspection."
+
+
+class QualityParameterInvalidError(AppError):
+    status_code = 422
+    code = "procurement.quality_parameter_invalid"
+    title = "Invalid Quality Parameter"
+    safe_detail = "The quality parameter definition does not satisfy validation rules."
+
+
+class DuplicateQualityParameterError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_quality_parameter"
+    title = "Duplicate Quality Parameter"
+    safe_detail = "A quality parameter with that code already exists in this organization."
+
+
+class QualitySpecificationInvalidError(AppError):
+    status_code = 422
+    code = "procurement.quality_specification_invalid"
+    title = "Invalid Quality Specification"
+    safe_detail = "The quality specification or its requirements do not satisfy validation rules."
+
+
+class DuplicateQualitySpecificationError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_quality_specification"
+    title = "Duplicate Quality Specification"
+    safe_detail = "A quality specification with that code and version already exists."
+
+
+class QualitySpecificationNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.quality_specification_not_eligible"
+    title = "Quality Specification Not Eligible"
+    safe_detail = (
+        "The quality specification must be active, effective for the inspection date, "
+        "and compatible with the branch, contract, and product."
+    )
+
+
+class DeductionPolicyInvalidError(AppError):
+    status_code = 422
+    code = "procurement.deduction_policy_invalid"
+    title = "Invalid Deduction Policy"
+    safe_detail = "The deduction policy definition does not satisfy validation rules."
+
+
+class DuplicateDeductionPolicyError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_deduction_policy"
+    title = "Duplicate Deduction Policy"
+    safe_detail = "A deduction policy with that code and version already exists."
+
+
+class DeductionPolicyNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.deduction_policy_not_eligible"
+    title = "Deduction Policy Not Eligible"
+    safe_detail = (
+        "The deduction policy version must be approved and active for the applicable date."
+    )
+
+
+class DeductionPolicyInUseError(AppError):
+    status_code = 409
+    code = "procurement.deduction_policy_in_use"
+    title = "Deduction Policy In Use"
+    safe_detail = (
+        "The deduction policy version is referenced by a non-retired quality specification."
+    )
+
+
+class QualityDocumentNotDraftError(AppError):
+    status_code = 409
+    code = "procurement.quality_document_not_draft"
+    title = "Quality Document Not Draft"
+    safe_detail = "Only a draft quality document can be modified."
+
+
+class InvalidPercentageError(AppError):
+    status_code = 422
+    code = "procurement.invalid_percentage"
+    title = "Invalid Percentage Value"
+    safe_detail = (
+        "Quality percentages must be finite decimals between 0 and 100 with at most "
+        "six decimal places, expressed as percentage points."
+    )
+
+
+class UnsupportedCalculationStrategyError(AppError):
+    status_code = 422
+    code = "procurement.unsupported_calculation_strategy"
+    title = "Unsupported Calculation Strategy"
+    safe_detail = "The requested deduction policy type or basis is not supported."
+
+
+class IneligibleTicketError(AppError):
+    status_code = 409
+    code = "procurement.ticket_not_eligible"
+    title = "Weighbridge Ticket Not Eligible"
+    safe_detail = (
+        "A quality inspection requires a finalized, non-voided weighbridge ticket with "
+        "an active authoritative measurement pair and positive physical net load."
+    )
+
+
+class MissingRequiredObservationError(AppError):
+    status_code = 422
+    code = "procurement.missing_required_observation"
+    title = "Required Observation Missing"
+    safe_detail = (
+        "One or more required quality observations or evaluation inputs are missing; "
+        "missing values are never treated as zero."
+    )
+
+
+class ConflictingObservationError(AppError):
+    status_code = 409
+    code = "procurement.conflicting_observation"
+    title = "Conflicting Quality Observations"
+    safe_detail = (
+        "Multiple active observations exist for a parameter; designate an authoritative "
+        "sample or correct the observations before evaluation."
+    )
+
+
+class MissingQualitySpecificationError(AppError):
+    status_code = 409
+    code = "procurement.missing_quality_specification"
+    title = "Quality Specification Missing"
+    safe_detail = (
+        "No eligible approved quality specification could be resolved for this delivery."
+    )
+
+
+class AmbiguousQualityPolicyError(AppError):
+    status_code = 409
+    code = "procurement.ambiguous_quality_policy"
+    title = "Ambiguous Quality Policy"
+    safe_detail = (
+        "Multiple quality specifications or deduction policies have equal precedence; "
+        "resolve the ambiguity before evaluation."
+    )
+
+
+class ActiveInspectionConflictError(AppError):
+    status_code = 409
+    code = "procurement.active_inspection_conflict"
+    title = "Active Inspection Exists"
+    safe_detail = (
+        "The weighbridge ticket already has a non-superseded, non-voided quality inspection."
+    )
+
+
+class ActiveObservationConflictError(AppError):
+    status_code = 409
+    code = "procurement.observation_conflict"
+    title = "Active Observation Exists"
+    safe_detail = (
+        "An active observation already exists for this sample and parameter; use "
+        "controlled correction to supersede it."
+    )
+
+
+class InvalidDeductionBasisError(AppError):
+    status_code = 422
+    code = "procurement.invalid_deduction_basis"
+    title = "Invalid Deduction Basis"
+    safe_detail = "The deduction basis or packaging evidence is invalid for this policy."
+
+
+class DuplicateDeductionError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_deduction"
+    title = "Duplicate Deduction"
+    safe_detail = "The same deduction rule cannot be applied more than once in one evaluation."
+
+
+class DeductionExceedsBasisError(AppError):
+    status_code = 422
+    code = "procurement.deduction_exceeds_basis"
+    title = "Deduction Exceeds Basis"
+    safe_detail = "A deduction amount exceeds its permitted calculation basis."
+
+
+class NegativeAdjustedQuantityError(AppError):
+    status_code = 422
+    code = "procurement.negative_adjusted_quantity"
+    title = "Negative Adjusted Quantity"
+    safe_detail = "Combined deductions cannot exceed the physical net load."
+
+
+class QualityInspectionFinalizedError(AppError):
+    status_code = 409
+    code = "procurement.inspection_already_finalized"
+    title = "Quality Inspection Finalized"
+    safe_detail = "A finalized quality inspection cannot be modified by ordinary operations."
+
+
+class QualityInspectionVoidedError(AppError):
+    status_code = 409
+    code = "procurement.inspection_voided"
+    title = "Quality Inspection Voided"
+    safe_detail = "A voided quality inspection cannot be evaluated or finalized."
+
+
+class QualityInspectionSupersededError(AppError):
+    status_code = 409
+    code = "procurement.inspection_superseded"
+    title = "Quality Inspection Superseded"
+    safe_detail = "A superseded quality inspection is historical evidence only."
+
+
+class QualityEvaluationMissingError(AppError):
+    status_code = 409
+    code = "procurement.evaluation_missing"
+    title = "Quality Evaluation Missing"
+    safe_detail = "A current evaluation is required before a decision can be finalized."
+
+
+class QualityEvaluationStaleError(AppError):
+    status_code = 409
+    code = "procurement.evaluation_stale"
+    title = "Quality Evaluation Stale"
+    safe_detail = (
+        "The current observations or ticket evidence no longer match the evaluation; "
+        "request a new evaluation before finalizing."
+    )
+
+
+class ConflictingQualityDecisionError(AppError):
+    status_code = 409
+    code = "procurement.conflicting_authoritative_decision"
+    title = "Conflicting Quality Decision"
+    safe_detail = (
+        "Only one authoritative quality decision may exist for a weighbridge ticket."
+    )
+
+
+class OverrideNotAuthorizedError(AppError):
+    status_code = 422
+    code = "procurement.override_not_authorized"
+    title = "Override Not Authorized"
+    safe_detail = (
+        "An override or conditional acceptance requires the override capability and a "
+        "documented justification."
+    )
+
+
+class UnsupportedProductAllocationError(AppError):
+    status_code = 409
+    code = "procurement.multi_product_allocation_unsupported"
+    title = "Unsupported Multi-Product Allocation"
+    safe_detail = (
+        "The visit references multiple products without an explicit allocation basis; "
+        "quality evaluation cannot apply the truckload independently to each product."
+    )
