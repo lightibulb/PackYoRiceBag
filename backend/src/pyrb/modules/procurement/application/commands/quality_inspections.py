@@ -1311,9 +1311,14 @@ def handle_reinspect(
         raise QualityInspectionVoidedError()
     if original.status == INSPECTION_STATUS_SUPERSEDED:
         raise QualityInspectionSupersededError()
-    if original.status != INSPECTION_STATUS_FINALIZED:
+    if original.status not in (
+        INSPECTION_STATUS_EVALUATED,
+        INSPECTION_STATUS_PENDING_REVIEW,
+        INSPECTION_STATUS_FINALIZED,
+    ):
         raise InvalidTransitionError(
-            "A reinspection can only be requested for a finalized inspection."
+            "A reinspection can only be requested for an evaluated, pending-review, "
+            "or finalized inspection."
         )
     quality_common.assert_ticket_eligible(session, org_id=org_id, ticket=ticket, gate=gate)
     replacement_specification_id = original.specification_id

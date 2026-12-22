@@ -33,8 +33,10 @@ from pyrb.modules.procurement.application.commands import (
 )
 from pyrb.modules.procurement.domain.errors import (
     ActiveInspectionConflictError,
+    DeductionPolicyInUseError,
     IdempotencyConflictError,
     IneligibleTicketError,
+    InvalidTransitionError,
     QualityInspectionFinalizedError,
     QualityInspectionSupersededError,
     QualityInspectionVoidedError,
@@ -890,5 +892,209 @@ def test_decimal_persistence_exact_scale(db_engine) -> None:
         ).scalar_one()
         assert line.calculation_version == "p3.3-v1"
         assert session.get(WeighbridgeTicket, ticket_id).status == "finalized"
+    finally:
+        session.close()
+
+
+# --- Concurrent evaluation ----------------------------------------------------
+
+
+def test_concurrent_evaluation_only_one_current_result(db_engine) -> None:
+    seed = _seed(db_engine)
+    setup = _quality_setup(seed, suffix="EVALRACE")
+    ticket_id = _finalized_ticket(seed, vehicle="ER-12")
+    fixture = _inspection(
+        seed,
+        ticket_id,
+        setup["specification_id"],
+        setup["parameter_id"],
+        evaluate=False,
+    )
+
+    def evaluate():
+        session = seed["factory"]()
+        try:
+            return quality_inspections.handle_evaluate(
+                session,
+                seed["context"],
+                inspection_id=fixture["inspection_id"],
+                idempotency_key=f"qe-{uuid7()}",
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([evaluate, evaluate])
+    successes = [r for r in results if r[0] == "ok"]
+    errors = [r[1] for r in results if r[0] == "error"]
+    assert len(successes) == 1, results
+    assert all(isinstance(exc, InvalidTransitionError) for exc in errors), errors
+    session = seed["factory"]()
+    try:
+        inspection = session.get(QualityInspection, fixture["inspection_id"])
+        assert inspection.status == "evaluated"
+        assert inspection.current_evaluation_id == successes[0][1]
+        evaluations = (
+            session.execute(
+                select(QualityEvaluation).where(
+                    QualityEvaluation.inspection_id == fixture["inspection_id"]
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(evaluations) == 1
+    finally:
+        session.close()
+
+
+# --- Finalization vs reinspection -------------------------------------------
+
+
+def test_concurrent_finalization_vs_reinspection(db_engine) -> None:
+    seed = _seed(db_engine)
+    setup = _quality_setup(seed, suffix="FINALREINSPECT")
+    ticket_id = _finalized_ticket(seed, vehicle="ER-13")
+    fixture = _inspection(seed, ticket_id, setup["specification_id"], setup["parameter_id"])
+
+    def finalize():
+        session = seed["factory"]()
+        try:
+            return quality_inspections.handle_finalize_decision(
+                session,
+                seed["context"],
+                inspection_id=fixture["inspection_id"],
+                outcome="accepted",
+            ).id
+        finally:
+            session.close()
+
+    def reinspect():
+        session = seed["factory"]()
+        try:
+            return quality_inspections.handle_reinspect(
+                session,
+                seed["context"],
+                inspection_id=fixture["inspection_id"],
+                reason="Concurrent reinspection",
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([finalize, reinspect])
+    errors = [r[1] for r in results if r[0] == "error"]
+    assert all(isinstance(exc, QualityInspectionSupersededError) for exc in errors), errors
+    session = seed["factory"]()
+    try:
+        original = session.get(QualityInspection, fixture["inspection_id"])
+        assert original.status == "superseded"
+        replacements = (
+            session.execute(
+                select(QualityInspection).where(
+                    QualityInspection.reinspects_inspection_id == original.id
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(replacements) == 1
+        decision = session.execute(
+            select(QualityDecision).where(QualityDecision.inspection_id == original.id)
+        ).scalar_one_or_none()
+        if decision is not None:
+            assert decision.is_authoritative is False
+            assert decision.superseded_at is not None
+    finally:
+        session.close()
+
+
+# --- Policy retirement vs specification approval ----------------------------
+
+
+def test_concurrent_specification_approval_vs_policy_retirement(db_engine) -> None:
+    seed = _seed(db_engine)
+    session = seed["factory"]()
+    try:
+        parameter = quality_specifications.handle_create_parameter(
+            session,
+            seed["context"],
+            code="MOISTURE-POLRACE",
+            name="Moisture",
+        )
+        policy = quality_specifications.handle_create_policy(
+            session,
+            seed["context"],
+            code="M-POLRACE",
+            policy_type="moisture_direct_percentage_point",
+            calculation_basis="original_net_load",
+            effective_from=TODAY - timedelta(days=1),
+            effective_to=TODAY + timedelta(days=365),
+            parameter_id=parameter.id,
+            reference_value="14",
+        )
+        for target in ("approved", "active"):
+            quality_specifications.handle_transition_policy(
+                session, seed["context"], policy_id=policy.id, target=target
+            )
+        specification = quality_specifications.handle_create_specification(
+            session,
+            seed["context"],
+            code="PADDY-POLRACE",
+            effective_from=TODAY - timedelta(days=1),
+            effective_to=TODAY + timedelta(days=365),
+            product_id=seed["product_id"],
+            requirements=[
+                {
+                    "parameter_id": parameter.id,
+                    "deduction_policy_id": policy.id,
+                    "required": True,
+                }
+            ],
+        )
+        spec_id = specification.id
+        policy_id = policy.id
+    finally:
+        session.close()
+
+    def approve_spec():
+        session = seed["factory"]()
+        try:
+            quality_specifications.handle_transition_specification(
+                session,
+                seed["context"],
+                specification_id=spec_id,
+                target="approved",
+            )
+            return spec_id
+        finally:
+            session.close()
+
+    def retire_policy():
+        session = seed["factory"]()
+        try:
+            quality_specifications.handle_transition_policy(
+                session,
+                seed["context"],
+                policy_id=policy_id,
+                target="retired",
+                reason="Concurrent retire",
+            )
+            return policy_id
+        finally:
+            session.close()
+
+    results = _run_together([approve_spec, retire_policy])
+    successes = [r for r in results if r[0] == "ok"]
+    errors = [r[1] for r in results if r[0] == "error"]
+    assert len(successes) == 1, results
+    assert all(isinstance(exc, DeductionPolicyInUseError) for exc in errors), errors
+    from pyrb.modules.procurement.infrastructure.quality_models import (
+        DeductionPolicy,
+        QualitySpecification,
+    )
+
+    session = seed["factory"]()
+    try:
+        assert session.get(QualitySpecification, spec_id).status == "approved"
+        assert session.get(DeductionPolicy, policy_id).status == "active"
     finally:
         session.close()

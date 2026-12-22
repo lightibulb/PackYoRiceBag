@@ -124,6 +124,7 @@ INSPECTION_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
             INSPECTION_STATUS_READY,
             INSPECTION_STATUS_PENDING_REVIEW,
             INSPECTION_STATUS_FINALIZED,
+            INSPECTION_STATUS_SUPERSEDED,
             INSPECTION_STATUS_VOIDED,
         }
     ),
@@ -132,6 +133,7 @@ INSPECTION_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
             INSPECTION_STATUS_SAMPLING,
             INSPECTION_STATUS_READY,
             INSPECTION_STATUS_FINALIZED,
+            INSPECTION_STATUS_SUPERSEDED,
             INSPECTION_STATUS_VOIDED,
         }
     ),
