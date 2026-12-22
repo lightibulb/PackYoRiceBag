@@ -2471,7 +2471,9 @@ def test_unscheduled_visit_requires_and_accepts_explicit_product_resolution(
     assert explicit.json()["product_id"] == str(seed["product_id"])
 
 
-def test_database_immutability_and_append_only_guards(db_settings, db_engine) -> None:
+def test_database_immutability_and_append_only_guards(
+    db_settings, db_engine, privileged_engine
+) -> None:
     import sqlalchemy as sa
 
     seed = _seed(db_engine)
@@ -2498,10 +2500,12 @@ def test_database_immutability_and_append_only_guards(db_settings, db_engine) ->
         "UPDATE procurement.quality_specification SET description = 'mutated' WHERE id = :id",
         {"id": spec_id},
     )
-    expect_immutable(
-        "DELETE FROM procurement.quality_specification WHERE id = :id",
-        {"id": spec_id},
-    )
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text("DELETE FROM procurement.quality_specification WHERE id = :id"),
+            {"id": spec_id},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
     expect_immutable(
         "UPDATE procurement.quality_specification_requirement "
         "SET min_acceptable = 12 WHERE specification_id = :id",
