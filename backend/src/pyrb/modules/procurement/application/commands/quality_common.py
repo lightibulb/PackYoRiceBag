@@ -532,7 +532,7 @@ def load_packaging_policy(
     org_id: uuid.UUID,
     specification: QualitySpecification,
     inspection_date: date,
-    allow_retired: bool = True,
+    allow_retired: bool = False,
 ) -> DeductionPolicy | None:
     if specification.packaging_policy_id is None:
         return None
@@ -632,6 +632,7 @@ def prepare_evaluation(
     ticket: WeighbridgeTicket,
     specification: QualitySpecification,
     packaging_quantity: int | None,
+    require_active_documents: bool = True,
 ) -> tuple[
     EvaluationResult,
     dict[str, Any],
@@ -645,12 +646,14 @@ def prepare_evaluation(
         org_id=inspection.organization_id,
         requirements=requirements_rows,
         inspection_date=inspection.inspection_date,
+        allow_retired_policies=not require_active_documents,
     )
     packaging_policy = load_packaging_policy(
         session,
         org_id=inspection.organization_id,
         specification=specification,
         inspection_date=inspection.inspection_date,
+        allow_retired=not require_active_documents,
     )
     observations = selected_observations(
         session,

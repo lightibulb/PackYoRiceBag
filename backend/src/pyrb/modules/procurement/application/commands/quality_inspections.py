@@ -727,11 +727,17 @@ def handle_correct_observation(
     return row
 
 
-def _validate_spec_for_evaluation(session: SASession, inspection: QualityInspection) -> Any:
+def _validate_spec_for_evaluation(
+    session: SASession,
+    inspection: QualityInspection,
+    *,
+    require_active: bool = True,
+) -> Any:
     specification = QualitySpecificationRepository(session).get_in_org(
         inspection.specification_id, inspection.organization_id
     )
-    if specification is None or specification.status not in ("active", "retired"):
+    allowed_statuses = {"active"} if require_active else {"active", "retired"}
+    if specification is None or specification.status not in allowed_statuses:
         raise QualitySpecificationNotEligibleError()
     if inspection.product_id is None:
         raise ProcurementReferenceInvalidError(
@@ -1016,6 +1022,7 @@ def _verify_current_evaluation(
         ticket=ticket,
         specification=specification,
         packaging_quantity=packaging_quantity,
+        require_active_documents=False,
     )
     stored_lines = QualityEvaluationDeductionRepository(session).list_for_evaluation(
         evaluation.id, inspection.organization_id
@@ -1103,7 +1110,7 @@ def handle_finalize_decision(
     ):
         raise InvalidTransitionError("The inspection has no decision-ready evaluation.")
     quality_common.assert_ticket_eligible(session, org_id=org_id, ticket=ticket, gate=gate)
-    specification = _validate_spec_for_evaluation(session, inspection)
+    specification = _validate_spec_for_evaluation(session, inspection, require_active=False)
     evaluation, result = _verify_current_evaluation(
         session, inspection=inspection, ticket=ticket, specification=specification
     )

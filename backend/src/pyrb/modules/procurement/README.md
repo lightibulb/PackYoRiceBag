@@ -630,11 +630,13 @@ also elevates a non-zero deduction to `requires_review`.
 Both documents: `draft -> approved -> active -> retired` (approved may retire
 without activation; retired is terminal). Drafts are editable through draft-only
 operations. Approved/active/retired versions are immutable; changes require a
-new version (`.../new-version`). Only `active` specification versions are selected
-for new inspections; evaluated inspections retain the pinned version (which may
-be retired later and remains readable/reproducible). A policy version referenced
-by any non-retired specification cannot be retired
-(`procurement.deduction_policy_in_use`).
+new version (`.../new-version`). Only `active` specification versions and active,
+effective deduction policy versions are eligible for **new evaluations** and
+new inspections. An inspection that has already been evaluated retains its
+pinned version for finalization and reproducibility even if that version is
+retired afterward (retired rows remain readable; historical evidence is never
+rewritten). A policy version referenced by any non-retired specification cannot
+be retired (`procurement.deduction_policy_in_use`).
 
 ### Policy selection and precedence
 

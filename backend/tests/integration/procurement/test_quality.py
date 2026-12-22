@@ -2023,3 +2023,55 @@ def test_idempotent_inspection_create_and_observation_retries(db_settings, db_en
     )
     assert obs_second.status_code == 201, obs_second.text
     assert obs_second.json()["id"] == obs_first.json()["id"]
+
+
+def test_retired_documents_block_new_evaluation_but_preserve_evaluated_finalization(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="RETIRED")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QRETIRED")
+    inspection_id = _create_inspection(admin, seed, ticket_id, setup["specification_id"])
+    sample_id = _add_sample(admin, seed, inspection_id)
+    _record_obs(admin, seed, inspection_id, sample_id, setup["parameter_id"], "18")
+    retired_spec = admin.post(
+        f"/api/v1/procurement/quality-specifications/{setup['specification_id']}/retire",
+        params=_params(seed),
+        json={"reason": "Replaced by newer standard"},
+    )
+    assert retired_spec.status_code == 200, retired_spec.text
+    retired_policy = admin.post(
+        f"/api/v1/procurement/quality-deduction-policies/{setup['policy_id']}/retire",
+        params=_params(seed),
+        json={"reason": "Replaced by newer policy"},
+    )
+    assert retired_policy.status_code == 200, retired_policy.text
+    blocked_eval = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/evaluate",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qe-{uuid7()}"},
+    )
+    assert blocked_eval.status_code == 409, blocked_eval.text
+    assert "procurement.quality_specification_not_eligible" in blocked_eval.text
+
+    # An inspection evaluated while active can still be finalized from its pinned
+    # immutable evidence even if the spec/policy are retired afterward.
+    setup2 = _default_setup(admin, seed, suffix="PINNED")
+    _gate2, ticket2 = _finalized_delivery(admin, seed, vehicle="QPINNED")
+    inspection2, _sample2 = _ready_inspection(admin, seed, ticket2, setup2, value="18")
+    evaluation2 = _evaluate(admin, seed, inspection2)
+    assert evaluation2["evaluation"]["total_deduction"] == "400.000000000000"
+    for path, reason in (
+        (
+            f"/api/v1/procurement/quality-specifications/{setup2['specification_id']}/retire",
+            "Retired",
+        ),
+        (f"/api/v1/procurement/quality-deduction-policies/{setup2['policy_id']}/retire", "Retired"),
+    ):
+        r = admin.post(path, params=_params(seed), json={"reason": reason})
+        assert r.status_code == 200, r.text
+    finalized = _finalize_decision(admin, seed, inspection2, outcome="accepted")
+    assert finalized.status_code == 201, finalized.text
+    assert finalized.json()["outcome"] == "accepted"
