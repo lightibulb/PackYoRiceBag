@@ -307,3 +307,185 @@ independently accepted.
 0036 migration, integration, concurrency, legacy/fresh migration, and
 marker-union gate pass on Python 3.12/3.14 + PostgreSQL 17. Independent owner
 review/acceptance is not claimed and remains required.
+
+---
+
+# REMEDIATION.md — P3.2 Gate Entry & Weighbridge Operations
+
+## Inspection record (before implementation)
+
+- Date: 2026-12-22
+- Branch / starting commit: `main` / `4c1d333` (P3.1 evidence docs; implementation
+  at `be5aaf3` + `dfb510e`).
+- Migration head inspected: **0036**
+  (`0036_procurement_contracts_purchase_orders.py`), single linear history.
+- Permission registry: 95 capabilities (88 org-scoped, 7 platform-scoped);
+  migration 0036 seeds 15 procurement capabilities.
+- Working tree: unrelated pre-existing changes preserved (`M .gate-logs/*`,
+  `M .gitignore`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`).
+  Nothing unrelated will be staged or committed.
+
+### Documents inspected
+- `AGENTS.md`, `PROMPT.md`, P3.1 record in this file.
+- `docs/project/STATUS.md`, `OPEN-ISSUES.md`, `PHASE3-GATES.md`,
+  `docs/guides/getting-started.md`, `modules/procurement/README.md`.
+- P0.1: `05-bounded-contexts.md`, `06-domain-model.md`
+  (`WEIGHBRIDGE_TICKET` is a physical-evidence aggregate referenced by future
+  `PURCHASE_RECEIPT`; no weighbridge tables existed).
+- ADR-019, ADR-026, ADR-028, ADR-029; P0.2/P0.3/P0.4 patterns reflected in the
+  existing code and tests (migration shape, schema parity, transaction
+  ownership, route guards, error contract, permission registry, audit catalogue).
+
+### Existing components to reuse
+- P1.1/P1.2: session + CSRF, `AuthorizationContext`, `require_permission`,
+  `require_active_organization`, org_admin bootstrap auto-attaches all
+  non-platform permissions.
+- P1.3: `org.get_branch`; branch composite FK pattern
+  `(organization_id, branch_id) -> org.branch(organization_id, id)`.
+- P1.4: same-transaction `AuditRecorder` + central
+  `platform.audit.catalogue` actions + `CATEGORY_BUSINESS`.
+- P2.1: `mdm.get_party`, `has_active_role` (`supplier`/`transporter` roles).
+- P2.2: `mdm.get_product`, `get_variant` (active goods product, optional active
+  variant).
+- P2.3: `mdm.get_unit` (`factor_to_canonical NUMERIC(24,12)`, `dimension_code`,
+  active flag); mass canonical unit KG; Decimal context 28, one final quantize
+  HALF_EVEN. Measurement events snapshot unit id/code/factor so later UoM updates
+  cannot rewrite history.
+- P3.1 infrastructure: `procurement.document_sequence` atomic upsert numbering
+  (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`), `procurement.idempotency_record`
+  org+operation scoped key/hash, `_parse_decimal` boolean/float rejection,
+  `VersionConflictError`, lock-parent `FOR UPDATE` + `populate_existing=True`,
+  advisory-lock precedent, frozen-literal permission seeding, migration raw-SQL
+  assigned-constant style, `scripts/assert_migration_shape.py`.
+
+### P3.1 integration points verified
+- Commercial commitment ownership remains P3.1: `contract`, `contract_line`,
+  `purchase_order`, `purchase_order_line`; consuming statuses are `approved` and
+  `issued`; allocation is derived from live consuming PO lines.
+- A gate entry may optionally reference one supplier party, one approved-or-active
+  contract, one approved/issued purchase order, one PO line, and expected
+  product/variant. Validation checks org, branch, supplier consistency, contract
+  ↔ PO consistency, product ↔ PO/line consistency. Gate entries never create,
+  approve, cancel, allocate, release, or fulfil commercial documents.
+- Cancelled contract/PO after registration: historical association preserved;
+  new associations/updates reject ineligible commitments; existing visit may
+  continue physical weighing. P3.2 never mutates P3.1 allocation or totals.
+- `procurement.document_sequence` CHECK only allows `contract` and
+  `purchase_order`; migration 0037 must extend the allowed document types and the
+  ORM CheckConstraint, and runtime grants must include the new tables.
+
+### Proposed P3.2 domain model (new tables in schema `procurement`, migration 0037)
+- `weighbridge_station`: org, branch, unique org code, name, `is_active`,
+  created/updated actor+timestamps. Not a warehouse/inventory location; no
+  hardware/calibration/capacity subsystem. Composite branch FK; ticket and
+  measurement reference stations with org+branch composite FKs so cross-branch
+  stations are rejected at DB level as well as in commands.
+- `gate_entry`: one physical vehicle visit. Org, branch, generated number
+  `GE-YYYY-NNNNNN`, vehicle registration display (preserved original trimmed
+  text) + normalized comparison key, optional vehicle type, optional trailer
+  display/normalized, optional supplier/contract/purchase_order/PO line/expected
+  product/variant, optional entry purpose/remarks, arrival_at (server clock),
+  departure_at, status, optimistic version, cancel metadata/actor/timestamps.
+  Partial unique index on `(organization_id, branch_id,
+  vehicle_registration_normalized)` where status not in (`departed`,`cancelled`)
+  prevents conflicting simultaneous active visits in the operational branch;
+  historical repeat visits remain allowed.
+- `weighbridge_ticket`: one non-voided ticket per gate entry (partial unique
+  index on `(organization_id, gate_entry_id) WHERE status <> 'voided'`). Org,
+  branch, gate entry (composite org+branch FK), generated number
+  `WT-YYYY-NNNNNN`, station (composite org+branch FK), status, optional
+  `replaces_ticket_id` (unique partial; composite org FK to a voided ticket on
+  the same gate entry), finalized result columns (loaded/empty event ids,
+  loaded/empty/net canonical weights in kg, finalized_at/by), void metadata,
+  version, timestamps/actors. Finalized result columns are nullable until
+  finalization; CHECK enforces finalized/void required fields and positive
+  ordered weights; finalized rows are never edited by ordinary updates.
+- `weighment_event`: immutable measurement history. Org, branch, ticket,
+  gate_entry, station, measurement_role (`loaded`/`empty`), sequence_no per
+  ticket, weight_value `NUMERIC(18,3)` (original unit), unit_id, unit code +
+  `factor_to_canonical NUMERIC(24,12)` snapshot, dimension `mass`,
+  canonical_weight `NUMERIC(18,12)` in kg (context 28, quantize 12 HALF_EVEN),
+  entry_source `'manual'`, measured_at/recorded_at server clock,
+  recorded_by_id, `is_active` boolean, optional `supersedes_event_id` self-FK,
+  optional `reweigh_reason` (required when superseding). Partial unique index on
+  `(ticket_id, measurement_role) WHERE is_active` prevents two active readings
+  per role; sequence unique per ticket. Superseding flips old `is_active=false`
+  and inserts a linked replacement without altering old weight/unit/timestamps.
+- `procurement.document_sequence` extended (0037) for `gate_entry` and
+  `weighbridge_ticket`; `procurement.idempotency_record` reused for idempotent
+  creates/measurements/reweigh/finalize/void/departure.
+
+### Proposed lifecycle state machines
+- Gate entry: `registered` -> `weighing` (ticket created) ->
+  `weighment_completed` (ticket finalized) -> `departed`. `registered` ->
+  `departed` (incomplete visit, no ticket) and `registered` -> `cancelled`
+  (reason required, only before any ticket/measurement). `weighing` ->
+  `departed` is allowed as an incomplete/abandoned visit; no further ordinary
+  weighments or finalization after departure. Voiding a finalized ticket moves
+  `weighment_completed` -> `weighing` only through the controlled void path,
+  enabling a linked replacement ticket; this is the sole controlled re-open.
+  Updates to metadata/procurement/vehicle fields are allowed only in
+  `registered`; all transitions lock the gate-entry row.
+- Ticket: `open` -> `first_weighment_recorded` (one active role) ->
+  `ready_for_finalization` (both active roles) -> `finalized` (from ready only;
+  requires loaded canonical > empty canonical; computes net = loaded - empty).
+  Any non-voided state -> `voided` (reason required; preserves history and
+  links replacement). Reweigh is allowed only before finalization, requires a
+  reason, and replaces the active event for the same role. Ordinary measurement
+  recording into an occupied active role returns a conflict; all ticket
+  mutations lock the gate entry then ticket rows.
+
+### Proposed transaction and concurrency strategy
+- One handler = one transaction; only `application/commands/weighbridge*.py`
+  commit; repositories never commit; audit staged in the same transaction.
+- Fixed lock order: active org check (`FOR SHARE` via
+  `require_active_organization`) -> gate entry `FOR UPDATE` (resolve from ticket
+  first by read) -> ticket `FOR UPDATE` with `populate_existing=True`. All
+  ticket mutations (measurement, reweigh, finalize, void, replacement creation)
+  take the gate-entry lock first, so departure/finalization/reweigh/void races
+  serialize; loser re-reads committed state and returns a coded 409 or
+  idempotent no-op. No transaction-spanning retries are invented; clients
+  refresh/retry after conflicts.
+- Document numbers: per-org/type/year atomic upsert inside the same txn;
+  rollback returns the number, gaps are not corruption, voided numbers never
+  reused, internal UUID independent of display number.
+- Idempotency: optional `Idempotency-Key` on creates, measurement, reweigh,
+  finalize, void, departure. `(organization_id, operation, key)` unique with
+  SHA-256 payload hash; same key+payload returns the original resource/result,
+  differing payload returns 409; concurrent duplicate handled by unique
+  constraint + post-conflict lookup. Repeated lifecycle commands without a key
+  are idempotent no-ops with no duplicate audit (already finalized/voided/
+  departed returns current state). No vehicle registration or weight alone is
+  an idempotency key.
+- Partial unique indexes plus composite org-scoped FKs back application checks
+  (active vehicle visits, one non-voided ticket per entry, one active event per
+  role, station branch consistency, org consistency for every reference).
+
+### Architectural ambiguities and documented policies (no competing approved design found)
+- Branch-scoped grant provisioning remains deferred (ADR-029), so permissions
+  stay org-scoped and every command validates branch/reference ownership.
+- At most one primary procurement association per visit is supported in P3.2;
+  the API has singular fields and rejects contradictory supplier/contract/PO/
+  product references. Multiple simultaneous commercial references per visit are
+  a documented limitation for later reconciliation.
+- Station physical-location reference, capacity, and calibration are omitted
+  (not required by approved specs; no hardware/calibration subsystem).
+- Cross-station weighing within the same branch is permitted (ticket station
+  and measurement station must share org+branch); cross-branch is rejected.
+- Manual measurements only; timestamps are server-recorded (no backdating or
+  future-dated client timestamps); `measured_at = recorded_at` at command time.
+- Reweigh before finalization only; finalized tickets use void + linked
+  replacement, not revision. Voiding a finalized ticket is permitted in P3.2
+  because no downstream receipt/inventory record exists yet; P3.3/P3.4 must
+  reference only `finalized` tickets and detect voided/superseded tickets as
+  documented in the handoff.
+- Incomplete policy: departure is allowed from `registered`, `weighing`, or
+  `weighment_completed`; no zero-weight or fabricated second measurement is
+  created; incomplete visits are queryable as cancelled entries or departed
+  entries without a non-voided finalized ticket.
+
+### Existing defects that block P3.2
+- None identified in P3.1 or platform code that blocks implementation. P3.1 has
+  green CI evidence (`50853866212`) and no open blocking defect in this
+  inspection. Local Termux cannot execute PostgreSQL/argon2/psycopg tests;
+  PostgreSQL/migration/concurrency evidence must come from CI as before.
