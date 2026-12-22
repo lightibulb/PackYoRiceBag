@@ -729,6 +729,12 @@ never overwritten by the decision.
   references and never changes contract status, ordered quantities, agreed
   prices, allocation, or receivables. Contract-specific quality terms are
   explicit P3.3 specifications; free-text `commercial_terms` remain text.
+- **Product reference resolution:** a product resolved from gate/PO/contract
+  references is checked against linked contract/PO lines; multiple unresolved
+  products are rejected. A visit with no product reference may be explicitly
+  resolved on inspection creation by supplying an active goods `product_id`
+  (and optional active variant); otherwise creation is rejected. An explicit
+  product contradicting a resolved reference is rejected.
 - **P3.2:** inspection creation and finalization lock gate then ticket, then the
   inspection, and revalidate the actual finalized ticket: status finalized,
   not voided, active loaded/empty event pair matching committed canonical weights,

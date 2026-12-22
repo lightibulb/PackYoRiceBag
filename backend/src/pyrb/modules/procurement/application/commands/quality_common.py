@@ -229,8 +229,12 @@ def resolve_ticket_product(
     *,
     org_id: uuid.UUID,
     gate: GateEntry,
-) -> tuple[uuid.UUID, uuid.UUID | None]:
-    """Resolve exactly one product/variant from the visit's explicit references."""
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """Resolve at most one product/variant from the visit's commercial references.
+
+    A visit with no product reference returns (None, None); the inspection
+    handler may then accept an explicit active product/variant resolution.
+    """
     if gate.expected_product_id is not None:
         return gate.expected_product_id, gate.expected_product_variant_id
     candidates: set[tuple[uuid.UUID, uuid.UUID | None]] = set()
@@ -252,9 +256,7 @@ def resolve_ticket_product(
     if len(candidates) > 1:
         raise UnsupportedProductAllocationError()
     if not candidates:
-        raise ProcurementReferenceInvalidError(
-            "A single product must be established on the gate entry or commitment."
-        )
+        return None, None
     product_id, variant_id = next(iter(candidates))
     return product_id, variant_id
 

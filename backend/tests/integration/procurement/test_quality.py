@@ -2304,3 +2304,45 @@ def test_requires_review_operational_view_includes_pending_and_finalized_review(
     ids = {item["id"] for item in view.json()}
     assert str(pending_id) in ids
     assert str(finalize_id) in ids
+
+
+def test_unscheduled_visit_requires_and_accepts_explicit_product_resolution(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="EXPLICITPROD")
+    gate_id = _register_gate(
+        admin,
+        seed,
+        vehicle="QEXP-1",
+        supplier_id=seed["supplier_id"],
+        expected_product_id=None,
+    )
+    ticket_id = _create_ticket(admin, seed, gate_id)
+    _record_measurement(admin, seed, ticket_id, "loaded", "18000")
+    _record_measurement(admin, seed, ticket_id, "empty", "8000")
+    _finalize_ticket(admin, seed, ticket_id)
+    missing = admin.post(
+        "/api/v1/procurement/quality-inspections",
+        params=_params(seed),
+        json={
+            "weighbridge_ticket_id": str(ticket_id),
+            "specification_id": str(setup["specification_id"]),
+        },
+        headers={"Idempotency-Key": f"qi-{uuid7()}"},
+    )
+    assert missing.status_code == 422, missing.text
+    assert "procurement.reference_invalid" in missing.text
+    explicit = admin.post(
+        "/api/v1/procurement/quality-inspections",
+        params=_params(seed),
+        json={
+            "weighbridge_ticket_id": str(ticket_id),
+            "specification_id": str(setup["specification_id"]),
+            "product_id": str(seed["product_id"]),
+        },
+        headers={"Idempotency-Key": f"qi-{uuid7()}"},
+    )
+    assert explicit.status_code == 201, explicit.text
+    assert explicit.json()["product_id"] == str(seed["product_id"])

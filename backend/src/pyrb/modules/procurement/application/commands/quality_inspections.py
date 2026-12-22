@@ -260,14 +260,22 @@ def handle_create_inspection(
     resolved_product, resolved_variant = quality_common.resolve_ticket_product(
         session, org_id=org_id, gate=gate
     )
-    if product_id is not None and product_id != resolved_product:
-        raise ProcurementReferenceInvalidError(
-            "The supplied product contradicts the visit's commercial references."
-        )
-    if product_variant_id is not None and product_variant_id != resolved_variant:
-        raise ProcurementReferenceInvalidError(
-            "The supplied product variant contradicts the visit's references."
-        )
+    if resolved_product is None:
+        if product_id is None:
+            raise ProcurementReferenceInvalidError(
+                "A visit without a product reference requires an explicit product_id."
+            )
+        common.validate_product(session, org_id, product_id, product_variant_id)
+        resolved_product, resolved_variant = product_id, product_variant_id
+    else:
+        if product_id is not None and product_id != resolved_product:
+            raise ProcurementReferenceInvalidError(
+                "The supplied product contradicts the visit's commercial references."
+            )
+        if product_variant_id is not None and product_variant_id != resolved_variant:
+            raise ProcurementReferenceInvalidError(
+                "The supplied product variant contradicts the visit's references."
+            )
     resolved_supplier, resolved_contract, _resolved_po = (
         quality_common.validate_commercial_references(
             session,
