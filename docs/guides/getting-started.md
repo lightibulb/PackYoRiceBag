@@ -320,6 +320,52 @@ quality deductions, physical receipts, inventory, or accounting postings are
 created. See `backend/src/pyrb/modules/procurement/README.md` for the full
 domain/lifecycle/allocation/API contract and P3.2 integration boundary.
 
+## Gate entry and weighbridge operations (P3.2)
+
+Migration 0037 adds the `weighbridge_station`, `gate_entry`, `weighbridge_ticket`,
+and `weighment_event` tables to the `procurement` schema and seeds 12
+organization-scoped capabilities (`procurement:gate_entries.*`,
+`procurement:weighbridge_stations.*`, `procurement:weighbridge_tickets.*`,
+`procurement:operations.read`). After `python -m alembic upgrade head`, re-run
+`python scripts/provision_ci_roles.py` as owner and re-run the org-admin bootstrap
+so org_admin attaches the new capabilities. All `/api/v1/procurement` routes use
+`org_id`, session cookie + CSRF, and branch_id validated inside the organization.
+
+Workflow:
+1. `POST /api/v1/procurement/weighbridge-stations` creates a station
+   (`branch_id`, `code`, `name`); `PATCH` updates the name only;
+   `POST .../{id}/activate|deactivate` toggles `is_active`. Deactivation never
+   rewrites historical tickets.
+2. `POST /api/v1/procurement/gate-entries` registers a visit
+   (`GE-YYYY-NNNNNN`) with vehicle registration (display + normalized), optional
+   vehicle type/trailer/transporter, and optional procurement references
+   (supplier, contract, PO, PO line, expected product/variant). References are
+   validated for org, branch, supplier consistency, contract↔PO consistency, and
+   product↔PO/line consistency. An active vehicle may have only one non-departed,
+   non-cancelled visit per branch. `PATCH` edits identity/references before
+   weighing starts; `POST .../depart` records departure; `POST .../cancel`
+   cancels an unweighed visit.
+3. `POST /api/v1/procurement/tickets` creates a ticket (`WT-YYYY-NNNNNN`) bound
+   to one gate entry and one active station in the same branch; one non-voided
+   ticket per gate entry. `POST .../measurements` records a loaded or empty
+   weighment event with a decimal-string weight, unit id, and measured-at; the
+   unit's factor is snapshotted and the canonical KG weight is computed at scale
+   12. `POST .../reweigh` supersedes the active measurement for a role with a
+   reason, preserving the original. `POST .../finalize` requires one active
+   loaded and one active empty measurement, rejects `loaded <= empty`, computes
+   `net_load = loaded_canonical − empty_canonical`, and locks the ticket.
+   `POST .../void` voids a ticket with a reason, preserving its measurements.
+4. Physical net load is a weighing fact only: it is not quality acceptance,
+   payable quantity, or inventory ownership. No quality deductions, receipts,
+   inventory movements, lots, payments, AP/GL, tax, or hardware integration exist
+   in P3.2; those belong to P3.3/P3.4.
+
+Permissions: `gate_entries.{read,register,depart}`,
+`weighbridge_stations.{read,manage}`, `weighbridge_tickets.{read,create,weigh,
+reweigh,finalize,void}`, and `operations.read` are all organization-scoped and
+attached to org_admin by bootstrap. Every write and its audit event commit
+atomically under `CATEGORY_BUSINESS`.
+
 ## Pool capacity for imports (P2RES §10)
 Import execution holds TWO connections: the work Session keeps one after
 organization authorization, and the advisory lock owns a dedicated physical

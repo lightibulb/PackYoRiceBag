@@ -10,6 +10,13 @@ R-01 to R-22, P0.1, and DB-R-02 to DB-R-17, P0.3. All remain open unless noted.
 
 - ADR-016 Platform observability and web kernel, PROPOSED. Owner acceptance required.
 - ADR-009 and DB-009 locking, Proposed, concurrency proof suite not executed.
+  P3.2 concurrency tests are authored under `backend/tests/concurrency/
+  test_procurement_weighbridge_concurrency.py` (gate-entry duplicate active
+  vehicle, ticket duplicate active entry, same-role measurement conflict,
+  concurrent finalization, reweigh vs finalization, void vs finalization,
+  idempotency key conflict, unique constraint enforcement). They require real
+  PostgreSQL and cannot execute in this Termux environment; CI is authoritative
+  for PostgreSQL concurrency evidence.
 - ADR-P0F1-001 uuid6 for UUIDv7, Proposed, dependency verification incomplete.
   Note: Python 3.14 provides stdlib uuid.uuid7, reconsider uuid6 once 3.14 is baseline.
 - ADR-017 Supported Python runtime range, ACCEPTED on 2026-12-03.
@@ -1430,3 +1437,29 @@ with a clear error rather than silently inventing roles.
   dimension factors are snapshotted. Only active goods products are eligible.
 - Remaining gate: independent owner review/acceptance before calling P3.1
   complete.
+
+## P3.2 gate entry and weighbridge operations (2026-12-22)
+
+- IMPLEMENTED, locally compiled and unit-tested; full CI evidence on real
+  PostgreSQL pending (no PostgreSQL available locally). Migration `0037`
+  seeds 12 capabilities; registry total 107. Permissions organization-scoped;
+  branch-level grant provisioning remains deferred (ADR-029 / D12 B3 boundary).
+- Scope delivered: weighbridge stations, gate-entry visit lifecycle,
+  procurement reference validation, weighbridge tickets, individual loaded/empty
+  measurement events with unit snapshots, canonical KG weights, physical net
+  load, controlled reweigh (supersede + reason), finalization locking, voiding
+  preserving measurements, replacement ticket linkage, document numbering
+  (`GE-`/`WT-`), idempotency, locking/audit, permissions, API schemas/routes,
+  bounded operational queries, and DTOs.
+- Not implemented (out of scope for P3.2): quality inspection/deductions,
+  purchase receipts, inventory movements, lots, payments, AP/GL, tax, hardware
+  integration (ANPR/RFID/GPS), workflow engines, fleet management, P3.3/P3.4.
+- Central invariant documented: gate entry = visit; weighment = measurement;
+  finalized ticket = physical net load; none establishes quality acceptance,
+  payable quantity, or inventory ownership.
+- Known limitation: measured_at must not be in the future; no explicit policy
+  for backdated manual measurements beyond that. Branch agreement between station,
+  gate entry, and ticket is enforced by composite FKs and handler checks.
+- Remaining gate: full CI evidence (PostgreSQL integration/concurrency/migration)
+  and independent owner review/acceptance before calling P3.2 complete.
+- Do not begin P3.3 until explicitly instructed.

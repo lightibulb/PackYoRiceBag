@@ -74,3 +74,53 @@ owner review pending.** CI run `50853866212` on `dfb510e` passed Python
 3.12/3.14 + PostgreSQL 17 (527 unit/architecture, 446 integration/db, 63
 concurrency, 5 legacy-upgrade, 1031/1031 marker-union, 0 skipped). See
 `backend/src/pyrb/modules/procurement/README.md` and `REMEDIATION.md`.
+
+## P3.2 gate entry and weighbridge operations (2026-12-22)
+
+P3.2 is implemented on top of P3.1 with migration **0037**. It adds the physical
+weighing foundation without crossing into P3.3/P3.4 scope: gate entries establish
+visits, weighment events establish measurements, and finalized tickets establish
+physical net load. None of these establishes quality acceptance, payable quantity,
+or inventory ownership.
+
+**Migration 0037** (`0037_procurement_gate_entry_weighbridge.py`) creates four
+tables in schema `procurement`:
+- `weighbridge_station` — org+branch, unique org code, name, active flag.
+- `gate_entry` — org+branch, `GE-YYYY-NNNNNN`, vehicle display + normalized
+  registration, optional transporter/supplier/contract/PO/line/product/variant,
+  status `registered`/`weighing`/`weighment_completed`/`departed`/`cancelled`,
+  partial unique active vehicle per org+branch.
+- `weighbridge_ticket` — org+branch, `WT-YYYY-NNNNNN`, one non-voided ticket per
+  gate entry, station, replacement link, finalized loaded/empty/net canonical
+  results, void metadata, partial unique active ticket per entry and one
+  replacement per source.
+- `weighment_event` — org+branch, ticket+gate entry+station, role `loaded`/`empty`,
+  sequence per ticket, original `NUMERIC(18,3)` weight + snapshotted unit
+  code/factor, canonical KG `NUMERIC(18,12)`, active flag, supersedes/self-FK +
+  reweigh reason, partial unique active role per ticket.
+- Circular ticket↔event FKs added via `ALTER TABLE` after creation; partial unique
+  indexes enforce the visit/ticket/role invariants at the database level.
+- `document_sequence` CHECK extended to allow `gate_entry` and `weighbridge_ticket`.
+
+**Domain model / lifecycles:**
+- Gate entry: `registered -> weighing -> weighment_completed -> departed`;
+  `registered -> departed/cancelled`; `weighing -> departed`;
+  `weighment_completed -> weighing` (controlled void/replacement path).
+- Ticket: `open -> first_weighment_recorded -> ready_for_finalization ->
+  finalized`; any non-voided state -> `voided`. Reweigh is pre-finalization only.
+- Measurement: active role per ticket; reweigh supersedes (deactivates) the prior
+  active event and links `supersedes_event_id` + reason; original measurements are
+  never overwritten or deleted.
+- Net load = loaded canonical − empty canonical, exact Decimal at scale 12, unit
+  factor snapshotted at measurement time so later unit-config changes cannot alter
+  historical results.
+
+**Verification status:** implemented and locally compiled/unit-tested; awaiting full
+CI evidence on real PostgreSQL (no PostgreSQL available locally in Termux).
+Documented boundaries: no quality deduction engine, no purchase receipt/inventory
+movement, no accounting/settlement, no hardware integration (ANPR/RFID/GPS), no
+workflow engine, no fleet management. P3.3/P3.4 integration boundaries documented
+in `backend/src/pyrb/modules/procurement/README.md`.
+
+See `backend/src/pyrb/modules/procurement/README.md` for the full domain/lifecycle/
+API contract, permission requirements, and P3.3/P3.4 handoff.
