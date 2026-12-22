@@ -115,12 +115,18 @@ tables in schema `procurement`:
   factor snapshotted at measurement time so later unit-config changes cannot alter
   historical results.
 
-**Verification status:** implemented and locally compiled/unit-tested; awaiting full
-CI evidence on real PostgreSQL (no PostgreSQL available locally in Termux).
-Documented boundaries: no quality deduction engine, no purchase receipt/inventory
-movement, no accounting/settlement, no hardware integration (ANPR/RFID/GPS), no
-workflow engine, no fleet management. P3.3/P3.4 integration boundaries documented
-in `backend/src/pyrb/modules/procurement/README.md`.
+**Verification status:** **CI-GREEN; independent owner review pending.** CI run
+`50985119130` on commit `cbf579b` passed Python 3.12/3.14 + PostgreSQL 17:
+537 unit/architecture, 466 integration/db, 72 concurrency, 5 legacy-upgrade,
+marker-union gate 1070/1070 executed, 0 skipped/xfailed (format, lint, mypy,
+import-linter, bandit, dependency audit, least-privilege role probe,
+fresh/mid-revision/populated migrations, OpenAPI export all passed).
+Measurements, reweighs, and finalization are refused after visit departure or
+cancellation; voiding a finalized on-site ticket returns the gate to `weighing`
+for replacement. Documented boundaries: no quality deduction engine, no purchase
+receipt/inventory movement, no accounting/settlement, no hardware integration
+(ANPR/RFID/GPS), no workflow engine, no fleet management. P3.3/P3.4 integration
+boundaries documented in `backend/src/pyrb/modules/procurement/README.md`.
 
 See `backend/src/pyrb/modules/procurement/README.md` for the full domain/lifecycle/
 API contract, permission requirements, and P3.3/P3.4 handoff.

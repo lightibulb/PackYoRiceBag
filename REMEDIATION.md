@@ -4,11 +4,15 @@
 Implementation commit range on `main`/`origin/main`: `3470764` (domain layer +
 migration 0037 + test infrastructure), `c78bbcf` (command handlers, DTOs,
 queries, API), `2fd82be` (unit/integration/concurrency tests),
-`88f9e60` (documentation). Preceded by `bf6757b` (P3.2 inspection report).
-Push status: pushed to `origin/main` (`4c1d333` → `88f9e60`); CI triggered
-for PostgreSQL evidence. Unrelated pre-existing working-tree changes preserved
-and NOT committed: `.gate-logs/*`, `.gitignore`, untracked `AGENTS.md`,
-`PROJECT_GUIDE.md`, `PROMPT.md`, and unrelated modifications to
+`88f9e60` (documentation), `8fee2a7` (ruff lint/format), `3784c70` (A–K
+handoff report), `ea2b19a` (mypy type fixes), `15a0324` (integration fixes,
+gate/ticket locking and departure guards), `8560081` (measurement flush before
+active-role query), `cbf579b` (PO line test helper fix). Preceded by `bf6757b`
+(P3.2 inspection report). Push status: pushed to `origin/main`
+(`4c1d333` → `cbf579b`). CI run `50985119130` on `cbf579b`: **SUCCESS** on
+Python 3.12 and 3.14 / PostgreSQL 17. Unrelated pre-existing working-tree
+changes preserved and NOT committed: `.gate-logs/*`, `.gitignore`, untracked
+`AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`, and unrelated modifications to
 `alembic/versions/0030`/`0031` and several `scripts/*`.
 
 ---
@@ -256,7 +260,10 @@ Locking strategy: active org FOR SHARE (`require_active_organization`) →
 gate entry FOR UPDATE → ticket FOR UPDATE (`populate_existing=True`). All
 ticket mutations take gate-entry lock first, serializing departure/
 finalization/reweigh/void races; loser re-reads committed state and returns
-coded 409 or idempotent no-op. No transaction-spanning retries invented.
+coded 409 or idempotent no-op. Measurements, reweighs, and finalization are
+refused after visit departure or cancellation; voiding a finalized on-site
+ticket returns the gate from `weighment_completed` to `weighing` so a
+replacement can be weighed. No transaction-spanning retries invented.
 
 Transaction boundaries: one handler = one transaction (P0.1 rule 22);
 handlers commit, repositories never commit; audit staged in caller's
@@ -266,21 +273,28 @@ Duplicate request handling: optional `Idempotency-Key` (1–128 chars) scoped
 by org+operation on register, depart, ticket create, measurement, reweigh,
 finalize, void. `(organization_id, operation, key)` unique with SHA-256
 payload hash; same key+payload returns original result; differing payload
-returns 409 `idempotency_conflict`; concurrent duplicates resolved by unique
-constraint + post-conflict lookup. Key never derived from vehicle registration
-or measurement value alone.
+returns 409 `idempotency_conflict`; concurrent identical retries re-check the
+idempotency record after acquiring the aggregate lock, and unique-constraint
+conflicts re-check idempotency before mapping other constraints. Key never
+derived from vehicle registration or measurement value alone.
 
 Concurrent operation behavior: document numbering via atomic per-org/type/year
 upsert (unique numbers even under race); one active vehicle visit per branch;
 one non-voided ticket per entry; one active measurement role per ticket;
-only one effective finalization/void succeeds.
+finalization is effective once; reweigh-vs-finalize yields a finalized ticket
+consistent with the active measurement pair (replacement if reweigh won,
+original if finalization won); void-vs-finalize leaves the ticket voided with
+finalized evidence preserved if finalization won; departure-vs-finalize leaves
+the visit departed with either a finalized ticket (finalization won) or no
+finalization (departure won).
 
-PostgreSQL concurrency test evidence: authored
-`tests/concurrency/test_procurement_weighbridge_concurrency.py`
-(barrier-started races: duplicate active vehicle, duplicate active ticket
-entry, same-role measurement conflict, concurrent finalization, reweigh vs
-finalization, void vs finalization, idempotency key conflict, unique
-numbering). Not executable locally (no PostgreSQL); CI is authoritative.
+PostgreSQL concurrency test evidence: `tests/concurrency/
+test_procurement_weighbridge_concurrency.py` (barrier-started races: duplicate
+active vehicle, duplicate active ticket entry, same-role measurement conflict,
+concurrent finalization, reweigh vs finalization, void vs finalization,
+departure vs finalization, idempotency key conflict, unique numbering).
+Executed in CI run `50985119130`: concurrency suite **72 passed, 0 failed,
+0 skipped** (least-privilege runtime role).
 
 ---
 
@@ -302,17 +316,49 @@ Test counts and results: 537 local unit/architecture tests pass, 0 failed,
 (100 org-scoped, 7 platform-scoped); migration 0037 seeds 12 P3.2 codes;
 parity test confirms registry ⊆ migration seeds.
 
-PostgreSQL test results: NOT RUNNABLE locally (no PostgreSQL/psycopg in
-Termux). Pushed to `origin/main` to trigger CI; CI is authoritative for
-DB/integration/concurrency/migration/decimal-persistence evidence. No CI run
-ID available yet at report time.
+PostgreSQL test results (CI-authoritative, run `50985119130` on `cbf579b`,
+Python 3.12 and 3.14 / PostgreSQL 17, least-privilege runtime role):
+- Format check, Lint, Type check (mypy), Import-linter architecture boundary,
+  Bandit, Dependency audit: all **PASS**.
+- Unit and architecture tests: **537 passed**.
+- Integration and db tests: **466 passed**, 0 failed, 0 skipped.
+- Concurrency proof suite: **72 passed**, 0 failed, 0 skipped.
+- Prove the runtime role is least-privilege: **PASS**.
+- Migration chain fresh DB (`upgrade head` → `downgrade base` → `upgrade
+  head`): **PASS**.
+- Upgrade from deployed mid-revision (0010 → head): **PASS**.
+- Populated legacy upgrade (0010 + data → head): **5 passed**.
+- Export published OpenAPI contract: **PASS**.
+- Final gate — every mandatory test ran, none skipped: **PASS**
+  (marker-union 1070/1070 executed, 1070 collected, 0 skipped/xfailed).
+
+CI remediation history (transparent evidence):
+- Run `50975108298` (commit `3784c70`): failed Type check (P3.2 mypy errors) —
+  fixed in `ea2b19a` (nonexistent `common.weight_for_db`, nullable trailer
+  assignment, wrong TYPE_CHECKING module for status constants).
+- Run `50977365628` (commit `ea2b19a`): failed integration tests (missing
+  measured_at in helper, FK user id in test setup, station permission, audit
+  count query) — fixed in `15a0324` along with PROMPT review fixes (gate-first
+  ticket locking, post-departure guards, void gate status transition, replacement
+  source same-gate validation, ticket decimal serialization, idempotency
+  rechecks, departure-race test, decimal/rollback/scenario-L tests).
+- Run `50982002982` (commit `15a0324`): failed integration (autoflush=False
+  meant measurement event was not visible to active_roles query before
+  ticket-status update; plus UUID JSON serialization in test helper) — fixed
+  in `8560081` (explicit session.flush + stringify UUID test payloads).
+- Run `50984333028` (commit `8560081`): 1 integration failure (test helper
+  returned contract line id instead of PO line id) — fixed in `cbf579b`.
+- Run `50985119130` (commit `cbf579b`): **SUCCESS** on both Python 3.12 and
+  3.14 / PostgreSQL 17 with the counts above.
 
 Migration verification: shape check passed; unit tests cover migration head
-(0037) and schema parity (4 new ORM tables added to `_TABLES`); fresh and
-populated upgrade evidence pending CI.
+(0037) and schema parity (4 new ORM tables added to `_TABLES`); CI proved
+fresh upgrade/downgrade-base/re-upgrade, mid-revision 0010→head upgrade, and
+populated legacy 0010+data→head upgrade.
 
-Regression results: all existing unit/architecture tests pass; nothing
-weakened, deleted, or skipped; full CI reference pending.
+Regression results: all existing unit/architecture and integration tests pass;
+nothing weakened, deleted, or skipped; CI marker-union gate confirms 1070
+executed / 1070 collected / 0 skipped.
 
 ---
 
@@ -359,6 +405,22 @@ Meaningful modifications:
 - Docs: `modules/procurement/README.md`, `docs/project/{STATUS.md,OPEN-
   ISSUES.md,PHASE3-GATES.md}`, `docs/guides/getting-started.md`.
 
+Post-CI / PROMPT-review fixes (commits `ea2b19a`, `15a0324`, `8560081`,
+`cbf579b`):
+- `tickets.py`: explicit `session.flush()` before active-role query
+  (autoflush=False); finalize raises `TicketVoidedError`/`TicketFinalizedError`;
+  all ticket mutations lock gate entry before ticket; measurements/reweigh/
+  finalize rejected after departure/cancellation; voiding a finalized on-site
+  ticket returns gate to `weighing`; replacement requires source on same gate
+  entry and audits `replacement_created`; concurrent identical idempotency
+  rechecks.
+- `gate_entries.py`: register constraint handling checks idempotency before
+  active-vehicle conflict; nullable trailer update type-safe.
+- `api/routes.py`: ticket canonical/net decimals serialized as JSON strings.
+- Tests: added scenario L, MAUND decimal persistence, failed-finalization
+  rollback, departure-vs-finalization race; fixed helper defaults and
+  interleaving-independent race assertions; README updated for new invariants.
+
 Unrelated changes (preserved, NOT staged/committed): `.gate-logs/*`,
 `.gitignore`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`,
 unrelated modifications to `alembic/versions/0030`/`0031` and `scripts/*`.
@@ -367,11 +429,13 @@ unrelated modifications to `alembic/versions/0030`/`0031` and `scripts/*`.
 
 ## I. Remaining issues
 
-Unresolved defects: none known from local verification.
+Unresolved defects: none known; CI run `50985119130` passed all mandatory
+suites (unit/architecture, integration/db, concurrency, least-privilege,
+fresh/mid-revision/populated migrations, OpenAPI export, marker-union gate).
 
 Known limitations:
-- PostgreSQL/DB/integration/concurrency/decimal-persistence evidence pending
-  CI (no PostgreSQL available locally in Termux).
+- PostgreSQL evidence is CI-authoritative (run `50985119130`); local Termux
+  has no PostgreSQL so DB tests cannot run locally.
 - Branch-scoped grant provisioning deferred (ADR-029); permissions remain
   org-scoped while every command validates branch/reference ownership
   (same D12 B3 boundary as org warehouses).
@@ -419,9 +483,18 @@ Implementation commit hashes:
   tests
 - `88f9e60` docs(procurement): document P3.2 model, lifecycles, API,
   permissions, handoff
+- `8fee2a7` fix(procurement): apply ruff lint and format fixes to P3.2 code
+- `3784c70` docs(remediation): record final P3.2 handoff report A–K
+- `ea2b19a` fix(procurement): resolve mypy type-check errors in P3.2 code
+- `15a0324` fix(procurement): fix P3.2 integration failures and harden ticket
+  locking
+- `8560081` fix(procurement): flush measurement before active-role query;
+  stringify UUID test payloads
+- `cbf579b` fix(procurement): return PO line id from `_approved_po` test helper
 Plus inspection-report commit `bf6757b` pushed with this batch.
 Current branch: `main`, tracking `origin/main`.
-Push status: pushed to `origin/main` (`4c1d333` → `88f9e60`).
+Push status: pushed to `origin/main` (`4c1d333` → `cbf579b`); CI run
+`50985119130` on `cbf579b` is green on both Python 3.12 and 3.14.
 Remaining uncommitted changes: unrelated pre-existing user changes only
 (`.gate-logs/*`, `.gitignore`, untracked `AGENTS.md`/`PROJECT_GUIDE.md`/
 `PROMPT.md`, unrelated `alembic/versions/0030`/`0031` and `scripts/*`);
@@ -433,30 +506,35 @@ none staged, none part of P3.2.
 
 Evaluation of applicable definition-of-done criteria (PROMPT §24):
 
-Satisfied (evidenced locally): repository and specs inspected; P3.1
-integration points verified; gate-entry registration implemented; vehicle
-visit lifecycle enforced; weighbridge station references implemented;
-weighbridge tickets implemented; individual measurement history preserved;
-loaded-first and empty-first weighing supported; physical net load calculated
-correctly; exact decimal arithmetic; P2.3 conversion rules integrated;
-historical conversion stability (snapshot) implemented; invalid measurement
-pairs rejected; controlled reweighing auditable; finalized tickets protected
-from ordinary edits; voiding preserves historical evidence; document numbering
-concurrency-safe; duplicate requests handled idempotently; P3.1 commercial
-references validated; commercial allocation not modified; tenant/branch
-isolation enforced; P1.2 permissions integrated (107 registry, 0037 seeds
-match); P1.4 audit integrated; new migration 0037 upgrade shape-verified;
-documentation matches implementation; P3.3/P3.4 boundaries documented; no
-quality deduction/receipt/inventory/accounting implemented.
+Satisfied (evidenced locally and by CI run `50985119130` on `cbf579b`):
+repository and specs inspected; P3.1 integration points verified; gate-entry
+registration implemented; vehicle visit lifecycle enforced (including
+post-departure/cancellation guards); weighbridge station references
+implemented; weighbridge tickets implemented; individual measurement history
+preserved; loaded-first and empty-first weighing supported; physical net load
+calculated correctly; exact decimal arithmetic; P2.3 conversion rules
+integrated; historical conversion stability (snapshot) implemented and tested
+with MAUND; invalid measurement pairs rejected; controlled reweighing auditable;
+finalized tickets protected from ordinary edits; voiding preserves historical
+evidence; document numbering concurrency-safe; duplicate requests handled
+idempotently; concurrent operations preserve invariants (72 concurrency tests);
+P3.1 commercial references validated; commercial allocation not modified;
+tenant/branch isolation enforced; P1.2 permissions integrated (107 registry,
+0037 seeds match); P1.4 audit integrated; new migration 0037 upgrades fresh,
+mid-revision, and populated databases and downgrades to base cleanly;
+PostgreSQL integration/db suite passes (466); existing regression tests pass
+(537 unit/architecture); full CI passes on Python 3.12 and 3.14 / PostgreSQL
+17 with marker-union gate 1070/1070, 0 skipped; documentation matches
+implementation; P3.3/P3.4 boundaries documented; no quality deduction/receipt/
+inventory/accounting implemented.
 
-Not yet evidenced (require real PostgreSQL / CI): PostgreSQL concurrency
-tests pass; full CI passes; migration upgrade on fresh + populated DB.
+Not yet evidenced: independent owner review/acceptance (not self-claimed).
 
-Overall status: **INCOMPLETE** — implementation complete and locally verified
-(537 unit/architecture tests pass, migration shape OK, permission parity OK,
-all modules compile), pushed to CI for PostgreSQL evidence; CI run ID and
-results not available at report time. Do not declare P3.2 complete until CI
-PostgreSQL/integration/concurrency results are observed and recorded here.
+Overall status: **READY FOR INDEPENDENT REVIEW** — implementation complete;
+local verification (537 unit/architecture, migration shape, permission parity,
+compile, ruff, mypy on P3.2 code) and CI run `50985119130` on commit `cbf579b`
+(537 unit/architecture, 466 integration/db, 72 concurrency, 5 legacy-upgrade,
+1070/1070 marker-union, 0 skipped; Python 3.12 and 3.14 / PostgreSQL 17) are
+green. Independent acceptance is not claimed on the author's behalf.
 
-READY FOR INDEPENDENT REVIEW: not yet claimed (pending CI evidence).
-BLOCKED: no (no blocker; pending evidence only).
+BLOCKED: no.

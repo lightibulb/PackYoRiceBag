@@ -1,21 +1,24 @@
 # Project Status
 
-## Current snapshot (2026-12-21)
+## Current snapshot (2026-12-22)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
   implemented and CI-green, independent review pending; P3.2 gate entry and
-  weighbridge operations implemented (migration 0037), awaiting full CI evidence
-  on real PostgreSQL; D11 deployment artifacts complete, live HTTPS verification
-  pending deployment.**
+  weighbridge operations implemented (migration 0037) and CI-green on real
+  PostgreSQL, independent review pending; D11 deployment artifacts complete,
+  live HTTPS verification pending deployment.**
 - **Migration head:** **0037** (`0037_procurement_gate_entry_weighbridge.py`).
 - **Permission registry:** **107** capabilities: 100 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities
   (gate entries, weighbridge stations/tickets/measurements, operations read).
-- **Latest full-suite CI evidence:** run `50520338174` on commit `079c18f` —
-  success on Python 3.12 and 3.14 / PostgreSQL 17 (Finding 6 auth hardening).
-  Earlier green run `50517409648` on `857ee2d` covers Findings 1–5. These runs
-  are CI-authoritative; DB tests remain not runnable in this Termux environment.
+- **Latest full-suite CI evidence:** run `50985119130` on commit `cbf579b` —
+  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.2 gate entry and
+  weighbridge operations): 537 unit/architecture, 466 integration/db, 72
+  concurrency, 5 legacy-upgrade, marker-union gate 1070/1070 executed, 0
+  skipped/xfailed. Prior P3.1 full-suite green: run `50853866212` on `dfb510e`
+  (and P3.1 evidence run `50855631573` on `4c1d333`). These runs are
+  CI-authoritative; DB tests remain not runnable in this Termux environment.
 - **Deployment status:** **deployment artifacts complete; live HTTPS verification
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
   `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
