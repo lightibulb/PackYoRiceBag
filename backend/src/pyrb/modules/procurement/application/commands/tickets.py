@@ -58,6 +58,9 @@ from pyrb.modules.procurement.domain.weighbridge_rules import (
     ticket_status_for_active_roles,
     validate_weight,
 )
+from pyrb.modules.procurement.infrastructure.quality_repositories import (
+    QualityDecisionRepository,
+)
 from pyrb.modules.procurement.infrastructure.repositories import (
     DocumentSequenceRepository,
     GateEntryRepository,
@@ -754,12 +757,19 @@ def handle_void_ticket(
 
     cleaned_reason = normalize_required_text(reason, field="void_reason", max_length=2000)
 
+    now = datetime.now(UTC)
     ticket.status = TICKET_STATUS_VOIDED
-    ticket.voided_at = datetime.now(UTC)
+    ticket.voided_at = now
     ticket.voided_by_id = context.user_id
     ticket.void_reason = cleaned_reason
     ticket.updated_by_id = context.user_id
     ticket.version += 1
+    invalidated_quality_decisions = 0
+    decision = QualityDecisionRepository(session).get_for_update(ticket.id, org_id)
+    if decision is not None and decision.is_authoritative:
+        decision.is_authoritative = False
+        decision.superseded_at = now
+        invalidated_quality_decisions = 1
 
     # A voided ticket's measurements must never be treated as active evidence.
     # Preserve the rows (append-only history) but clear the active flag.
@@ -784,6 +794,7 @@ def handle_void_ticket(
         metadata={
             "void_reason": cleaned_reason,
             "deactivated_measurements": deactivated,
+            "invalidated_quality_decisions": invalidated_quality_decisions,
         },
     )
     try:

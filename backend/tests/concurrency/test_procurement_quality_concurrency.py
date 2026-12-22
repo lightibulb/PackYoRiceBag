@@ -635,9 +635,9 @@ def test_concurrent_finalization_vs_ticket_voiding(db_engine) -> None:
             select(QualityDecision).where(QualityDecision.inspection_id == fixture["inspection_id"])
         ).scalar_one_or_none()
         if decision is not None:
-            # Historical decision is preserved but the ticket is voided, so live
-            # receiving eligibility is false by construction.
-            assert ticket.status != "finalized"
+            # Historical decision is preserved but deactivated by ticket voiding.
+            assert decision.is_authoritative is False
+            assert decision.superseded_at is not None
     finally:
         session.close()
 

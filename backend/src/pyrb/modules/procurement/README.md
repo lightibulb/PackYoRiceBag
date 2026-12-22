@@ -717,9 +717,10 @@ never overwritten by the decision.
   allocation, void the ticket, create stock, or create a financial adjustment.
 - Only one authoritative decision may exist per weighbridge ticket (partial
   unique index); reinspection/voiding marks previous decisions non-authoritative
-  while preserving rows. Live receiving eligibility also rechecks the P3.2
-  ticket status, so a ticket voided after finalization removes eligibility
-  without erasing history.
+  while preserving rows. Voiding a P3.2 weighbridge ticket also deactivates the
+  authoritative quality decision for that ticket in the same transaction and
+  records the count in ticket-void audit metadata; live receiving eligibility
+  additionally rechecks the ticket status. History is preserved, never erased.
 - `requires_review` is not receiving-eligible.
 
 ## P3.1 / P3.2 / P3.4 / P3.5 integration

@@ -1130,6 +1130,8 @@ def test_scenario_i_ticket_voiding_removes_downstream_eligibility(db_settings, d
     )
     assert history.status_code == 200
     assert history.json()["outcome"] == "accepted"
+    assert history.json()["is_authoritative"] is False
+    assert history.json()["superseded_at"] is not None
     new_inspection = admin.post(
         "/api/v1/procurement/quality-inspections",
         params=_params(seed),
