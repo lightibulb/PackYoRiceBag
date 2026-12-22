@@ -2129,3 +2129,40 @@ def test_draft_specification_retire_allows_policy_retirement(db_settings, db_eng
     )
     assert retired_policy.status_code == 200, retired_policy.text
     assert retired_policy.json()["status"] == "retired"
+
+
+def test_inspection_product_must_match_linked_po_and_contract_lines(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, _line_id = _approved_contract_po(
+        seed, supplier_id=seed["supplier_id"], product_ids=[seed["other_product_id"]]
+    )
+    setup = _default_setup(admin, seed, suffix="PRODCONFLICT")
+    # Gate expected product is PADDY while linked PO/contract lines are RICE.
+    for vehicle, extra in (
+        ("QPC-1", {"purchase_order_id": po_id}),
+        ("QPC-2", {}),
+    ):
+        gate_id = _register_gate(
+            admin,
+            seed,
+            vehicle=vehicle,
+            supplier_id=seed["supplier_id"],
+            contract_id=contract_id,
+            **extra,
+        )
+        ticket_id = _create_ticket(admin, seed, gate_id)
+        _record_measurement(admin, seed, ticket_id, "loaded", "18000")
+        _record_measurement(admin, seed, ticket_id, "empty", "8000")
+        _finalize_ticket(admin, seed, ticket_id)
+        rejected = admin.post(
+            "/api/v1/procurement/quality-inspections",
+            params=_params(seed),
+            json={
+                "weighbridge_ticket_id": str(ticket_id),
+                "specification_id": str(setup["specification_id"]),
+            },
+            headers={"Idempotency-Key": f"qi-{uuid7()}"},
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert "procurement.reference_invalid" in rejected.text

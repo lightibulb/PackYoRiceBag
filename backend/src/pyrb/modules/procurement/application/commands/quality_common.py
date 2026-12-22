@@ -259,6 +259,20 @@ def resolve_ticket_product(
     return product_id, variant_id
 
 
+def _line_matches_product(
+    line: Any,
+    product_id: uuid.UUID,
+    product_variant_id: uuid.UUID | None,
+) -> bool:
+    if line.product_id != product_id:
+        return False
+    return not (
+        product_variant_id is not None
+        and line.product_variant_id is not None
+        and product_variant_id != line.product_variant_id
+    )
+
+
 def validate_commercial_references(
     session: SASession,
     *,
@@ -292,9 +306,25 @@ def validate_commercial_references(
         )
         if line is None:
             raise ProcurementReferenceInvalidError("Purchase order line reference is invalid.")
-        if (line.product_id, line.product_variant_id) != (product_id, product_variant_id):
+        if not _line_matches_product(line, product_id, product_variant_id):
             raise ProcurementReferenceInvalidError(
                 "The resolved product does not match the purchase order line."
+            )
+    elif po is not None:
+        po_lines = PurchaseOrderLineRepository(session).list_for_order(po.id, org_id)
+        if po_lines and not any(
+            _line_matches_product(line, product_id, product_variant_id) for line in po_lines
+        ):
+            raise ProcurementReferenceInvalidError(
+                "The resolved product does not match the purchase order lines."
+            )
+    if contract is not None:
+        contract_lines = ContractLineRepository(session).list_for_contract(contract.id, org_id)
+        if contract_lines and not any(
+            _line_matches_product(line, product_id, product_variant_id) for line in contract_lines
+        ):
+            raise ProcurementReferenceInvalidError(
+                "The resolved product does not match the contract lines."
             )
     resolved_supplier = common.resolve_supplier_reference(
         gate.supplier_party_id,
