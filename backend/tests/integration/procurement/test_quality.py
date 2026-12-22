@@ -2075,3 +2075,57 @@ def test_retired_documents_block_new_evaluation_but_preserve_evaluated_finalizat
     finalized = _finalize_decision(admin, seed, inspection2, outcome="accepted")
     assert finalized.status_code == 201, finalized.text
     assert finalized.json()["outcome"] == "accepted"
+
+
+def test_draft_specification_retire_allows_policy_retirement(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    parameter_id = _create_parameter(admin, seed, code="MOISTURE-DRAFT", name="Moisture")
+    policy_id = _create_policy(
+        admin, seed, code="M-DRAFT", parameter_id=parameter_id, reference_value="14"
+    )
+    spec_id = _create_spec(
+        admin,
+        seed,
+        code="PADDY-DRAFT",
+        product_id=seed["product_id"],
+        requirements=[{"parameter_id": str(parameter_id), "deduction_policy_id": str(policy_id)}],
+    )
+    draft = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/new-version",
+        params=_params(seed),
+    )
+    assert draft.status_code == 201, draft.text
+    draft_id = draft.json()["specification"]["id"]
+    blocked = admin.post(
+        f"/api/v1/procurement/quality-deduction-policies/{policy_id}/retire",
+        params=_params(seed),
+        json={"reason": "Attempt while draft exists"},
+    )
+    assert blocked.status_code == 409, blocked.text
+    discard_draft = admin.post(
+        f"/api/v1/procurement/quality-specifications/{draft_id}/retire",
+        params=_params(seed),
+        json={"reason": "Abandoned draft"},
+    )
+    assert discard_draft.status_code == 200, discard_draft.text
+    assert discard_draft.json()["status"] == "retired"
+    still_blocked = admin.post(
+        f"/api/v1/procurement/quality-deduction-policies/{policy_id}/retire",
+        params=_params(seed),
+        json={"reason": "Active v1 still references policy"},
+    )
+    assert still_blocked.status_code == 409, still_blocked.text
+    retire_active = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/retire",
+        params=_params(seed),
+        json={"reason": "Superseded standard"},
+    )
+    assert retire_active.status_code == 200, retire_active.text
+    retired_policy = admin.post(
+        f"/api/v1/procurement/quality-deduction-policies/{policy_id}/retire",
+        params=_params(seed),
+        json={"reason": "Superseded policy"},
+    )
+    assert retired_policy.status_code == 200, retired_policy.text
+    assert retired_policy.json()["status"] == "retired"

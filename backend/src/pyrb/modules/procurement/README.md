@@ -627,8 +627,10 @@ also elevates a non-zero deduction to `requires_review`.
 
 ## Specification and policy lifecycles
 
-Both documents: `draft -> approved -> active -> retired` (approved may retire
-without activation; retired is terminal). Drafts are editable through draft-only
+Both documents: `draft -> approved -> active -> retired`; drafts and approved
+versions may retire directly without activation, and retired is terminal.
+Abandoned drafts can therefore be discarded with a retire reason instead of
+permanently blocking policy retirement. Drafts are editable through draft-only
 operations. Approved/active/retired versions are immutable; changes require a
 new version (`.../new-version`). Only `active` specification versions and active,
 effective deduction policy versions are eligible for **new evaluations** and

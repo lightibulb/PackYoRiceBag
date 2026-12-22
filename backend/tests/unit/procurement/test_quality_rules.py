@@ -673,6 +673,7 @@ def test_adverse_moisture_is_monotonic_under_direct_policy() -> None:
 
 def test_document_and_inspection_transitions() -> None:
     assert_document_transition(DOCUMENT_STATUS_DRAFT, DOCUMENT_STATUS_APPROVED)
+    assert_document_transition(DOCUMENT_STATUS_DRAFT, DOCUMENT_STATUS_RETIRED)
     assert_document_transition(DOCUMENT_STATUS_APPROVED, DOCUMENT_STATUS_ACTIVE)
     assert_document_transition(DOCUMENT_STATUS_ACTIVE, DOCUMENT_STATUS_RETIRED)
     with pytest.raises(InvalidTransitionError):
