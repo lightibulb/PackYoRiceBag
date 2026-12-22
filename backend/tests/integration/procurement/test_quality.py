@@ -2240,3 +2240,42 @@ def test_parameter_deactivation_blocked_while_referenced(db_settings, db_engine)
     )
     assert allowed.status_code == 200, allowed.text
     assert allowed.json()["is_active"] is False
+
+
+def test_requires_review_operational_view_includes_pending_and_finalized_review(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="REVIEWVIEW")
+    _gate, ticket_pending = _finalized_delivery(admin, seed, vehicle="QREV-1")
+    pending_id, _ = _ready_inspection(admin, seed, ticket_pending, setup, value="18")
+    _evaluate(admin, seed, pending_id)
+    submitted = admin.post(
+        f"/api/v1/procurement/quality-inspections/{pending_id}/submit-review",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qsr-{uuid7()}"},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "pending_review"
+    _gate2, ticket_final = _finalized_delivery(admin, seed, vehicle="QREV-2")
+    finalize_id, _ = _ready_inspection(admin, seed, ticket_final, setup, value="18")
+    _evaluate(admin, seed, finalize_id)
+    review_decision = _finalize_decision(
+        admin,
+        seed,
+        finalize_id,
+        outcome="requires_review",
+        reason="Supervisor must confirm final disposition",
+    )
+    assert review_decision.status_code == 201, review_decision.text
+    assert review_decision.json()["outcome"] == "requires_review"
+    view = admin.get(
+        "/api/v1/procurement/quality-operations/inspections",
+        params={**_params(seed), "view": "requires_review"},
+    )
+    assert view.status_code == 200, view.text
+    ids = {item["id"] for item in view.json()}
+    assert str(pending_id) in ids
+    assert str(finalize_id) in ids

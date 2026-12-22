@@ -824,7 +824,8 @@ branch consistency is enforced in every handler and composite FK.
   `POST .../{id}/finalize`, `GET .../{id}/decision`,
   `POST .../{id}/reinspect`, `POST .../{id}/void`.
 - Operations: `GET /quality-operations/inspections?view=...` with views
-  `awaiting_sampling`, `awaiting_evaluation`, `requires_review`,
+  `awaiting_sampling`, `awaiting_evaluation`, `requires_review` (pending-review
+  inspections plus finalized decisions with outcome `requires_review`),
   `finalized_accepted`, `rejected`, `requires_reinspection`,
   `eligible_for_receiving`; `GET /quality-operations/decisions` filtered by
   branch/supplier/product/outcome/date range.

@@ -617,7 +617,20 @@ class QualityInspectionRepository:
         elif view == "awaiting_evaluation":
             stmt = stmt.where(QualityInspection.status == "ready_for_evaluation")
         elif view == "requires_review":
-            stmt = stmt.where(QualityInspection.status == "pending_review")
+            stmt = stmt.where(
+                or_(
+                    QualityInspection.status == "pending_review",
+                    and_(
+                        QualityInspection.status == "finalized",
+                        QualityInspection.id.in_(
+                            select(QualityDecision.inspection_id).where(
+                                QualityDecision.organization_id == org_id,
+                                QualityDecision.outcome == "requires_review",
+                            )
+                        ),
+                    ),
+                )
+            )
         elif view == "finalized_accepted":
             stmt = stmt.where(
                 QualityInspection.status == "finalized",
