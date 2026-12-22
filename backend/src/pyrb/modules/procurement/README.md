@@ -473,6 +473,36 @@ Handoff contract for P3.3/P3.4:
   (never silently rewrite downstream history). P3.2 deliberately provides no
   hook that auto-creates receipts, inventory movements, or accounting postings.
 
+## P3.3 deliberate bounded model and unsupported cases
+
+The quality model is intentionally bounded to explicit percentage-point
+observations and typed commercial deductions:
+
+- Quality parameters support only `value_kind='percentage'` (percentage points,
+  0..100, scale <=6). Mass-basis impurity/foreign-material observations,
+  arbitrary measurement dimensions/units on observations, conversion between
+  percentage and mass bases, and device/automatic capture labels are not
+  implemented; unsupported fields are rejected rather than silently
+  reinterpreted as percentages.
+- Applicable product categories are not applied to parameter/specification
+  selection; specifications scope by organization/branch, optional contract, and
+  optional product. Parameter definitions have no separate revision number;
+  code/value kind/range/scale are immutable and descriptive/active fields are
+  editable (with deactivation blocked while referenced).
+- If a packaging policy applies without explicit `packaging_quantity` evidence,
+  evaluation fails closed with `422 procurement.missing_required_observation`
+  and no packaging deduction/zero adjustment is invented. The operator must
+  supply evidence; packaging tare is configured as canonical KG per package
+  rather than through a P2.3 UoM conversion.
+- P3.1 free-text contract terms are never parsed as executable rules; explicit
+  P3.3 specifications provide contractual precedence. Amendment adoption is
+  explicit (reinspection with an active `specification_id`, or controlled void
+  plus new inspection), never silent.
+- Branch-level grant provisioning remains deferred (ADR-029 / D12 B3):
+  capabilities are organization-scoped while every document/reference validates
+  branch consistency. Pre-handler authentication/permission denials remain
+  platform access-control events, not P3.3 business-audit events.
+
 ## Deliberate optional omissions
 
 These are allowed optional concepts from the brief, not hidden behaviour:

@@ -1523,6 +1523,14 @@ with a clear error rather than silently inventing roles.
   payable/accounting/hardware/lab integration; P3.4/P3.5 must implement their
   own receiving and settlement transactions using the published decision/
   evaluation handoff contract.
+- Bounded-model boundaries (documented in module README): quality observations
+  are percentage points only (mass-basis impurity/foreign-material observations
+  and percentage/mass conversions are unsupported and rejected); product
+  categories are not applied (specs scope by branch/contract/product); packaging
+  evidence missing blocks evaluation with 422 rather than inventing a zero
+  adjustment; packaging tare is canonical KG per package, not a P2.3 UoM input;
+  no automatic separation-of-duties policy beyond dedicated override capability,
+  reason, preserved recommendation, approver metadata, and audit trail.
 - Scenario tests cover A–R (standard/direct/dry-matter/multi-deduction/
   rejection/missing observation/reinspection/historical policy change/ticket
   voiding/supplier mismatch/cross-organization/multi-product/invalid inputs/
