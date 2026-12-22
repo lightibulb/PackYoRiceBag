@@ -93,6 +93,7 @@ def user_action_spec(
     category: str,
     user_id: uuid.UUID,
     org_id: uuid.UUID | None = None,
+    branch_id: uuid.UUID | None = None,
     outcome: str = OUTCOME_SUCCESS,
     resource: AuditResource | None = None,
     metadata: dict | None = None,
@@ -106,7 +107,9 @@ def user_action_spec(
         outcome=outcome,
         actor=AuditActor(type=ACTOR_USER, user_id=user_id),
         severity=severity,
-        org_context=AuditOrgContext(org_id=org_id) if org_id is not None else None,
+        org_context=AuditOrgContext(org_id=org_id, branch_id=branch_id)
+        if org_id is not None
+        else None,
         resource=resource,
         metadata=metadata,
     )

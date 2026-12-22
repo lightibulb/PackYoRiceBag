@@ -47,6 +47,7 @@ from pyrb.modules.procurement.infrastructure.repositories import (
 from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
 from pyrb.platform.audit.catalogue import (
     CATEGORY_BUSINESS,
+    PROCUREMENT_GATE_ENTRY_ARRIVED,
     PROCUREMENT_GATE_ENTRY_CANCELLED,
     PROCUREMENT_GATE_ENTRY_DEPARTED,
     PROCUREMENT_GATE_ENTRY_REGISTERED,
@@ -103,6 +104,7 @@ def _audit_gate(
             category=CATEGORY_BUSINESS,
             user_id=context.user_id,
             org_id=gate.organization_id,
+            branch_id=gate.branch_id,
             resource=_resource(gate.id),
             metadata=payload,
         )
@@ -242,6 +244,16 @@ def handle_register_gate_entry(
         metadata={
             "vehicle_type": cleaned_vehicle_type,
             "entry_purpose": cleaned_purpose,
+            **_reference_metadata(gate),
+        },
+    )
+    _audit_gate(
+        session,
+        context,
+        action=PROCUREMENT_GATE_ENTRY_ARRIVED,
+        gate=gate,
+        metadata={
+            "arrival_at": gate.arrival_at.isoformat(),
             **_reference_metadata(gate),
         },
     )

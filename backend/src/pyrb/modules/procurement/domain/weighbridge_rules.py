@@ -112,7 +112,6 @@ _MAX_FACTOR: Final = Decimal("1000000000000")
 _WEIGHT_QUANTUM: Final = Decimal("0.001")
 _CANONICAL_QUANTUM: Final = Decimal("0.000000000001")
 _STATION_CODE = re.compile(r"^[A-Z0-9][A-Z0-9._/-]{0,31}$")
-_VEHICLE_ALLOWED = re.compile(r"^[A-Za-z0-9 ./\\-]+$")
 
 
 def normalize_station_code(value: Any) -> str:
@@ -133,12 +132,10 @@ def normalize_vehicle_registration(
     if not isinstance(value, str):
         raise InvalidVehicleError(f"{field} must be a string.")
     display = " ".join(value.split())
-    if not display or len(display) > 32 or not _VEHICLE_ALLOWED.match(display):
+    if not display or len(display) > 32 or not display.isprintable():
         raise InvalidVehicleError()
     normalized = "".join(ch for ch in display.upper() if ch.isalnum())
     if not (2 <= len(normalized) <= 24):
-        raise InvalidVehicleError()
-    if not any(ch.isalnum() for ch in display):
         raise InvalidVehicleError()
     return display, normalized
 

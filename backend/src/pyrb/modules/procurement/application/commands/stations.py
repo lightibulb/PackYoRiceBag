@@ -66,6 +66,7 @@ def _audit(
             category=CATEGORY_BUSINESS,
             user_id=context.user_id,
             org_id=station.organization_id,
+            branch_id=station.branch_id,
             resource=_resource(station.id),
             metadata=payload,
         )
