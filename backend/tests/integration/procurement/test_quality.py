@@ -2166,3 +2166,51 @@ def test_inspection_product_must_match_linked_po_and_contract_lines(db_settings,
         )
         assert rejected.status_code == 422, rejected.text
         assert "procurement.reference_invalid" in rejected.text
+
+
+def test_specification_get_approve_activate_report_requirement_count(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    parameter_id = _create_parameter(admin, seed, code="MOIST-COUNT", name="Moisture")
+    policy_id = _create_policy(
+        admin, seed, code="M-COUNT", parameter_id=parameter_id, reference_value="14"
+    )
+    create = admin.post(
+        "/api/v1/procurement/quality-specifications",
+        params=_params(seed),
+        json={
+            "code": "PADDY-COUNT",
+            "effective_from": (_today() - timedelta(days=1)).isoformat(),
+            "effective_to": (_today() + timedelta(days=365)).isoformat(),
+            "product_id": str(seed["product_id"]),
+            "requirements": [
+                {
+                    "parameter_id": str(parameter_id),
+                    "deduction_policy_id": str(policy_id),
+                    "required": True,
+                }
+            ],
+        },
+    )
+    assert create.status_code == 201, create.text
+    spec_id = create.json()["specification"]["id"]
+    assert create.json()["specification"]["requirement_count"] == 1
+    approved = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/approve",
+        params=_params(seed),
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["requirement_count"] == 1
+    activated = admin.post(
+        f"/api/v1/procurement/quality-specifications/{spec_id}/activate",
+        params=_params(seed),
+    )
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["requirement_count"] == 1
+    fetched = admin.get(
+        f"/api/v1/procurement/quality-specifications/{spec_id}", params=_params(seed)
+    )
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["specification"]["requirement_count"] == 1

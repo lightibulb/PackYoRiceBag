@@ -291,7 +291,10 @@ def get_specification(
     row = QualitySpecificationRepository(session).get_in_org(specification_id, org_id)
     if row is None:
         raise QualitySpecificationNotFoundError()
-    return _specification_view(row, 0)
+    counts = QualitySpecificationRequirementRepository(session).count_by_specifications(
+        {row.id}, org_id
+    )
+    return _specification_view(row, counts.get(row.id, 0))
 
 
 def get_specification_detail(
