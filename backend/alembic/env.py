@@ -25,6 +25,9 @@ from pyrb.modules.org.infrastructure import models as org_models  # noqa: F401
 from pyrb.modules.procurement.infrastructure import (  # noqa: F401
     models as procurement_models,
 )
+from pyrb.modules.procurement.infrastructure import (  # noqa: F401
+    quality_models as procurement_quality_models,
+)
 from pyrb.platform.audit import models as audit_models  # noqa: F401
 from pyrb.platform.db import Base
 

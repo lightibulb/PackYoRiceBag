@@ -36,6 +36,18 @@ WEIGHBRIDGE_TICKETS_REWEIGH: Final = "procurement:weighbridge_tickets.reweigh"
 WEIGHBRIDGE_TICKETS_FINALIZE: Final = "procurement:weighbridge_tickets.finalize"
 WEIGHBRIDGE_TICKETS_VOID: Final = "procurement:weighbridge_tickets.void"
 OPERATIONS_READ: Final = "procurement:operations.read"
+QUALITY_SPECIFICATIONS_READ: Final = "procurement:quality_specifications.read"
+QUALITY_SPECIFICATIONS_MANAGE: Final = "procurement:quality_specifications.manage"
+QUALITY_SPECIFICATIONS_APPROVE: Final = "procurement:quality_specifications.approve"
+QUALITY_INSPECTIONS_READ: Final = "procurement:quality_inspections.read"
+QUALITY_INSPECTIONS_CREATE: Final = "procurement:quality_inspections.create"
+QUALITY_INSPECTIONS_RECORD: Final = "procurement:quality_inspections.record"
+QUALITY_INSPECTIONS_EVALUATE: Final = "procurement:quality_inspections.evaluate"
+QUALITY_INSPECTIONS_FINALIZE: Final = "procurement:quality_inspections.finalize"
+QUALITY_INSPECTIONS_OVERRIDE: Final = "procurement:quality_inspections.override"
+QUALITY_INSPECTIONS_REINSPECT: Final = "procurement:quality_inspections.reinspect"
+QUALITY_INSPECTIONS_VOID: Final = "procurement:quality_inspections.void"
+QUALITY_OPERATIONS_READ: Final = "procurement:quality_operations.read"
 
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (CONTRACTS_READ, "List and view procurement contracts and their lines."),
@@ -71,4 +83,43 @@ PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     ),
     (WEIGHBRIDGE_TICKETS_VOID, "Void a weighbridge ticket with a reason."),
     (OPERATIONS_READ, "View bounded gate and weighbridge operational queries."),
+    (
+        QUALITY_SPECIFICATIONS_READ,
+        "List and view quality specifications, deduction policies, and parameter definitions.",
+    ),
+    (
+        QUALITY_SPECIFICATIONS_MANAGE,
+        "Create/update draft specifications, policies, and parameter definitions.",
+    ),
+    (
+        QUALITY_SPECIFICATIONS_APPROVE,
+        "Approve, activate, and retire quality specifications and deduction policies.",
+    ),
+    (
+        QUALITY_INSPECTIONS_READ,
+        "List/view inspections, samples, observations, evaluations, and decisions.",
+    ),
+    (
+        QUALITY_INSPECTIONS_CREATE,
+        "Create quality inspections for eligible finalized weighbridge tickets.",
+    ),
+    (
+        QUALITY_INSPECTIONS_RECORD,
+        "Record and correct quality samples and observations.",
+    ),
+    (
+        QUALITY_INSPECTIONS_EVALUATE,
+        "Evaluate quality inspections and submit them for review.",
+    ),
+    (QUALITY_INSPECTIONS_FINALIZE, "Finalize quality decisions."),
+    (
+        QUALITY_INSPECTIONS_OVERRIDE,
+        "Authorize manual overrides and conditional acceptance.",
+    ),
+    (
+        QUALITY_INSPECTIONS_REINSPECT,
+        "Request reinspection of an existing quality inspection.",
+    ),
+    (QUALITY_INSPECTIONS_VOID, "Void quality inspections with a reason."),
+    (QUALITY_OPERATIONS_READ, "View bounded quality operational queries."),
 )

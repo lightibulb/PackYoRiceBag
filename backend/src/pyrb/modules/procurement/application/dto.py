@@ -259,3 +259,263 @@ class WeighbridgeTicketDetailView:
     ticket: WeighbridgeTicketView
     gate_entry: GateEntryView
     measurements: tuple[WeighmentEventView, ...]
+
+
+# --- P3.3: quality specifications, inspections, evaluations, and decisions ---
+
+
+@dataclass(frozen=True)
+class QualityParameterView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    code: str
+    name: str
+    description: str | None
+    value_kind: str
+    min_value: Decimal
+    max_value: Decimal
+    decimal_places: int
+    measurement_method: str | None
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class DeductionPolicyView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    code: str
+    policy_version: int
+    description: str | None
+    policy_type: str
+    parameter_id: uuid.UUID | None
+    reference_value: Decimal | None
+    calculation_basis: str
+    fixed_mass_kg: Decimal | None
+    tare_per_package_kg: Decimal | None
+    rounding_scale: int
+    rounding_mode: str
+    affects: str
+    effective_from: date
+    effective_to: date | None
+    status: str
+    approved_at: datetime | None
+    approved_by_id: uuid.UUID | None
+    activated_at: datetime | None
+    activated_by_id: uuid.UUID | None
+    retired_at: datetime | None
+    retired_by_id: uuid.UUID | None
+    retire_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class QualitySpecificationRequirementView:
+    id: uuid.UUID
+    specification_id: uuid.UUID
+    sequence_no: int
+    parameter_id: uuid.UUID
+    parameter_code: str
+    parameter_name: str
+    parameter_min_value: Decimal
+    parameter_max_value: Decimal
+    parameter_decimal_places: int
+    reference_value: Decimal | None
+    min_acceptable: Decimal | None
+    max_acceptable: Decimal | None
+    warning_threshold: Decimal | None
+    rejection_threshold: Decimal | None
+    required: bool
+    deduction_policy_id: uuid.UUID | None
+    deduction_policy_code: str | None
+    deduction_policy_version: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class QualitySpecificationView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    code: str
+    spec_version: int
+    description: str | None
+    contract_id: uuid.UUID | None
+    product_id: uuid.UUID | None
+    packaging_policy_id: uuid.UUID | None
+    effective_from: date
+    effective_to: date | None
+    status: str
+    approved_at: datetime | None
+    approved_by_id: uuid.UUID | None
+    activated_at: datetime | None
+    activated_by_id: uuid.UUID | None
+    retired_at: datetime | None
+    retired_by_id: uuid.UUID | None
+    retire_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+    requirement_count: int = 0
+
+
+@dataclass(frozen=True)
+class QualitySpecificationDetailView:
+    specification: QualitySpecificationView
+    requirements: tuple[QualitySpecificationRequirementView, ...]
+
+
+@dataclass(frozen=True)
+class QualityInspectionView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_number: str
+    gate_entry_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    supplier_party_id: uuid.UUID | None
+    product_id: uuid.UUID | None
+    product_variant_id: uuid.UUID | None
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    specification_id: uuid.UUID
+    status: str
+    inspection_date: date
+    inspected_at: datetime
+    recorded_at: datetime
+    inspection_method: str | None
+    designated_sample_id: uuid.UUID | None
+    current_evaluation_id: uuid.UUID | None
+    reinspects_inspection_id: uuid.UUID | None
+    reinspection_reason: str | None
+    superseded_by_inspection_id: uuid.UUID | None
+    superseded_at: datetime | None
+    voided_at: datetime | None
+    voided_by_id: uuid.UUID | None
+    void_reason: str | None
+    finalized_at: datetime | None
+    finalized_by_id: uuid.UUID | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class QualitySampleView:
+    id: uuid.UUID
+    inspection_id: uuid.UUID
+    sequence_no: int
+    collected_at: datetime
+    collected_by_id: uuid.UUID
+    notes: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class QualityObservationView:
+    id: uuid.UUID
+    inspection_id: uuid.UUID
+    sample_id: uuid.UUID
+    parameter_id: uuid.UUID
+    parameter_code: str
+    parameter_name: str
+    sequence_no: int
+    observed_value: Decimal
+    measurement_method: str | None
+    is_active: bool
+    supersedes_observation_id: uuid.UUID | None
+    correction_reason: str | None
+    measured_at: datetime
+    recorded_at: datetime
+    recorded_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class QualityEvaluationDeductionView:
+    id: uuid.UUID
+    evaluation_id: uuid.UUID
+    sequence_no: int
+    rule_key: str
+    policy_id: uuid.UUID
+    policy_code: str
+    policy_version: int
+    policy_type: str
+    parameter_id: uuid.UUID | None
+    calculation_basis: str
+    basis_quantity: Decimal
+    unrounded_amount: str
+    deduction_amount: Decimal
+    explanation: str
+    affects: str
+
+
+@dataclass(frozen=True)
+class QualityEvaluationView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_id: uuid.UUID
+    sequence_no: int
+    specification_id: uuid.UUID
+    physical_net_load: Decimal
+    physical_net_load_unit_code: str
+    total_deduction: Decimal
+    quality_adjusted_quantity: Decimal
+    recommendation: str
+    mandatory_rejection: bool
+    warnings: tuple[str, ...]
+    calculation_version: str
+    inputs: dict[str, object]
+    specification_snapshot: dict[str, object]
+    calculated_at: datetime
+    calculated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class QualityEvaluationDetailView:
+    evaluation: QualityEvaluationView
+    deduction_lines: tuple[QualityEvaluationDeductionView, ...]
+
+
+@dataclass(frozen=True)
+class QualityDecisionView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_id: uuid.UUID
+    evaluation_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    outcome: str
+    calculated_recommendation: str
+    reason: str | None
+    is_override: bool
+    override_reason: str | None
+    override_authorized_by_id: uuid.UUID | None
+    override_authorized_at: datetime | None
+    is_authoritative: bool
+    superseded_at: datetime | None
+    decided_at: datetime
+    decided_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class QualityInspectionDetailView:
+    inspection: QualityInspectionView
+    samples: tuple[QualitySampleView, ...]
+    observations: tuple[QualityObservationView, ...]
+    current_evaluation: QualityEvaluationView | None
+    decision: QualityDecisionView | None

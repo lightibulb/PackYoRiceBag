@@ -6,12 +6,15 @@
   entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
   implemented and CI-green, independent review pending; P3.2 gate entry and
   weighbridge operations implemented (migration 0037) and CI-green on real
-  PostgreSQL, independent review pending; D11 deployment artifacts complete,
-  live HTTPS verification pending deployment.**
-- **Migration head:** **0037** (`0037_procurement_gate_entry_weighbridge.py`).
-- **Permission registry:** **107** capabilities: 100 organization-scoped, 7
-  platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities
-  (gate entries, weighbridge stations/tickets/measurements, operations read).
+  PostgreSQL, independent review pending; P3.3 quality inspection and
+  procurement deductions implemented (migration 0038), CI evidence pending;
+  D11 deployment artifacts complete, live HTTPS verification pending
+  deployment.**
+- **Migration head:** **0038** (`0038_procurement_quality_inspection.py`).
+- **Permission registry:** **119** capabilities: 112 organization-scoped, 7
+  platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities and
+  migration 0038 seeds 12 P3.3 quality capabilities (specifications, inspections,
+  evaluation, decisions, operations read).
 - **Latest full-suite CI evidence:** run `51025806405` on commit `4746ef7` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.2 gate entry and
   weighbridge operations incl. post-audit remediation): 542 unit/architecture,

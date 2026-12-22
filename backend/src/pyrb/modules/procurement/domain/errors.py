@@ -509,9 +509,7 @@ class MissingQualitySpecificationError(AppError):
     status_code = 409
     code = "procurement.missing_quality_specification"
     title = "Quality Specification Missing"
-    safe_detail = (
-        "No eligible approved quality specification could be resolved for this delivery."
-    )
+    safe_detail = "No eligible approved quality specification could be resolved for this delivery."
 
 
 class AmbiguousQualityPolicyError(AppError):
@@ -613,9 +611,7 @@ class ConflictingQualityDecisionError(AppError):
     status_code = 409
     code = "procurement.conflicting_authoritative_decision"
     title = "Conflicting Quality Decision"
-    safe_detail = (
-        "Only one authoritative quality decision may exist for a weighbridge ticket."
-    )
+    safe_detail = "Only one authoritative quality decision may exist for a weighbridge ticket."
 
 
 class OverrideNotAuthorizedError(AppError):

@@ -89,6 +89,16 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "procurement.gate_entry": "SELECT, INSERT, UPDATE",
     "procurement.weighbridge_ticket": "SELECT, INSERT, UPDATE",
     "procurement.weighment_event": "SELECT, INSERT, UPDATE",
+    "procurement.quality_parameter": "SELECT, INSERT, UPDATE",
+    "procurement.deduction_policy": "SELECT, INSERT, UPDATE",
+    "procurement.quality_specification": "SELECT, INSERT, UPDATE",
+    "procurement.quality_specification_requirement": "SELECT, INSERT, UPDATE, DELETE",
+    "procurement.quality_inspection": "SELECT, INSERT, UPDATE",
+    "procurement.quality_sample": "SELECT, INSERT",
+    "procurement.quality_observation": "SELECT, INSERT, UPDATE",
+    "procurement.quality_evaluation": "SELECT, INSERT",
+    "procurement.quality_evaluation_deduction": "SELECT, INSERT",
+    "procurement.quality_decision": "SELECT, INSERT, UPDATE",
     "audit.event": "SELECT, INSERT",
 }
 

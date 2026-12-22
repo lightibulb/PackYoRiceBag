@@ -194,3 +194,36 @@ PROCUREMENT_WEIGHBRIDGE_TICKET_REPLACEMENT_CREATED: Final = (
 PROCUREMENT_WEIGHMENT_RECORDED: Final = "procurement.weighment.recorded"
 PROCUREMENT_WEIGHMENT_REWEIGHED: Final = "procurement.weighment.reweighed"
 PROCUREMENT_WEIGHMENT_SUPERSEDED: Final = "procurement.weighment.superseded"
+
+# --- P3.3: quality specifications, inspections, evaluations, and decisions ---
+PROCUREMENT_QUALITY_PARAMETER_CREATED: Final = "procurement.quality_parameter.created"
+PROCUREMENT_QUALITY_PARAMETER_UPDATED: Final = "procurement.quality_parameter.updated"
+PROCUREMENT_QUALITY_SPECIFICATION_CREATED: Final = "procurement.quality_specification.created"
+PROCUREMENT_QUALITY_SPECIFICATION_REVISED: Final = "procurement.quality_specification.revised"
+PROCUREMENT_QUALITY_SPECIFICATION_APPROVED: Final = "procurement.quality_specification.approved"
+PROCUREMENT_QUALITY_SPECIFICATION_ACTIVATED: Final = "procurement.quality_specification.activated"
+PROCUREMENT_QUALITY_SPECIFICATION_RETIRED: Final = "procurement.quality_specification.retired"
+PROCUREMENT_QUALITY_DEDUCTION_POLICY_CREATED: Final = "procurement.quality_deduction_policy.created"
+PROCUREMENT_QUALITY_DEDUCTION_POLICY_REVISED: Final = "procurement.quality_deduction_policy.revised"
+PROCUREMENT_QUALITY_DEDUCTION_POLICY_APPROVED: Final = (
+    "procurement.quality_deduction_policy.approved"
+)
+PROCUREMENT_QUALITY_DEDUCTION_POLICY_ACTIVATED: Final = (
+    "procurement.quality_deduction_policy.activated"
+)
+PROCUREMENT_QUALITY_DEDUCTION_POLICY_RETIRED: Final = "procurement.quality_deduction_policy.retired"
+PROCUREMENT_QUALITY_INSPECTION_CREATED: Final = "procurement.quality_inspection.created"
+PROCUREMENT_QUALITY_INSPECTION_SUBMITTED_REVIEW: Final = (
+    "procurement.quality_inspection.submitted_for_review"
+)
+PROCUREMENT_QUALITY_INSPECTION_SUPERSEDED: Final = "procurement.quality_inspection.superseded"
+PROCUREMENT_QUALITY_INSPECTION_VOIDED: Final = "procurement.quality_inspection.voided"
+PROCUREMENT_QUALITY_SAMPLE_RECORDED: Final = "procurement.quality_sample.recorded"
+PROCUREMENT_QUALITY_SAMPLE_DESIGNATED: Final = "procurement.quality_sample.designated"
+PROCUREMENT_QUALITY_OBSERVATION_RECORDED: Final = "procurement.quality_observation.recorded"
+PROCUREMENT_QUALITY_OBSERVATION_CORRECTED: Final = "procurement.quality_observation.corrected"
+PROCUREMENT_QUALITY_REINSPECTION_REQUESTED: Final = "procurement.quality_reinspection.requested"
+PROCUREMENT_QUALITY_EVALUATION_GENERATED: Final = "procurement.quality_evaluation.generated"
+PROCUREMENT_QUALITY_DECISION_FINALIZED: Final = "procurement.quality_decision.finalized"
+PROCUREMENT_QUALITY_DECISION_REJECTED: Final = "procurement.quality_decision.rejected"
+PROCUREMENT_QUALITY_OVERRIDE_AUTHORIZED: Final = "procurement.quality_override.authorized"

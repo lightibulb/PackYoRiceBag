@@ -20,11 +20,13 @@ from pyrb.modules.iam import AuthorizationContext
 from pyrb.modules.iam.api import require_permission
 from pyrb.modules.procurement.api import schemas
 from pyrb.modules.procurement.application import permissions as perms
-from pyrb.modules.procurement.application import queries
+from pyrb.modules.procurement.application import quality_queries, queries
 from pyrb.modules.procurement.application.commands import (
     contracts,
     gate_entries,
     purchase_orders,
+    quality_inspections,
+    quality_specifications,
     stations,
     tickets,
 )
@@ -1185,3 +1187,1262 @@ def void_ticket(
         idempotency_key=idempotency_key,
     )
     return _ticket_response(queries._ticket_view(row))
+
+
+# --- P3.3: quality parameters, specifications, policies, inspections -------------
+
+
+def _decimal_str(value: Decimal | None) -> str | None:
+    return None if value is None else format(value, "f")
+
+
+def _qparam_response(
+    view: quality_queries.QualityParameterView,
+) -> schemas.QualityParameterResponse:
+    return schemas.QualityParameterResponse(
+        **{
+            **view.__dict__,
+            "min_value": format(view.min_value, "f"),
+            "max_value": format(view.max_value, "f"),
+        }
+    )
+
+
+def _qpolicy_response(view: quality_queries.DeductionPolicyView) -> schemas.DeductionPolicyResponse:
+    return schemas.DeductionPolicyResponse(
+        **{
+            **view.__dict__,
+            "reference_value": _decimal_str(view.reference_value),
+            "fixed_mass_kg": _decimal_str(view.fixed_mass_kg),
+            "tare_per_package_kg": _decimal_str(view.tare_per_package_kg),
+        }
+    )
+
+
+def _qrequirement_response(
+    view: quality_queries.QualitySpecificationRequirementView,
+) -> schemas.QualityRequirementResponse:
+    return schemas.QualityRequirementResponse(
+        **{
+            **view.__dict__,
+            "parameter_min_value": format(view.parameter_min_value, "f"),
+            "parameter_max_value": format(view.parameter_max_value, "f"),
+            "reference_value": _decimal_str(view.reference_value),
+            "min_acceptable": _decimal_str(view.min_acceptable),
+            "max_acceptable": _decimal_str(view.max_acceptable),
+            "warning_threshold": _decimal_str(view.warning_threshold),
+            "rejection_threshold": _decimal_str(view.rejection_threshold),
+        }
+    )
+
+
+def _qspec_response(
+    view: quality_queries.QualitySpecificationView,
+) -> schemas.QualitySpecificationResponse:
+    return schemas.QualitySpecificationResponse(**view.__dict__)
+
+
+def _qspec_detail_response(
+    view: quality_queries.QualitySpecificationDetailView,
+) -> schemas.QualitySpecificationDetailResponse:
+    return schemas.QualitySpecificationDetailResponse(
+        specification=_qspec_response(view.specification),
+        requirements=[_qrequirement_response(item) for item in view.requirements],
+    )
+
+
+def _qinsp_response(
+    view: quality_queries.QualityInspectionView,
+) -> schemas.QualityInspectionResponse:
+    return schemas.QualityInspectionResponse(**view.__dict__)
+
+
+def _qsample_response(view: quality_queries.QualitySampleView) -> schemas.QualitySampleResponse:
+    return schemas.QualitySampleResponse(**view.__dict__)
+
+
+def _qobs_response(
+    view: quality_queries.QualityObservationView,
+) -> schemas.QualityObservationResponse:
+    return schemas.QualityObservationResponse(
+        **{
+            **view.__dict__,
+            "observed_value": format(view.observed_value, "f"),
+        }
+    )
+
+
+def _qline_response(
+    view: quality_queries.QualityEvaluationDeductionView,
+) -> schemas.QualityEvaluationDeductionResponse:
+    return schemas.QualityEvaluationDeductionResponse(
+        **{
+            **view.__dict__,
+            "basis_quantity": format(view.basis_quantity, "f"),
+            "deduction_amount": format(view.deduction_amount, "f"),
+        }
+    )
+
+
+def _qeval_response(
+    view: quality_queries.QualityEvaluationView,
+) -> schemas.QualityEvaluationResponse:
+    return schemas.QualityEvaluationResponse(
+        **{
+            **view.__dict__,
+            "physical_net_load": format(view.physical_net_load, "f"),
+            "total_deduction": format(view.total_deduction, "f"),
+            "quality_adjusted_quantity": format(view.quality_adjusted_quantity, "f"),
+            "warnings": list(view.warnings),
+        }
+    )
+
+
+def _qeval_detail_response(
+    view: quality_queries.QualityEvaluationDetailView,
+) -> schemas.QualityEvaluationDetailResponse:
+    return schemas.QualityEvaluationDetailResponse(
+        evaluation=_qeval_response(view.evaluation),
+        deduction_lines=[_qline_response(item) for item in view.deduction_lines],
+    )
+
+
+def _qdecision_response(
+    view: quality_queries.QualityDecisionView,
+) -> schemas.QualityDecisionResponse:
+    return schemas.QualityDecisionResponse(**view.__dict__)
+
+
+# --- Quality parameters -----------------------------------------------------
+
+
+@router.post(
+    "/quality-parameters",
+    response_model=schemas.QualityParameterResponse,
+    status_code=201,
+)
+def create_quality_parameter(
+    body: schemas.QualityParameterCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.QualityParameterResponse:
+    row = quality_specifications.handle_create_parameter(
+        session,
+        context,
+        code=body.code,
+        name=body.name,
+        description=body.description,
+        min_value=body.min_value,
+        max_value=body.max_value,
+        decimal_places=body.decimal_places,
+        measurement_method=body.measurement_method,
+    )
+    return _qparam_response(quality_queries.parameter_view(row))
+
+
+@router.get("/quality-parameters", response_model=list[schemas.QualityParameterResponse])
+def list_quality_parameters(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+    is_active: bool | None = None,
+    code: str | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityParameterResponse]:
+    views = quality_queries.list_parameters(
+        session,
+        context.org_id,
+        is_active=is_active,
+        code=code,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qparam_response(view) for view in views]
+
+
+@router.get(
+    "/quality-parameters/{parameter_id}",
+    response_model=schemas.QualityParameterResponse,
+)
+def get_quality_parameter(
+    parameter_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+) -> schemas.QualityParameterResponse:
+    return _qparam_response(quality_queries.get_parameter(session, parameter_id, context.org_id))
+
+
+@router.patch(
+    "/quality-parameters/{parameter_id}",
+    response_model=schemas.QualityParameterResponse,
+)
+def update_quality_parameter(
+    parameter_id: uuid.UUID,
+    body: schemas.QualityParameterUpdateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.QualityParameterResponse:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    row = quality_specifications.handle_update_parameter(
+        session, context, parameter_id=parameter_id, changes=changes
+    )
+    return _qparam_response(quality_queries.parameter_view(row))
+
+
+# --- Quality deduction policies ---------------------------------------------
+
+
+@router.post(
+    "/quality-deduction-policies",
+    response_model=schemas.DeductionPolicyResponse,
+    status_code=201,
+)
+def create_deduction_policy(
+    body: schemas.DeductionPolicyCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.DeductionPolicyResponse:
+    row = quality_specifications.handle_create_policy(
+        session,
+        context,
+        code=body.code,
+        policy_type=body.policy_type,
+        calculation_basis=body.calculation_basis,
+        effective_from=body.effective_from,
+        effective_to=body.effective_to,
+        branch_id=body.branch_id,
+        parameter_id=body.parameter_id,
+        reference_value=body.reference_value,
+        fixed_mass_kg=body.fixed_mass_kg,
+        tare_per_package_kg=body.tare_per_package_kg,
+        rounding_scale=body.rounding_scale,
+        affects=body.affects,
+        description=body.description,
+    )
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+@router.get(
+    "/quality-deduction-policies",
+    response_model=list[schemas.DeductionPolicyResponse],
+)
+def list_deduction_policies(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+    status: str | None = None,
+    statuses: Statuses = None,
+    policy_type: str | None = None,
+    parameter_id: uuid.UUID | None = None,
+    code: str | None = None,
+    branch_id: uuid.UUID | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.DeductionPolicyResponse]:
+    views = quality_queries.list_policies(
+        session,
+        context.org_id,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        policy_type=policy_type,
+        parameter_id=parameter_id,
+        code=code,
+        branch_id=branch_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qpolicy_response(view) for view in views]
+
+
+@router.get(
+    "/quality-deduction-policies/{policy_id}",
+    response_model=schemas.DeductionPolicyResponse,
+)
+def get_deduction_policy(
+    policy_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+) -> schemas.DeductionPolicyResponse:
+    return _qpolicy_response(quality_queries.get_policy(session, policy_id, context.org_id))
+
+
+@router.patch(
+    "/quality-deduction-policies/{policy_id}",
+    response_model=schemas.DeductionPolicyResponse,
+)
+def update_deduction_policy(
+    policy_id: uuid.UUID,
+    body: schemas.DeductionPolicyUpdateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.DeductionPolicyResponse:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    row = quality_specifications.handle_update_policy(
+        session,
+        context,
+        policy_id=policy_id,
+        changes=changes,
+        expected_version=expected_version,
+    )
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+@router.post(
+    "/quality-deduction-policies/{policy_id}/new-version",
+    response_model=schemas.DeductionPolicyResponse,
+    status_code=201,
+)
+def new_deduction_policy_version(
+    policy_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.DeductionPolicyResponse:
+    row = quality_specifications.handle_new_policy_version(session, context, policy_id=policy_id)
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+@router.post(
+    "/quality-deduction-policies/{policy_id}/approve",
+    response_model=schemas.DeductionPolicyResponse,
+)
+def approve_deduction_policy(
+    policy_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.DeductionPolicyResponse:
+    row = quality_specifications.handle_transition_policy(
+        session,
+        context,
+        policy_id=policy_id,
+        target="approved",
+        expected_version=expected_version,
+    )
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+@router.post(
+    "/quality-deduction-policies/{policy_id}/activate",
+    response_model=schemas.DeductionPolicyResponse,
+)
+def activate_deduction_policy(
+    policy_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.DeductionPolicyResponse:
+    row = quality_specifications.handle_transition_policy(
+        session,
+        context,
+        policy_id=policy_id,
+        target="active",
+        expected_version=expected_version,
+    )
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+@router.post(
+    "/quality-deduction-policies/{policy_id}/retire",
+    response_model=schemas.DeductionPolicyResponse,
+)
+def retire_deduction_policy(
+    policy_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.DeductionPolicyResponse:
+    row = quality_specifications.handle_transition_policy(
+        session,
+        context,
+        policy_id=policy_id,
+        target="retired",
+        reason=body.reason,
+        expected_version=expected_version,
+    )
+    return _qpolicy_response(quality_queries.policy_view(row))
+
+
+# --- Quality specifications -------------------------------------------------
+
+
+@router.post(
+    "/quality-specifications",
+    response_model=schemas.QualitySpecificationDetailResponse,
+    status_code=201,
+)
+def create_quality_specification(
+    body: schemas.QualitySpecificationCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.QualitySpecificationDetailResponse:
+    row = quality_specifications.handle_create_specification(
+        session,
+        context,
+        code=body.code,
+        effective_from=body.effective_from,
+        effective_to=body.effective_to,
+        branch_id=body.branch_id,
+        description=body.description,
+        contract_id=body.contract_id,
+        product_id=body.product_id,
+        packaging_policy_id=body.packaging_policy_id,
+        requirements=[item.model_dump() for item in body.requirements],
+    )
+    return _qspec_detail_response(
+        quality_queries.specification_detail_view(session, row, context.org_id)
+    )
+
+
+@router.get(
+    "/quality-specifications",
+    response_model=list[schemas.QualitySpecificationResponse],
+)
+def list_quality_specifications(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+    status: str | None = None,
+    statuses: Statuses = None,
+    code: str | None = None,
+    contract_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+    branch_id: uuid.UUID | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualitySpecificationResponse]:
+    views = quality_queries.list_specifications(
+        session,
+        context.org_id,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        code=code,
+        contract_id=contract_id,
+        product_id=product_id,
+        branch_id=branch_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qspec_response(view) for view in views]
+
+
+@router.get(
+    "/quality-specifications/{specification_id}",
+    response_model=schemas.QualitySpecificationDetailResponse,
+)
+def get_quality_specification(
+    specification_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_READ)),
+    ],
+) -> schemas.QualitySpecificationDetailResponse:
+    return _qspec_detail_response(
+        quality_queries.get_specification_detail(session, specification_id, context.org_id)
+    )
+
+
+@router.patch(
+    "/quality-specifications/{specification_id}",
+    response_model=schemas.QualitySpecificationDetailResponse,
+)
+def update_quality_specification(
+    specification_id: uuid.UUID,
+    body: schemas.QualitySpecificationUpdateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualitySpecificationDetailResponse:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    row = quality_specifications.handle_update_specification(
+        session,
+        context,
+        specification_id=specification_id,
+        changes=changes,
+        expected_version=expected_version,
+    )
+    return _qspec_detail_response(
+        quality_queries.specification_detail_view(session, row, context.org_id)
+    )
+
+
+@router.post(
+    "/quality-specifications/{specification_id}/requirements",
+    response_model=schemas.QualityRequirementResponse,
+    status_code=201,
+)
+def add_quality_requirement(
+    specification_id: uuid.UUID,
+    body: schemas.QualityRequirementCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualityRequirementResponse:
+    row = quality_specifications.handle_add_requirement(
+        session,
+        context,
+        specification_id=specification_id,
+        data=body.model_dump(),
+        expected_version=expected_version,
+    )
+    detail = quality_queries.get_specification_detail(session, specification_id, context.org_id)
+    view = next(item for item in detail.requirements if item.id == row.id)
+    return _qrequirement_response(view)
+
+
+@router.patch(
+    "/quality-specifications/{specification_id}/requirements/{requirement_id}",
+    response_model=schemas.QualityRequirementResponse,
+)
+def update_quality_requirement(
+    specification_id: uuid.UUID,
+    requirement_id: uuid.UUID,
+    body: schemas.QualityRequirementUpdateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualityRequirementResponse:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    row = quality_specifications.handle_update_requirement(
+        session,
+        context,
+        specification_id=specification_id,
+        requirement_id=requirement_id,
+        changes=changes,
+        expected_version=expected_version,
+    )
+    detail = quality_queries.get_specification_detail(session, specification_id, context.org_id)
+    view = next(item for item in detail.requirements if item.id == row.id)
+    return _qrequirement_response(view)
+
+
+@router.delete(
+    "/quality-specifications/{specification_id}/requirements/{requirement_id}",
+    status_code=204,
+)
+def delete_quality_requirement(
+    specification_id: uuid.UUID,
+    requirement_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+    expected_version: int | None = None,
+) -> None:
+    quality_specifications.handle_delete_requirement(
+        session,
+        context,
+        specification_id=specification_id,
+        requirement_id=requirement_id,
+        expected_version=expected_version,
+    )
+
+
+@router.post(
+    "/quality-specifications/{specification_id}/new-version",
+    response_model=schemas.QualitySpecificationDetailResponse,
+    status_code=201,
+)
+def new_quality_specification_version(
+    specification_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_MANAGE)),
+    ],
+) -> schemas.QualitySpecificationDetailResponse:
+    row = quality_specifications.handle_new_specification_version(
+        session, context, specification_id=specification_id
+    )
+    return _qspec_detail_response(
+        quality_queries.specification_detail_view(session, row, context.org_id)
+    )
+
+
+@router.post(
+    "/quality-specifications/{specification_id}/approve",
+    response_model=schemas.QualitySpecificationResponse,
+)
+def approve_quality_specification(
+    specification_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualitySpecificationResponse:
+    row = quality_specifications.handle_transition_specification(
+        session,
+        context,
+        specification_id=specification_id,
+        target="approved",
+        expected_version=expected_version,
+    )
+    return _qspec_response(quality_queries.get_specification(session, row.id, context.org_id))
+
+
+@router.post(
+    "/quality-specifications/{specification_id}/activate",
+    response_model=schemas.QualitySpecificationResponse,
+)
+def activate_quality_specification(
+    specification_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualitySpecificationResponse:
+    row = quality_specifications.handle_transition_specification(
+        session,
+        context,
+        specification_id=specification_id,
+        target="active",
+        expected_version=expected_version,
+    )
+    return _qspec_response(quality_queries.get_specification(session, row.id, context.org_id))
+
+
+@router.post(
+    "/quality-specifications/{specification_id}/retire",
+    response_model=schemas.QualitySpecificationResponse,
+)
+def retire_quality_specification(
+    specification_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_SPECIFICATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualitySpecificationResponse:
+    row = quality_specifications.handle_transition_specification(
+        session,
+        context,
+        specification_id=specification_id,
+        target="retired",
+        reason=body.reason,
+        expected_version=expected_version,
+    )
+    return _qspec_response(quality_queries.get_specification(session, row.id, context.org_id))
+
+
+# --- Quality inspections, samples, observations, evaluations, decisions -------
+
+
+@router.post(
+    "/quality-inspections",
+    response_model=schemas.QualityInspectionResponse,
+    status_code=201,
+)
+def create_quality_inspection(
+    body: schemas.QualityInspectionCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_CREATE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityInspectionResponse:
+    row = quality_inspections.handle_create_inspection(
+        session,
+        context,
+        weighbridge_ticket_id=body.weighbridge_ticket_id,
+        specification_id=body.specification_id,
+        inspection_date=body.inspection_date,
+        inspected_at=body.inspected_at,
+        inspection_method=body.inspection_method,
+        supplier_party_id=body.supplier_party_id,
+        product_id=body.product_id,
+        product_variant_id=body.product_variant_id,
+        idempotency_key=idempotency_key,
+    )
+    return _qinsp_response(quality_queries.inspection_view(row))
+
+
+@router.get(
+    "/quality-inspections",
+    response_model=list[schemas.QualityInspectionResponse],
+)
+def list_quality_inspections(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    gate_entry_id: uuid.UUID | None = None,
+    weighbridge_ticket_id: uuid.UUID | None = None,
+    inspection_number: str | None = None,
+    specification_id: uuid.UUID | None = None,
+    status: str | None = None,
+    statuses: Statuses = None,
+    decision_outcome: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityInspectionResponse]:
+    views = quality_queries.list_inspections(
+        session,
+        context.org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        product_id=product_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        gate_entry_id=gate_entry_id,
+        weighbridge_ticket_id=weighbridge_ticket_id,
+        inspection_number=inspection_number,
+        specification_id=specification_id,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        decision_outcome=decision_outcome,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qinsp_response(view) for view in views]
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}",
+    response_model=schemas.QualityInspectionResponse,
+)
+def get_quality_inspection(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+) -> schemas.QualityInspectionResponse:
+    return _qinsp_response(quality_queries.get_inspection(session, inspection_id, context.org_id))
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/detail",
+    response_model=schemas.QualityInspectionDetailResponse,
+)
+def get_quality_inspection_detail(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+    sample_limit: Limit = 50,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> schemas.QualityInspectionDetailResponse:
+    detail = quality_queries.get_inspection_detail(
+        session,
+        inspection_id,
+        context.org_id,
+        sample_limit=sample_limit,
+        observation_limit=limit,
+        observation_offset=offset,
+    )
+    return schemas.QualityInspectionDetailResponse(
+        inspection=_qinsp_response(detail.inspection),
+        samples=[_qsample_response(item) for item in detail.samples],
+        observations=[_qobs_response(item) for item in detail.observations],
+        current_evaluation=None
+        if detail.current_evaluation is None
+        else _qeval_response(detail.current_evaluation),
+        decision=None if detail.decision is None else _qdecision_response(detail.decision),
+    )
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/samples",
+    response_model=schemas.QualitySampleResponse,
+    status_code=201,
+)
+def record_quality_sample(
+    inspection_id: uuid.UUID,
+    body: schemas.QualitySampleCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_RECORD)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualitySampleResponse:
+    row = quality_inspections.handle_record_sample(
+        session,
+        context,
+        inspection_id=inspection_id,
+        collected_at=body.collected_at,
+        notes=body.notes,
+        idempotency_key=idempotency_key,
+    )
+    return _qsample_response(quality_queries.sample_view(row))
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/samples",
+    response_model=list[schemas.QualitySampleResponse],
+)
+def list_quality_samples(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualitySampleResponse]:
+    views = quality_queries.list_samples(
+        session, inspection_id, context.org_id, limit=limit, offset=offset
+    )
+    return [_qsample_response(view) for view in views]
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/designated-sample",
+    response_model=schemas.QualityInspectionResponse,
+)
+def designate_quality_sample(
+    inspection_id: uuid.UUID,
+    body: schemas.DesignateSampleRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_RECORD)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.QualityInspectionResponse:
+    row = quality_inspections.handle_designate_sample(
+        session,
+        context,
+        inspection_id=inspection_id,
+        sample_id=body.sample_id,
+        reason=body.reason,
+        expected_version=expected_version,
+    )
+    return _qinsp_response(quality_queries.inspection_view(row))
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/observations",
+    response_model=schemas.QualityObservationResponse,
+    status_code=201,
+)
+def record_quality_observation(
+    inspection_id: uuid.UUID,
+    body: schemas.QualityObservationCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_RECORD)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityObservationResponse:
+    row = quality_inspections.handle_record_observation(
+        session,
+        context,
+        inspection_id=inspection_id,
+        sample_id=body.sample_id,
+        parameter_id=body.parameter_id,
+        value=body.value,
+        measured_at=body.measured_at,
+        measurement_method=body.measurement_method,
+        idempotency_key=idempotency_key,
+    )
+    return _qobs_response(
+        quality_queries.get_observation(session, inspection_id, row.id, context.org_id)
+    )
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/observations",
+    response_model=list[schemas.QualityObservationResponse],
+)
+def list_quality_observations(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+    parameter_id: uuid.UUID | None = None,
+    sample_id: uuid.UUID | None = None,
+    is_active: bool | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityObservationResponse]:
+    views = quality_queries.list_observations(
+        session,
+        inspection_id,
+        context.org_id,
+        parameter_id=parameter_id,
+        sample_id=sample_id,
+        is_active=is_active,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qobs_response(view) for view in views]
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/observations/{observation_id}/correct",
+    response_model=schemas.QualityObservationResponse,
+    status_code=201,
+)
+def correct_quality_observation(
+    inspection_id: uuid.UUID,
+    observation_id: uuid.UUID,
+    body: schemas.QualityObservationCorrectRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_RECORD)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityObservationResponse:
+    row = quality_inspections.handle_correct_observation(
+        session,
+        context,
+        inspection_id=inspection_id,
+        observation_id=observation_id,
+        value=body.value,
+        reason=body.reason,
+        measured_at=body.measured_at,
+        measurement_method=body.measurement_method,
+        idempotency_key=idempotency_key,
+    )
+    return _qobs_response(
+        quality_queries.get_observation(session, inspection_id, row.id, context.org_id)
+    )
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/evaluate",
+    response_model=schemas.QualityEvaluationDetailResponse,
+    status_code=201,
+)
+def evaluate_quality_inspection(
+    inspection_id: uuid.UUID,
+    body: schemas.QualityEvaluateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_EVALUATE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityEvaluationDetailResponse:
+    row = quality_inspections.handle_evaluate(
+        session,
+        context,
+        inspection_id=inspection_id,
+        packaging_quantity=body.packaging_quantity,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _qeval_detail_response(
+        quality_queries.get_evaluation(session, inspection_id, row.id, context.org_id)
+    )
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/evaluation",
+    response_model=schemas.QualityEvaluationDetailResponse,
+)
+def get_current_quality_evaluation(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+) -> schemas.QualityEvaluationDetailResponse:
+    return _qeval_detail_response(
+        quality_queries.get_current_evaluation(session, inspection_id, context.org_id)
+    )
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/evaluations",
+    response_model=list[schemas.QualityEvaluationResponse],
+)
+def list_quality_evaluations(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityEvaluationResponse]:
+    views = quality_queries.list_evaluations(
+        session, inspection_id, context.org_id, limit=limit, offset=offset
+    )
+    return [_qeval_response(view) for view in views]
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/evaluations/{evaluation_id}",
+    response_model=schemas.QualityEvaluationDetailResponse,
+)
+def get_quality_evaluation(
+    inspection_id: uuid.UUID,
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+) -> schemas.QualityEvaluationDetailResponse:
+    return _qeval_detail_response(
+        quality_queries.get_evaluation(session, inspection_id, evaluation_id, context.org_id)
+    )
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/submit-review",
+    response_model=schemas.QualityInspectionResponse,
+)
+def submit_quality_inspection_review(
+    inspection_id: uuid.UUID,
+    body: schemas.QualitySubmitReviewRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_EVALUATE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityInspectionResponse:
+    row = quality_inspections.handle_submit_review(
+        session,
+        context,
+        inspection_id=inspection_id,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _qinsp_response(quality_queries.inspection_view(row))
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/finalize",
+    response_model=schemas.QualityDecisionResponse,
+    status_code=201,
+)
+def finalize_quality_decision(
+    inspection_id: uuid.UUID,
+    body: schemas.QualityFinalizeDecisionRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_FINALIZE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityDecisionResponse:
+    row = quality_inspections.handle_finalize_decision(
+        session,
+        context,
+        inspection_id=inspection_id,
+        outcome=body.outcome,
+        reason=body.reason,
+        override_reason=body.override_reason,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _qdecision_response(quality_queries.decision_view(row))
+
+
+@router.get(
+    "/quality-inspections/{inspection_id}/decision",
+    response_model=schemas.QualityDecisionResponse,
+)
+def get_quality_decision(
+    inspection_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_READ)),
+    ],
+) -> schemas.QualityDecisionResponse:
+    return _qdecision_response(quality_queries.get_decision(session, inspection_id, context.org_id))
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/reinspect",
+    response_model=schemas.QualityInspectionResponse,
+    status_code=201,
+)
+def request_quality_reinspection(
+    inspection_id: uuid.UUID,
+    body: schemas.QualityReinspectRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_REINSPECT)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityInspectionResponse:
+    row = quality_inspections.handle_reinspect(
+        session,
+        context,
+        inspection_id=inspection_id,
+        reason=body.reason,
+        idempotency_key=idempotency_key,
+    )
+    return _qinsp_response(quality_queries.inspection_view(row))
+
+
+@router.post(
+    "/quality-inspections/{inspection_id}/void",
+    response_model=schemas.QualityInspectionResponse,
+)
+def void_quality_inspection(
+    inspection_id: uuid.UUID,
+    body: schemas.QualityVoidInspectionRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_INSPECTIONS_VOID)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.QualityInspectionResponse:
+    row = quality_inspections.handle_void_inspection(
+        session,
+        context,
+        inspection_id=inspection_id,
+        reason=body.reason,
+        idempotency_key=idempotency_key,
+    )
+    return _qinsp_response(quality_queries.inspection_view(row))
+
+
+# --- Bounded quality operational queries ------------------------------------
+
+
+@router.get(
+    "/quality-operations/inspections",
+    response_model=list[schemas.QualityInspectionResponse],
+)
+def list_quality_operational_inspections(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_OPERATIONS_READ)),
+    ],
+    view: str,
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityInspectionResponse]:
+    views = quality_queries.list_operational_inspections(
+        session,
+        context.org_id,
+        view=view,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        product_id=product_id,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qinsp_response(item) for item in views]
+
+
+@router.get(
+    "/quality-operations/decisions",
+    response_model=list[schemas.QualityDecisionResponse],
+)
+def list_quality_operational_decisions(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.QUALITY_OPERATIONS_READ)),
+    ],
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+    outcome: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.QualityDecisionResponse]:
+    views = quality_queries.list_operational_decisions(
+        session,
+        context.org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        product_id=product_id,
+        outcome=outcome,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_qdecision_response(item) for item in views]

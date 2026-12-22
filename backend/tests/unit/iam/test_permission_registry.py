@@ -103,6 +103,18 @@ EXPECTED_ORG_CODES = frozenset(
         "procurement:weighbridge_tickets.finalize",
         "procurement:weighbridge_tickets.void",
         "procurement:operations.read",
+        "procurement:quality_specifications.read",
+        "procurement:quality_specifications.manage",
+        "procurement:quality_specifications.approve",
+        "procurement:quality_inspections.read",
+        "procurement:quality_inspections.create",
+        "procurement:quality_inspections.record",
+        "procurement:quality_inspections.evaluate",
+        "procurement:quality_inspections.finalize",
+        "procurement:quality_inspections.override",
+        "procurement:quality_inspections.reinspect",
+        "procurement:quality_inspections.void",
+        "procurement:quality_operations.read",
     }
 )
 

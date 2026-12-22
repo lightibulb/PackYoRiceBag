@@ -488,3 +488,406 @@ class TicketDetailResponse(BaseModel):
 
 GateEntryDetailResponse.model_rebuild()
 TicketDetailResponse.model_rebuild()
+
+
+# --- P3.3: quality specification, inspection, evaluation, and decision schemas ---
+
+
+class QualityParameterCreateRequest(_StrictRequest):
+    code: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    min_value: str = "0"
+    max_value: str = "100"
+    decimal_places: int = Field(default=6, ge=0, le=6)
+    measurement_method: str | None = Field(default=None, max_length=64)
+
+
+class QualityParameterUpdateRequest(_StrictRequest):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    measurement_method: str | None = Field(default=None, max_length=64)
+    is_active: bool | None = None
+
+
+class QualityParameterResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    code: str
+    name: str
+    description: str | None
+    value_kind: str
+    min_value: str
+    max_value: str
+    decimal_places: int
+    measurement_method: str | None
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+class DeductionPolicyCreateRequest(_StrictRequest):
+    code: str = Field(min_length=1, max_length=40)
+    policy_type: str
+    calculation_basis: str
+    effective_from: date
+    effective_to: date | None = None
+    branch_id: uuid.UUID | None = None
+    parameter_id: uuid.UUID | None = None
+    reference_value: str | None = None
+    fixed_mass_kg: str | None = None
+    tare_per_package_kg: str | None = None
+    rounding_scale: int = Field(default=12, ge=0, le=12)
+    affects: str = "commercial_quantity"
+    description: str | None = None
+
+
+class DeductionPolicyUpdateRequest(_StrictRequest):
+    branch_id: uuid.UUID | None = None
+    description: str | None = None
+    policy_type: str | None = None
+    parameter_id: uuid.UUID | None = None
+    reference_value: str | None = None
+    calculation_basis: str | None = None
+    fixed_mass_kg: str | None = None
+    tare_per_package_kg: str | None = None
+    rounding_scale: int | None = Field(default=None, ge=0, le=12)
+    affects: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+
+
+class DeductionPolicyResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    code: str
+    policy_version: int
+    description: str | None
+    policy_type: str
+    parameter_id: uuid.UUID | None
+    reference_value: str | None
+    calculation_basis: str
+    fixed_mass_kg: str | None
+    tare_per_package_kg: str | None
+    rounding_scale: int
+    rounding_mode: str
+    affects: str
+    effective_from: date
+    effective_to: date | None
+    status: str
+    approved_at: datetime | None
+    approved_by_id: uuid.UUID | None
+    activated_at: datetime | None
+    activated_by_id: uuid.UUID | None
+    retired_at: datetime | None
+    retired_by_id: uuid.UUID | None
+    retire_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+class QualityRequirementCreateRequest(_StrictRequest):
+    parameter_id: uuid.UUID
+    reference_value: str | None = None
+    min_acceptable: str | None = None
+    max_acceptable: str | None = None
+    warning_threshold: str | None = None
+    rejection_threshold: str | None = None
+    required: bool = True
+    deduction_policy_id: uuid.UUID | None = None
+
+
+class QualityRequirementUpdateRequest(_StrictRequest):
+    parameter_id: uuid.UUID | None = None
+    reference_value: str | None = None
+    min_acceptable: str | None = None
+    max_acceptable: str | None = None
+    warning_threshold: str | None = None
+    rejection_threshold: str | None = None
+    required: bool | None = None
+    deduction_policy_id: uuid.UUID | None = None
+
+
+class QualityRequirementResponse(BaseModel):
+    id: uuid.UUID
+    specification_id: uuid.UUID
+    sequence_no: int
+    parameter_id: uuid.UUID
+    parameter_code: str
+    parameter_name: str
+    parameter_min_value: str
+    parameter_max_value: str
+    parameter_decimal_places: int
+    reference_value: str | None
+    min_acceptable: str | None
+    max_acceptable: str | None
+    warning_threshold: str | None
+    rejection_threshold: str | None
+    required: bool
+    deduction_policy_id: uuid.UUID | None
+    deduction_policy_code: str | None
+    deduction_policy_version: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class QualitySpecificationCreateRequest(_StrictRequest):
+    code: str = Field(min_length=1, max_length=40)
+    effective_from: date
+    effective_to: date | None = None
+    branch_id: uuid.UUID | None = None
+    description: str | None = None
+    contract_id: uuid.UUID | None = None
+    product_id: uuid.UUID | None = None
+    packaging_policy_id: uuid.UUID | None = None
+    requirements: list[QualityRequirementCreateRequest] = []
+
+
+class QualitySpecificationUpdateRequest(_StrictRequest):
+    branch_id: uuid.UUID | None = None
+    description: str | None = None
+    contract_id: uuid.UUID | None = None
+    product_id: uuid.UUID | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    packaging_policy_id: uuid.UUID | None = None
+
+
+class QualitySpecificationResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    code: str
+    spec_version: int
+    description: str | None
+    contract_id: uuid.UUID | None
+    product_id: uuid.UUID | None
+    packaging_policy_id: uuid.UUID | None
+    effective_from: date
+    effective_to: date | None
+    status: str
+    approved_at: datetime | None
+    approved_by_id: uuid.UUID | None
+    activated_at: datetime | None
+    activated_by_id: uuid.UUID | None
+    retired_at: datetime | None
+    retired_by_id: uuid.UUID | None
+    retire_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+    requirement_count: int
+
+
+class QualitySpecificationDetailResponse(BaseModel):
+    specification: QualitySpecificationResponse
+    requirements: list[QualityRequirementResponse] = []
+
+
+class RequiredReasonRequest(_StrictRequest):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class QualityInspectionCreateRequest(_StrictRequest):
+    weighbridge_ticket_id: uuid.UUID
+    specification_id: uuid.UUID | None = None
+    inspection_date: date | None = None
+    inspected_at: datetime | None = None
+    inspection_method: str | None = Field(default=None, max_length=64)
+    supplier_party_id: uuid.UUID | None = None
+    product_id: uuid.UUID | None = None
+    product_variant_id: uuid.UUID | None = None
+
+
+class QualitySampleCreateRequest(_StrictRequest):
+    collected_at: datetime | None = None
+    notes: str | None = None
+
+
+class DesignateSampleRequest(_StrictRequest):
+    sample_id: uuid.UUID
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class QualityObservationCreateRequest(_StrictRequest):
+    sample_id: uuid.UUID
+    parameter_id: uuid.UUID
+    value: str
+    measured_at: datetime | None = None
+    measurement_method: str | None = Field(default=None, max_length=64)
+
+
+class QualityObservationCorrectRequest(_StrictRequest):
+    value: str
+    reason: str = Field(min_length=1, max_length=2000)
+    measured_at: datetime | None = None
+    measurement_method: str | None = Field(default=None, max_length=64)
+
+
+class QualityEvaluateRequest(_StrictRequest):
+    packaging_quantity: int | None = Field(default=None, ge=1, le=1_000_000)
+    expected_version: int | None = None
+
+
+class QualitySubmitReviewRequest(_StrictRequest):
+    expected_version: int | None = None
+
+
+class QualityFinalizeDecisionRequest(_StrictRequest):
+    outcome: str
+    reason: str | None = Field(default=None, max_length=2000)
+    override_reason: str | None = Field(default=None, max_length=2000)
+    expected_version: int | None = None
+
+
+class QualityReinspectRequest(_StrictRequest):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class QualityVoidInspectionRequest(_StrictRequest):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class QualityInspectionResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_number: str
+    gate_entry_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    supplier_party_id: uuid.UUID | None
+    product_id: uuid.UUID | None
+    product_variant_id: uuid.UUID | None
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    specification_id: uuid.UUID
+    status: str
+    inspection_date: date
+    inspected_at: datetime
+    recorded_at: datetime
+    inspection_method: str | None
+    designated_sample_id: uuid.UUID | None
+    current_evaluation_id: uuid.UUID | None
+    reinspects_inspection_id: uuid.UUID | None
+    reinspection_reason: str | None
+    superseded_by_inspection_id: uuid.UUID | None
+    superseded_at: datetime | None
+    voided_at: datetime | None
+    voided_by_id: uuid.UUID | None
+    void_reason: str | None
+    finalized_at: datetime | None
+    finalized_by_id: uuid.UUID | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+class QualitySampleResponse(BaseModel):
+    id: uuid.UUID
+    inspection_id: uuid.UUID
+    sequence_no: int
+    collected_at: datetime
+    collected_by_id: uuid.UUID
+    notes: str | None
+    created_at: datetime
+
+
+class QualityObservationResponse(BaseModel):
+    id: uuid.UUID
+    inspection_id: uuid.UUID
+    sample_id: uuid.UUID
+    parameter_id: uuid.UUID
+    parameter_code: str
+    parameter_name: str
+    sequence_no: int
+    observed_value: str
+    measurement_method: str | None
+    is_active: bool
+    supersedes_observation_id: uuid.UUID | None
+    correction_reason: str | None
+    measured_at: datetime
+    recorded_at: datetime
+    recorded_by_id: uuid.UUID
+
+
+class QualityEvaluationDeductionResponse(BaseModel):
+    id: uuid.UUID
+    evaluation_id: uuid.UUID
+    sequence_no: int
+    rule_key: str
+    policy_id: uuid.UUID
+    policy_code: str
+    policy_version: int
+    policy_type: str
+    parameter_id: uuid.UUID | None
+    calculation_basis: str
+    basis_quantity: str
+    unrounded_amount: str
+    deduction_amount: str
+    explanation: str
+    affects: str
+
+
+class QualityEvaluationResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_id: uuid.UUID
+    sequence_no: int
+    specification_id: uuid.UUID
+    physical_net_load: str
+    physical_net_load_unit_code: str
+    total_deduction: str
+    quality_adjusted_quantity: str
+    recommendation: str
+    mandatory_rejection: bool
+    warnings: list[str]
+    calculation_version: str
+    inputs: dict[str, object]
+    specification_snapshot: dict[str, object]
+    calculated_at: datetime
+    calculated_by_id: uuid.UUID
+
+
+class QualityEvaluationDetailResponse(BaseModel):
+    evaluation: QualityEvaluationResponse
+    deduction_lines: list[QualityEvaluationDeductionResponse] = []
+
+
+class QualityDecisionResponse(BaseModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    inspection_id: uuid.UUID
+    evaluation_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    outcome: str
+    calculated_recommendation: str
+    reason: str | None
+    is_override: bool
+    override_reason: str | None
+    override_authorized_by_id: uuid.UUID | None
+    override_authorized_at: datetime | None
+    is_authoritative: bool
+    superseded_at: datetime | None
+    decided_at: datetime
+    decided_by_id: uuid.UUID
+
+
+class QualityInspectionDetailResponse(BaseModel):
+    inspection: QualityInspectionResponse
+    samples: list[QualitySampleResponse] = []
+    observations: list[QualityObservationResponse] = []
+    current_evaluation: QualityEvaluationResponse | None
+    decision: QualityDecisionResponse | None
