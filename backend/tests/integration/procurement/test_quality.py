@@ -2491,8 +2491,9 @@ def test_database_immutability_and_append_only_guards(
     line_id = evaluation["deduction_lines"][0]["id"]
     spec_id = setup["specification_id"]
 
-    def expect_immutable(sql: str, params: dict) -> None:
-        with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
+    def expect_immutable(sql: str, params: dict, *, engine=None) -> None:
+        target_engine = db_engine if engine is None else engine
+        with pytest.raises(sa.exc.DBAPIError) as caught, target_engine.begin() as conn:
             conn.execute(sa.text(sql), params)
         assert getattr(caught.value.orig, "sqlstate", None) == "23514"
 
