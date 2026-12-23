@@ -1,8 +1,9 @@
-# Procurement module (P3.1 + P3.2 + P3.3)
+# Procurement module (P3.1 + P3.2 + P3.3 + P3.4 + P3.5)
 
-Commercial commitment layer (P3.1), the gate-entry and weighbridge operations
-foundation (P3.2), and quality inspection with commercial deductions (P3.3) for
-PackYoRiceBag at Pakistani rice mills.
+Commercial commitment layer (P3.1), gate-entry and weighbridge operations
+foundation (P3.2), quality inspection with commercial deductions (P3.3),
+purchase receipts/inventory receiving (P3.4), and reconciliation/settlement
+preparation (P3.5) for PackYoRiceBag at Pakistani rice mills.
 
 P3.1 (migration 0036): supplier procurement contracts and purchase orders with
 live allocation, snapshots, idempotency, and org-scoped permissions.
@@ -19,9 +20,9 @@ quality evaluations with full calculation provenance, and one authoritative
 quality decision per completed inspection with reinspection/voiding/override
 controls.
 
-**Not implemented here:** purchase receipts, inventory movements, lots, supplier
-payments, AP/GL postings, tax, settlement, hardware/lab integration
-(ANPR/RFID/GPS), workflow engines, fleet management, P3.4/P3.5.
+**Not implemented here:** actual supplier payments, payment vouchers, AP/GL or
+journal postings, tax rates/withholding remittance, payment execution, hardware/
+lab integration (ANPR/RFID/GPS), workflow engines, fleet management, Phase 4.
 
 ## Central invariant (P3.2)
 
@@ -1171,3 +1172,196 @@ is exposed yet.
 - Branch-level grant provisioning remains deferred (ADR-029 / D12 B3).
 - Pre-handler authentication/permission denials remain platform access-control
   events, not P3.4 business-audit events.
+
+
+---
+
+# P3.5 — Procurement Reconciliation & Settlement Preparation (migrations 0044-0045)
+
+## Central invariant
+
+- P3.1 owns contractual quantities/prices and contract revisions.
+- P3.2 owns weighbridge physical evidence; P3.3 owns quality measurements,
+  approved deductions, and the quality-adjusted commercial quantity; P3.4 owns
+  posted receipts and physical inventory movements.
+- P3.5 reconciles posted receiving evidence to one commitment scope and
+  prepares a proposed supplier payable obligation. It never rewrites inventory,
+  quality decisions, posted receipts, contract terms, or historical snapshots;
+  it never executes payments or creates AP/GL/tax entries.
+
+## Granularity and schema (migration 0044; 0045 scope-index split)
+
+- One reconciliation targets exactly one commitment scope:
+  `scope_type='purchase_order'` (linked PO receipts) or `scope_type='contract'`
+  (direct contract receipts with `purchase_order_id IS NULL`). A receipt with a
+  purchase order belongs to that PO scope; a direct contract receipt belongs to
+  the contract scope. This prevents overlapping payable scopes. Contract-level
+  and supplier-level summaries are read-only drill-down projections.
+- `procurement.reconciliation` — org/branch-scoped header, `REC-YYYY-NNNNNN`,
+  scope target, supplier, currency, status (`draft`/`calculated`/`approved`/
+  `cancelled`/`superseded`), date, notes, optimistic version, approval/cancel/
+  supersede metadata, `approved_calculation_id`. Migration 0045 keeps one live
+  (`draft`/`calculated`) and one approved reconciliation per scope while allowing
+  approved -> superseded with a new linked draft.
+- `procurement.reconciliation_calculation` — immutable calculation snapshot
+  header with version number, source fingerprint, amounts, and source snapshot;
+  unique `(reconciliation_id, version_no)`.
+- `procurement.reconciliation_line` — immutable per-line breakdown: contract/PO
+  terms and price snapshot, contracted/allowed/weighed/inspected/accepted/
+  inventory/commercial payable/quality deduction/remaining/outstanding/
+  over-received/reversed KG quantities, gross/adjustment/payable amounts,
+  pricing/adjustment JSON snapshots.
+- `procurement.reconciliation_receipt` — immutable receipt evidence snapshot
+  linked to the calculation, receipt, gate/ticket/inspection/decision/evaluation/
+  specification, quantities, source-evidence validity, and source snapshot.
+- `procurement.reconciliation_adjustment` — immutable approved P3.3 deduction
+  components copied from the pinned receipt snapshot (never recalculated).
+- `procurement.reconciliation_discrepancy` — structured open/resolved/superseded
+  discrepancies with key/type/severity/description/expected/actual/difference/
+  unit, resolution actor/reason/evidence/timestamp, and supersession evidence.
+- `procurement.settlement_preparation` — proposed payable record
+  `SP-YYYY-NNNNNN` linked to the approved calculation, supplier/contract/PO,
+  currency, quantities/amounts, approval reference, supporting snapshot,
+  prepared-by/time, status `prepared`/`cancelled`, cancellation metadata. Partial
+  unique indexes enforce at most one active preparation per reconciliation and
+  calculation; application advisory locking prevents duplicate active scope
+  obligations.
+- Immutability triggers reject update/delete of calculation/line/receipt/
+  adjustment rows and reject forged lifecycle/metadata transitions on
+  reconciliation, discrepancy, and settlement rows. Composite org/branch FKs and
+  amount/quantity/status checks mirror the application invariants.
+
+## Lifecycle and source consistency
+
+- Reconciliation: `draft -> calculated -> approved`; `draft/calculated ->
+  cancelled`; `approved -> superseded` (explicit supersede creates a new linked
+  draft and preserves the old approved snapshot). Calculations are append-only
+  versioned snapshots; recalculation after source change supersedes prior open
+  discrepancies and preserves prior calculations/discrepancies. Approved
+  reconciliations are immutable; later contract/source edits never alter them.
+- Approval is explicit, requires no open blocking discrepancies, re-locks source
+  evidence, and compares the recomputed source fingerprint with the calculation.
+  If receipts/quality/contract/PO evidence changed, approval fails with
+  `procurement.reconciliation_stale` and requires recalculation.
+- Settlement preparation requires an approved reconciliation and no open
+  blocking discrepancies; repeated idempotency key/payload returns the same
+  record; a different payload is `procurement.idempotency_conflict`; an active
+  obligation on the same scope blocks another until explicitly cancelled.
+
+## Quantity, pricing, and quality semantics
+
+- Quantities are preserved separately in canonical KG: contracted, allowed (PO
+  strict ordered quantity; contract contracted x snapshot factor x approved P3.1
+  tolerance), weighed ticket, inspected, accepted physical, posted inventory,
+  commercial payable (posted receipt `quality_adjusted_quantity`), quality
+  deduction, remaining contractual, outstanding, over-received, and reversed.
+  Commercial quality deductions never rewrite physical/inventory quantities.
+- Price calculation reuses P3.1 snapshots: canonical KG payable quantity divided
+  by price-basis-unit factor, divided by price-basis quantity, multiplied by
+  unit price; Decimal context 28 with one final `ROUND_HALF_EVEN` money
+  quantization to scale 2. Applied price is the PO line, else the contract line.
+  If both lines exist with different price/basis terms, a blocking
+  `contract_price_mismatch` discrepancy is raised instead of guessing.
+- P3.3 quality-adjusted quantity and deduction components come from the posted
+  receipt's pinned `quality_snapshot` exactly once. The engine never re-runs
+  deduction formulas, never double-deducts, and flags missing/mismatched or
+  duplicate deduction evidence as blocking discrepancies. Unit snapshots are
+  revalidated against the mass-dimension unit catalogue; tampering/non-mass
+  lines fail closed.
+- Over-receipt within approved contract tolerance is a visible warning;
+  over-receipt beyond allowed quantity/PO strict quantity is blocking and requires
+  authorized discrepancy resolution. Under-receipt is a warning preserving
+  outstanding quantity; no payable is manufactured for unreceived material.
+  Reversed receipts are excluded from received/payable aggregates, counted as
+  reversed quantity, and surfaced as informational discrepancies; draft and
+  cancelled receipts are excluded. Later ticket void/decision supersession
+  surfaces as blocking `source_evidence_invalid` without rewriting history.
+
+## Discrepancies and settlement preparation
+
+- Severity: `info`, `warning`, `blocking`. Only open `blocking` discrepancies
+  prevent approval/settlement. Resolution requires permission, reason, actor,
+  timestamp, optional evidence reference; severity/content cannot be altered;
+  resolved/superseded discrepancies are terminal and preserved. A discrepancy
+  never disappears by status change alone; source corrections require upstream
+  correction and recalculation (or an explicit authorized resolution for
+  exception acceptance). Recalculation supersedes prior open discrepancies.
+- Settlement preparation is a proposed obligation only: statuses `prepared` and
+  `cancelled`; no paid/settled state, no payment record, no supplier balance or
+  AP ledger. Supporting snapshot includes line breakdown, receipt references,
+  approved adjustments, and outstanding non-blocking discrepancies. Superseding a
+  reconciliation leaves prior preparations intact; explicit cancellation with
+  reason is required before preparing another obligation for the same scope.
+
+## Locking, concurrency, and idempotency
+
+- Lock order: reconciliation -> relevant receipts sorted by id -> gate entry ->
+  ticket -> inspection -> decision -> purchase order -> contract allocation
+  advisory lock -> contract. Settlement preparation adds a scope-scoped
+  transaction advisory lock before duplicate-scope checks. Discrepancy
+  resolution locks reconciliation then discrepancy; approval/calculation lock
+  reconciliation then re-lock source evidence. All handlers own commit; audit and
+  idempotency rows roll back atomically with persisted state.
+- Idempotency keys are supported for create, calculate, discrepancy resolve,
+  approve, cancel, supersede, settlement prepare, and settlement cancel using
+  `procurement.idempotency_record`; concurrent identical requests return the
+  same resource and different payloads conflict.
+- PostgreSQL concurrency tests cover concurrent calculation, receipt reversal vs
+  calculation, quality supersession vs calculation, contract amendment vs
+  calculation, concurrent discrepancy resolution, concurrent approval,
+  concurrent settlement preparation (same key and competing keys), and duplicate
+  create idempotency.
+
+## Permissions (10 new, org-scoped; registry total 135)
+
+- `procurement:reconciliations.read`
+- `procurement:reconciliations.create`
+- `procurement:reconciliations.calculate`
+- `procurement:reconciliations.resolve_discrepancy`
+- `procurement:reconciliations.approve`
+- `procurement:reconciliations.cancel`
+- `procurement:reconciliations.supersede`
+- `procurement:settlement_preparations.read`
+- `procurement:settlement_preparations.prepare`
+- `procurement:settlement_preparations.cancel`
+
+Branch-level grant provisioning remains deferred (ADR-029 / D12 B3); every
+reference validates organization and branch consistency. P1.2 has no
+separation-of-duties rule; no new SoD policy is invented.
+
+## API (prefix `/api/v1/procurement`, `org_id`, session + CSRF)
+
+- `POST /reconciliations` (strict create request; optional `Idempotency-Key`),
+  `GET /reconciliations` (bounded filters), `GET /reconciliations/{id}`,
+  `GET /reconciliations/{id}/breakdown` (current/approved or explicit
+  `calculation_id`), `GET /reconciliations/{id}/calculations`.
+- `POST /reconciliations/{id}/calculate` (optional `expected_version` /
+  `Idempotency-Key`), `POST .../approve`, `POST .../cancel` (reason), `POST
+  .../supersede` (reason; creates linked draft).
+- `GET /reconciliations/{id}/discrepancies` (calculation/status/severity
+  filters), `POST /reconciliations/{id}/discrepancies/{discrepancy_id}/resolve`
+  (reason + optional evidence reference; optional `Idempotency-Key`).
+- `POST /reconciliations/{id}/settlement-preparations` (optional notes;
+  idempotency), `GET /settlement-preparations` (bounded), `GET
+  /settlement-preparations/{id}`, `POST /settlement-preparations/{id}/cancel`
+  (reason).
+- `GET /suppliers/{supplier_party_id}/reconciliation-summary` — read-only
+  supplier summary grouped by currency with contract/PO/reconciliation/
+  settlement drill-down; explicitly reports actual payments as
+  `not_implemented` (`null` amount), never as a fake supplier balance.
+
+## Audit and boundaries
+
+- Audit actions: `procurement.reconciliation.created`, `.calculated`,
+  `.approved`, `.cancelled`, `.superseded`,
+  `procurement.reconciliation_discrepancy.resolved`,
+  `procurement.settlement_preparation.prepared`, `.cancelled`, in the same
+  transaction as state changes, with actor/org/branch, references, versions,
+  statuses, amounts, discrepancy resolution data, and
+  `payment_executed=false` on preparation.
+- Deliberate boundaries: no payment execution, cash/bank disbursement, payment
+  voucher, bank integration, AP ledger, GL/journal, tax/withholding execution,
+  supplier account settlement, inventory valuation/production, sales, Phase 4.
+  Contract free-text terms are not parsed as executable adjustments; only
+  approved P3.3 deduction snapshots are applied. Supplier summary is not an
+  accounts-payable ledger. Branch grant provisioning deferred (ADR-029).

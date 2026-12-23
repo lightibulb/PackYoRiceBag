@@ -223,3 +223,34 @@ inventory movement, preserving quality-adjusted commercial quantity separately.
   no P3.5 settlement/payment/AP/GL/tax.
 - See `backend/src/pyrb/modules/procurement/README.md` and
   `backend/src/pyrb/modules/inventory/README.md` for full contracts.
+
+
+## P3.5 procurement reconciliation and settlement preparation (2026-12-23)
+
+P3.5 is implemented on top of P3.1-P3.4 with migrations **0044** and **0045**
+(`0044_procurement_reconciliation_settlement.py`,
+`0045_procurement_reconciliation_scope_uniqueness.py`). It reconciles one
+commitment scope (purchase order, or direct contract receipts) against posted
+P3.4 receipts, preserves physical/inventory/commercial quantities separately,
+applies P3.1 pricing snapshots and P3.3 quality-adjusted quantities exactly once,
+surfaces discrepancies, preserves immutable calculation snapshots, gates
+approval on no open blocking discrepancies and current source evidence, and
+prepares idempotent proposed settlement obligations without payment execution.
+
+- **Migration 0044** creates `reconciliation`, `reconciliation_calculation`,
+  `reconciliation_line`, `reconciliation_receipt`, `reconciliation_adjustment`,
+  `reconciliation_discrepancy`, and `settlement_preparation`, extends
+  `document_sequence` with `reconciliation`/`settlement_preparation`, seeds 10
+  organization-scoped capabilities (registry total 135), and adds immutability/
+  lifecycle guards. **Migration 0045** splits per-scope live and approved
+  uniqueness so an approved reconciliation can be superseded by a new draft
+  while preserving the prior approved snapshot.
+- **Verification status:** IMPLEMENTED locally; static/unit checks pass and real
+  PostgreSQL integration/concurrency/rollback/auth tests are authored. CI
+  verification (Python 3.12/3.14 + PostgreSQL 17) is pending; do not mark
+  CI-green or independently accepted until evidence is recorded.
+- **Boundaries:** no payment execution, bank/cash disbursement, vouchers, AP
+  ledger, GL/journal, tax/withholding execution, supplier balance settlement,
+  inventory valuation/production/sales, or Phase 4. No invented tax or
+  additional adjustment rules; only pinned P3.3 deduction snapshots apply.
+  Branch-level grant provisioning deferred (ADR-029 / D12 B3).

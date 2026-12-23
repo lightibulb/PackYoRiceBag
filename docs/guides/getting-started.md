@@ -522,3 +522,35 @@ P3.4 stops at receiving: no P3.5 settlement, supplier payment, AP/GL, tax,
 inventory issue/transfer/reservation, production, or sales is implemented.
 See `backend/src/pyrb/modules/procurement/README.md` and
 `backend/src/pyrb/modules/inventory/README.md` for full contracts.
+
+
+## Procurement reconciliation and settlement preparation (P3.5)
+
+Migration 0044 adds `procurement.reconciliation` (one scope per PO or direct
+contract), immutable `reconciliation_calculation`/`line`/`receipt`/
+`adjustment` snapshots, `reconciliation_discrepancy` workflow, and
+`settlement_preparation` (`SP-YYYY-NNNNNN`); migration 0045 splits live and
+approved scope uniqueness. It seeds 10 organization-scoped capabilities
+(`procurement:reconciliations.{read,create,calculate,resolve_discrepancy,approve,
+cancel,supersede}`, `procurement:settlement_preparations.{read,prepare,cancel}`;
+registry total 135).
+
+1. Post eligible P3.4 purchase receipts for the commitment.
+2. Create a draft reconciliation (`POST /api/v1/procurement/reconciliations`) for
+   a purchase order or direct contract scope.
+3. Calculate/recalculate (`POST .../reconciliations/{id}/calculate`): P3.5 reuses
+   P3.1 price snapshots and the posted receipt's pinned P3.3 quality-adjusted
+   quantity exactly once, preserves separate physical/inventory/commercial KG
+   quantities, and records deterministic discrepancy rows.
+4. Resolve open blocking discrepancies with reason/evidence
+   (`POST .../discrepancies/{discrepancy_id}/resolve`) or correct upstream source
+   evidence and recalculate. Recalculation and approval detect stale source
+   fingerprints; immutable prior calculations remain retrievable.
+5. Approve (`POST .../approve`) only when no blocking discrepancies are open and
+   source evidence still matches the calculation.
+6. Prepare an idempotent proposed settlement record
+   (`POST .../reconciliations/{id}/settlement-preparations`). This is not a
+   payment; statuses are `prepared`/`cancelled`, and cancellation requires a
+   reason. Supplier summary (`GET /api/v1/procurement/suppliers/{id}/
+   reconciliation-summary`) separates draft/approved/prepared amounts by
+   currency and reports actual payments as not implemented.

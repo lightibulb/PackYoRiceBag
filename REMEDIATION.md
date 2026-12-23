@@ -1496,10 +1496,10 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 | P3.5-01 | Reconnaissance, design decisions, proposed plan recorded | Git/docs check | FIXED `f0509a5` |
 | P3.5-02 | P3.5 domain rules/errors/calculation engine + unit tests | 19 unit tests + ruff + mypy | FIXED `b553867` |
 | P3.5-03 | P3.5 ORM models + migration 0044 (tables/constraints/indexes/guards/permissions/document types) + schema parity/head pins | Migration shape + 603 non-db tests + ruff + mypy; DB schema parity pending CI | FIXED `8037d6f` |
-| P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Unit/integration compile + static | PENDING |
-| P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | OpenAPI/architecture/route auth | PENDING |
-| P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | CI PostgreSQL 17 / Python 3.12,3.14 | PENDING |
-| P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Authorized CI green + docs tests | PENDING |
+| P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Implemented with source fingerprint/staleness, locking, idempotency, audit; unit/static checks pass. Commit `e0bf4de`, follow-up idempotency/unit validation `75e55bf`. Integration/CI pending | IMPLEMENTED |
+| P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | 15 reconciliation/settlement/summary paths exposed; OpenAPI/architecture/route auth/ruff/mypy pass. Commits `d1fb382`, `ddbff0f`; CI pending | IMPLEMENTED |
+| P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | 16 integration + 9 concurrency tests authored (`084194c`); CI PostgreSQL 17 execution pending | IN_PROGRESS |
+| P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Docs updated; CI verification being triggered now; evidence pending | IN_PROGRESS |
 
 
 - P3.5-04 proposed fix: implement reconciliation/settlement command handlers
@@ -1510,3 +1510,92 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 - P3.5-05 proposed fix: add read DTOs/queries (breakdown, discrepancy list,
   calculation history, settlement views, supplier summary) and typed P3.5 API
   routes; wire audit catalogue/facade exports; verify architecture/OpenAPI.
+
+
+### P3.5 implementation summary (2026-12-23)
+
+- **Main files:** `domain/reconciliation_rules.py`, `domain/errors.py`,
+  `infrastructure/reconciliation_models.py`,
+  `infrastructure/reconciliation_repositories.py`,
+  `application/commands/reconciliations.py`,
+  `application/reconciliation_queries.py`, `application/dto.py`,
+  `api/schemas.py`, `api/routes.py`, `application/permissions.py`,
+  `alembic/versions/0044_procurement_reconciliation_settlement.py`,
+  `0045_procurement_reconciliation_scope_uniqueness.py`.
+- **Reconciliation lifecycle:** `draft -> calculated -> approved`;
+  `draft/calculated -> cancelled`; `approved -> superseded` (linked new draft).
+  Approved snapshots are immutable; calculations are versioned append-only
+  snapshots; recalculation after source change supersedes prior open
+  discrepancies while preserving prior evidence.
+- **Calculation model:** deterministic engine using Decimal context 28, P3.1
+  price basis/factors, one final half-even money quantization to 2dp, canonical
+  KG quantities, and a SHA-256 source fingerprint over line pricing snapshots,
+  receipt source snapshots, reversed quantities, and contract/PO revision
+  metadata. Approval recomputes the fingerprint under locks and rejects stale
+  calculations.
+- **Quantity semantics (worked example):** contract 10,000 kg; weighed 10,000
+  kg; inspected/accepted 10,000 kg; posted inventory 10,000 kg; P3.3 approved
+  quality deduction 300 kg; commercial payable 9,700 kg; price PKR 100/kg;
+  gross 1,000,000.00; approved quality adjustment 30,000.00; proposed payable
+  970,000.00. Inventory balance/movement remains 10,000 kg. Quality deduction
+  components are copied from the receipt snapshot once and never re-applied.
+  Rounding uses half-even at 2dp on total line amounts; maund conversion test
+  (300 maunds at PKR 4,500/maund against 10,000 kg) yields 1,205,653.00.
+- **Pricing behavior:** PO line price applies when present; contract line price
+  applies for direct contract scope. Differing contract/PO price/basis terms
+  produce a blocking `contract_price_mismatch`; non-mass or tampered unit
+  snapshots fail closed with `reconciliation_invalid_pricing`. Free-text contract
+  terms are not parsed; no additional charges/taxes/withholding are invented.
+- **Quality behavior:** only posted receipts with pinned P3.3 adjusted quantity
+  and deduction snapshot are aggregated; rejected/pending cannot be received;
+  duplicate/missing/mismatched quality evidence is blocking; later ticket void
+  or decision supersession becomes blocking `source_evidence_invalid` without
+  rewriting receipt history.
+- **Discrepancy workflow:** structured keys/types/severities with expected,
+  actual, difference, unit, status `open`/`resolved`/`superseded`, resolution
+  reason/evidence/actor/time and preservation. Blocking discrepancies prevent
+  approval and settlement; warnings/info remain visible; resolution cannot alter
+  source evidence or severity; duplicate resolution rejected; recalc supersedes
+  prior open discrepancies.
+- **Settlement preparation:** proposed-only `SP-YYYY-NNNNNN` records linked to
+  approved calculation snapshot; statuses `prepared`/`cancelled`; reason required
+  for cancellation; idempotent prepare/cancel; one active preparation per
+  reconciliation/calculation and per commitment scope; no payment record or paid
+  status; `payment_executed=false` in audit metadata. Supplier summaries group by
+  currency with contract/PO/reconciliation/settlement drill-down and report
+  actual payments as `not_implemented`.
+- **Database changes:** migration 0044 creates seven tables, composite
+  org/branch FKs, unique/check constraints, lookup/unique indexes, document
+  sequence types, 10 frozen permission seeds, and immutability/lifecycle
+  triggers. Migration 0045 splits live/approved scope uniqueness. Fresh/
+  downgrade/upgrade/populated PostgreSQL verification is pending CI.
+- **Transaction/concurrency evidence authored:** one handler = one transaction;
+  lock order reconciliation -> receipts -> gate/ticket/inspection/decision -> PO
+  -> contract allocation advisory -> contract; settlement scope advisory lock.
+  Concurrency tests cover concurrent calculation, reversal/quality/amendment
+  races, resolution, approval, settlement preparation, and duplicate
+  idempotency. Rollback tests cover calculation/approval/resolution/settlement
+  audit-failure boundaries. **Execution status: pending CI PostgreSQL.**
+- **Authorization/isolation:** 10 new org-scoped capabilities (registry 135);
+  every route/handler enforces permissions; tenant-scoped queries/foreign 404s;
+  strict request schemas reject actor/tenant/status/amount smuggling; P1.2 has
+  no separation-of-duties rule and none is invented. Tests authored for
+  unauthorized/read-only/cross-tenant/spoofing paths. **Execution: pending CI.**
+- **Local verification:** 19 new domain unit tests passed; full non-DB suite
+  passed (603 before P3.5 integration test authoring); ruff/format/mypy pass for
+  touched modules; migration shape checks pass for 0044/0045; OpenAPI exposes
+  15 P3.5 paths; schema parity/integration/concurrency/rollback require CI.
+- **Known limitations (deferred by scope):** no payment execution/payment
+  voucher/bank integration/AP ledger/GL/journal/tax or withholding
+  execution/supplier settlement/VAT/accounting; no additional invented commercial
+  adjustments beyond pinned P3.3 quality deductions; no inventory valuation,
+  production, sales, or Phase 4. Branch grant provisioning remains deferred
+  (ADR-029 / D12 B3). Partial receipt of one physical load and cross-currency
+  aggregation remain unsupported by design; supplier summary separates
+  currencies.
+- **Git evidence:** commits `f0509a5` (recon plan), `b553867` (domain rules),
+  `8037d6f` (schema/permissions), `0c14c44`/`c58624e` (scope-index split/ORM
+  alignment), `e0bf4de`/`75e55bf` (commands), `d1fb382`/`ddbff0f` (API/queries/
+  facade), `084194c` (tests); documentation commit follows. Unrelated
+  pre-existing working-tree changes remain preserved and uncommitted. No Phase 4
+  work was started.

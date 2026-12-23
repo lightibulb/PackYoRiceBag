@@ -1587,3 +1587,29 @@ with a clear error rather than silently inventing roles.
   (migration 0043 fresh/downgrade/upgrade/populated paths, least-privilege
   provisioning, schema parity, integration, concurrency, and marker-union gate
   all passed in run 51273931076).
+
+
+## P3.5 procurement reconciliation and settlement preparation (2026-12-23)
+
+- Implemented locally on top of P3.1-P3.4 with migrations `0044`
+  (`0044_procurement_reconciliation_settlement.py`) and `0045`
+  (`0045_procurement_reconciliation_scope_uniqueness.py`). Migration head is
+  0045; permission registry 135 (10 new org-scoped reconciliation/settlement
+  capabilities).
+- Reconciliation scope is one purchase order or direct-contract receipts;
+  physical/inventory/commercial quantities remain distinct; P3.1 price snapshots
+  and P3.3 quality-adjusted snapshots are consumed exactly once; discrepancies
+  (info/warning/blocking) support explicit resolution with reason/actor/evidence;
+  calculation snapshots are immutable/versioned; approval rejects stale source
+  evidence and open blocking discrepancies; settlement preparation is idempotent,
+  proposed-only, cancellable, and linked to the approved snapshot; supplier
+  summary groups by currency and reports actual payments as not implemented.
+- Required next evidence: full CI on P3.5 commits (Python 3.12/3.14, PostgreSQL
+  17) covering migration 0044/0045 fresh/downgrade/upgrade/populated paths,
+  least-privilege provisioning, schema parity, integration, concurrency,
+  rollback/auth/tenant tests, and marker-union gate; record exact run/commit/
+  evidence in `REMEDIATION.md` and project docs. Independent owner
+  review/acceptance remains pending.
+- Documented boundaries: no payment execution/AP/GL/tax/valuation/sales/Phase 4;
+  no invented commercial adjustments or tax rates; branch-level grant
+  provisioning deferred (ADR-029 / D12 B3); no separation-of-duties rule in P1.2.

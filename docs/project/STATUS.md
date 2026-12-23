@@ -12,18 +12,21 @@
   P3.4 paddy receiving and purchase receipts implemented and verification
   remediated (migrations 0041-0043: inventory receiving subset + purchase
   receipts, gate-level receipt uniqueness, destination/branch and owner/custody
-  DB guards) and CI-green on real PostgreSQL, independent review pending; D11
+  DB guards) and CI-green on real PostgreSQL, independent review pending;
+  P3.5 procurement reconciliation and settlement preparation implemented
+  (migrations 0044-0045) with local static/unit checks and real-PostgreSQL
+  integration/concurrency tests authored, CI verification pending; D11
   deployment artifacts complete, live HTTPS verification pending deployment.**
 - **Migration head:** **0045**
   (`0045_procurement_reconciliation_scope_uniqueness.py`; 0041 purchase
   receiving, 0042 gate receipt uniqueness, 0043 inventory/branch consistency
   guards, 0044 adds P3.5 reconciliation/settlement preparation, 0045 splits
-  live/approved scope uniqueness).
+  live/approved scope uniqueness). P3.5 CI evidence pending.
 - **Permission registry:** **135** capabilities: 128 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities,
   migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6
   P3.4 purchase-receipt capabilities, and migration 0044 seeds 10 P3.5
-  reconciliation/settlement capabilities.
+  reconciliation/settlement capabilities (135 total).
 - **Latest full-suite CI evidence:** run `51273931076` on commit `032eb5f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.4 verification
   remediation): 584 unit/architecture, 547 integration/db, 99 concurrency, 5
