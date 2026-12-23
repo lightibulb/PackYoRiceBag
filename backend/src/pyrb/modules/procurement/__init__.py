@@ -284,7 +284,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.rules",
         "CONSUMING_PO_STATUSES",
     ),
-    "CONTRACT_STATUSES": ("pyrb.modules.procurement.domain.rules", "CONTRACT_STATUSES"),
+    "CONTRACT_STATUSES": (
+        "pyrb.modules.procurement.domain.rules",
+        "CONTRACT_STATUSES",
+    ),
     "CONTRACT_STATUS_APPROVED": (
         "pyrb.modules.procurement.domain.rules",
         "CONTRACT_STATUS_APPROVED",
@@ -321,7 +324,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.weighbridge_rules",
         "MEASUREMENT_ROLE_LOADED",
     ),
-    "PO_STATUSES": ("pyrb.modules.procurement.domain.rules", "PO_STATUSES"),
+    "PO_STATUSES": (
+        "pyrb.modules.procurement.domain.rules",
+        "PO_STATUSES",
+    ),
     "TICKET_STATUS_FINALIZED": (
         "pyrb.modules.procurement.domain.weighbridge_rules",
         "TICKET_STATUS_FINALIZED",
@@ -366,12 +372,18 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "ContractInUseError",
     ),
-    "ContractLineView": ("pyrb.modules.procurement.application.dto", "ContractLineView"),
+    "ContractLineView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractLineView",
+    ),
     "ContractNotFoundError": (
         "pyrb.modules.procurement.domain.errors",
         "ContractNotFoundError",
     ),
-    "ContractView": ("pyrb.modules.procurement.application.dto", "ContractView"),
+    "ContractView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractView",
+    ),
     "DuplicateReferenceError": (
         "pyrb.modules.procurement.domain.errors",
         "DuplicateReferenceError",
@@ -388,7 +400,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "GateEntryNotFoundError",
     ),
-    "GateEntryView": ("pyrb.modules.procurement.application.dto", "GateEntryView"),
+    "GateEntryView": (
+        "pyrb.modules.procurement.application.dto",
+        "GateEntryView",
+    ),
     "IdempotencyConflictError": (
         "pyrb.modules.procurement.domain.errors",
         "IdempotencyConflictError",
@@ -525,8 +540,14 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.queries",
         "contract_detail_view",
     ),
-    "contract_view": ("pyrb.modules.procurement.application.queries", "contract_view"),
-    "get_contract": ("pyrb.modules.procurement.application.queries", "get_contract"),
+    "contract_view": (
+        "pyrb.modules.procurement.application.queries",
+        "contract_view",
+    ),
+    "get_contract": (
+        "pyrb.modules.procurement.application.queries",
+        "get_contract",
+    ),
     "get_contract_detail": (
         "pyrb.modules.procurement.application.queries",
         "get_contract_detail",
@@ -551,13 +572,22 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.queries",
         "get_replacement_ticket",
     ),
-    "get_station": ("pyrb.modules.procurement.application.queries", "get_station"),
-    "get_ticket": ("pyrb.modules.procurement.application.queries", "get_ticket"),
+    "get_station": (
+        "pyrb.modules.procurement.application.queries",
+        "get_station",
+    ),
+    "get_ticket": (
+        "pyrb.modules.procurement.application.queries",
+        "get_ticket",
+    ),
     "get_ticket_detail": (
         "pyrb.modules.procurement.application.queries",
         "get_ticket_detail",
     ),
-    "list_contracts": ("pyrb.modules.procurement.application.queries", "list_contracts"),
+    "list_contracts": (
+        "pyrb.modules.procurement.application.queries",
+        "list_contracts",
+    ),
     "list_gate_entries": (
         "pyrb.modules.procurement.application.queries",
         "list_gate_entries",
@@ -574,12 +604,18 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.queries",
         "list_purchase_orders",
     ),
-    "list_stations": ("pyrb.modules.procurement.application.queries", "list_stations"),
+    "list_stations": (
+        "pyrb.modules.procurement.application.queries",
+        "list_stations",
+    ),
     "list_tickets": (
         "pyrb.modules.procurement.application.queries",
         "list_tickets",
     ),
-    "permissions": ("pyrb.modules.procurement.application", "permissions"),
+    "permissions": (
+        "pyrb.modules.procurement.application",
+        "permissions",
+    ),
     "purchase_order_detail_view": (
         "pyrb.modules.procurement.application.queries",
         "purchase_order_detail_view",
@@ -588,7 +624,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.queries",
         "purchase_order_view",
     ),
-    "station_view": ("pyrb.modules.procurement.application.queries", "station_view"),
+    "station_view": (
+        "pyrb.modules.procurement.application.queries",
+        "station_view",
+    ),
     "ActiveInspectionConflictError": (
         "pyrb.modules.procurement.domain.errors",
         "ActiveInspectionConflictError",
@@ -749,8 +788,14 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "UnsupportedProductAllocationError",
     ),
-    "DeductionPolicyView": ("pyrb.modules.procurement.application.dto", "DeductionPolicyView"),
-    "QualityDecisionView": ("pyrb.modules.procurement.application.dto", "QualityDecisionView"),
+    "DeductionPolicyView": (
+        "pyrb.modules.procurement.application.dto",
+        "DeductionPolicyView",
+    ),
+    "QualityDecisionView": (
+        "pyrb.modules.procurement.application.dto",
+        "QualityDecisionView",
+    ),
     "QualityEvaluationDeductionView": (
         "pyrb.modules.procurement.application.dto",
         "QualityEvaluationDeductionView",
@@ -759,18 +804,30 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.dto",
         "QualityEvaluationDetailView",
     ),
-    "QualityEvaluationView": ("pyrb.modules.procurement.application.dto", "QualityEvaluationView"),
+    "QualityEvaluationView": (
+        "pyrb.modules.procurement.application.dto",
+        "QualityEvaluationView",
+    ),
     "QualityInspectionDetailView": (
         "pyrb.modules.procurement.application.dto",
         "QualityInspectionDetailView",
     ),
-    "QualityInspectionView": ("pyrb.modules.procurement.application.dto", "QualityInspectionView"),
+    "QualityInspectionView": (
+        "pyrb.modules.procurement.application.dto",
+        "QualityInspectionView",
+    ),
     "QualityObservationView": (
         "pyrb.modules.procurement.application.dto",
         "QualityObservationView",
     ),
-    "QualityParameterView": ("pyrb.modules.procurement.application.dto", "QualityParameterView"),
-    "QualitySampleView": ("pyrb.modules.procurement.application.dto", "QualitySampleView"),
+    "QualityParameterView": (
+        "pyrb.modules.procurement.application.dto",
+        "QualityParameterView",
+    ),
+    "QualitySampleView": (
+        "pyrb.modules.procurement.application.dto",
+        "QualitySampleView",
+    ),
     "QualitySpecificationDetailView": (
         "pyrb.modules.procurement.application.dto",
         "QualitySpecificationDetailView",
@@ -859,6 +916,174 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.quality_queries",
         "list_specifications",
     ),
+    "ReconciliationNotFoundError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationNotFoundError",
+    ),
+    "ReconciliationDiscrepancyNotFoundError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationDiscrepancyNotFoundError",
+    ),
+    "SettlementPreparationNotFoundError": (
+        "pyrb.modules.procurement.domain.errors",
+        "SettlementPreparationNotFoundError",
+    ),
+    "ReconciliationInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationInvalidError",
+    ),
+    "ReconciliationCommitmentNotEligibleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationCommitmentNotEligibleError",
+    ),
+    "ReconciliationNoPostedReceiptsError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationNoPostedReceiptsError",
+    ),
+    "ReconciliationNotEditableError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationNotEditableError",
+    ),
+    "ReconciliationNotCalculatedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationNotCalculatedError",
+    ),
+    "ReconciliationStaleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationStaleError",
+    ),
+    "ReconciliationPricingInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationPricingInvalidError",
+    ),
+    "ReconciliationCalculationInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationCalculationInvalidError",
+    ),
+    "UnresolvedBlockingDiscrepancyError": (
+        "pyrb.modules.procurement.domain.errors",
+        "UnresolvedBlockingDiscrepancyError",
+    ),
+    "DiscrepancyAlreadyResolvedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "DiscrepancyAlreadyResolvedError",
+    ),
+    "DiscrepancyNotResolvableError": (
+        "pyrb.modules.procurement.domain.errors",
+        "DiscrepancyNotResolvableError",
+    ),
+    "SettlementReconciliationNotApprovedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "SettlementReconciliationNotApprovedError",
+    ),
+    "DuplicateSettlementPreparationError": (
+        "pyrb.modules.procurement.domain.errors",
+        "DuplicateSettlementPreparationError",
+    ),
+    "SettlementPreparationNotCancellableError": (
+        "pyrb.modules.procurement.domain.errors",
+        "SettlementPreparationNotCancellableError",
+    ),
+    "ReconciliationSupersedeNotAllowedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationSupersedeNotAllowedError",
+    ),
+    "ReconciliationDuplicateError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationDuplicateError",
+    ),
+    "ReconciliationSupplierNotFoundError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReconciliationSupplierNotFoundError",
+    ),
+    "ReconciliationView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationView",
+    ),
+    "ReconciliationCalculationView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationCalculationView",
+    ),
+    "ReconciliationLineView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationLineView",
+    ),
+    "ReconciliationReceiptView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationReceiptView",
+    ),
+    "ReconciliationAdjustmentView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationAdjustmentView",
+    ),
+    "ReconciliationDiscrepancyView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationDiscrepancyView",
+    ),
+    "SettlementPreparationView": (
+        "pyrb.modules.procurement.application.dto",
+        "SettlementPreparationView",
+    ),
+    "ReconciliationBreakdownView": (
+        "pyrb.modules.procurement.application.dto",
+        "ReconciliationBreakdownView",
+    ),
+    "SupplierReconciliationCurrencySummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierReconciliationCurrencySummaryView",
+    ),
+    "SupplierContractSummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierContractSummaryView",
+    ),
+    "SupplierPurchaseOrderSummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierPurchaseOrderSummaryView",
+    ),
+    "SupplierReconciliationItemView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierReconciliationItemView",
+    ),
+    "SupplierSettlementPreparationItemView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierSettlementPreparationItemView",
+    ),
+    "SupplierReconciliationSummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "SupplierReconciliationSummaryView",
+    ),
+    "get_reconciliation": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "get_reconciliation",
+    ),
+    "list_reconciliations": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "list_reconciliations",
+    ),
+    "get_reconciliation_breakdown": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "get_reconciliation_breakdown",
+    ),
+    "list_reconciliation_calculations": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "list_reconciliation_calculations",
+    ),
+    "list_reconciliation_discrepancies": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "list_reconciliation_discrepancies",
+    ),
+    "get_settlement_preparation": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "get_settlement_preparation",
+    ),
+    "list_settlement_preparations": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "list_settlement_preparations",
+    ),
+    "get_supplier_reconciliation_summary": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "get_supplier_reconciliation_summary",
+    ),
 }
 
 __all__ = [
@@ -899,11 +1124,14 @@ __all__ = [
     "DeductionPolicyNotEligibleError",
     "DeductionPolicyNotFoundError",
     "DeductionPolicyView",
+    "DiscrepancyAlreadyResolvedError",
+    "DiscrepancyNotResolvableError",
     "DuplicateDeductionError",
     "DuplicateDeductionPolicyError",
     "DuplicateQualityParameterError",
     "DuplicateQualitySpecificationError",
     "DuplicateReferenceError",
+    "DuplicateSettlementPreparationError",
     "DuplicateStationCodeError",
     "GateEntryDetailView",
     "GateEntryNotFoundError",
@@ -978,13 +1206,44 @@ __all__ = [
     "ReceiptSourceNotEligibleError",
     "ReceiptUnitIncompatibleError",
     "ReceiptWarehouseInvalidError",
+    "ReconciliationAdjustmentView",
+    "ReconciliationBreakdownView",
+    "ReconciliationCalculationInvalidError",
+    "ReconciliationCalculationView",
+    "ReconciliationCommitmentNotEligibleError",
+    "ReconciliationDiscrepancyNotFoundError",
+    "ReconciliationDiscrepancyView",
+    "ReconciliationDuplicateError",
+    "ReconciliationInvalidError",
+    "ReconciliationLineView",
+    "ReconciliationNoPostedReceiptsError",
+    "ReconciliationNotCalculatedError",
+    "ReconciliationNotEditableError",
+    "ReconciliationNotFoundError",
+    "ReconciliationPricingInvalidError",
+    "ReconciliationReceiptView",
+    "ReconciliationStaleError",
+    "ReconciliationSupersedeNotAllowedError",
+    "ReconciliationSupplierNotFoundError",
+    "ReconciliationView",
+    "SettlementPreparationNotCancellableError",
+    "SettlementPreparationNotFoundError",
+    "SettlementPreparationView",
+    "SettlementReconciliationNotApprovedError",
     "StationBranchMismatchError",
     "StationUnavailableError",
+    "SupplierContractSummaryView",
     "SupplierNotEligibleError",
+    "SupplierPurchaseOrderSummaryView",
+    "SupplierReconciliationCurrencySummaryView",
+    "SupplierReconciliationItemView",
+    "SupplierReconciliationSummaryView",
+    "SupplierSettlementPreparationItemView",
     "TicketFinalizedError",
     "TicketReplacementNotAllowedError",
     "TicketVoidedError",
     "UnitIncompatibleError",
+    "UnresolvedBlockingDiscrepancyError",
     "UnsupportedCalculationStrategyError",
     "UnsupportedProductAllocationError",
     "VehicleVisitConflictError",
@@ -1012,10 +1271,14 @@ __all__ = [
     "get_purchase_order",
     "get_purchase_order_detail",
     "get_receipt",
+    "get_reconciliation",
+    "get_reconciliation_breakdown",
     "get_replacement_ticket",
+    "get_settlement_preparation",
     "get_specification",
     "get_specification_detail",
     "get_station",
+    "get_supplier_reconciliation_summary",
     "get_ticket",
     "get_ticket_detail",
     "list_contracts",
@@ -1031,7 +1294,11 @@ __all__ = [
     "list_policies",
     "list_purchase_orders",
     "list_receipts",
+    "list_reconciliation_calculations",
+    "list_reconciliation_discrepancies",
+    "list_reconciliations",
     "list_samples",
+    "list_settlement_preparations",
     "list_specifications",
     "list_stations",
     "list_tickets",
