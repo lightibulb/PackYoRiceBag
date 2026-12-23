@@ -1360,7 +1360,7 @@ authorized.
 
 | ID | Verification finding | Proposed fix | Status |
 |---|---|---|---|
-| P3.4-V1 | Gate-entry-level double receipt via ticket void/replacement | Add active-receipt-per-gate guard (partial unique index + handler check), regression test, docs | PENDING |
+| P3.4-V1 | Gate-entry-level double receipt via ticket void/replacement | Active-receipt-per-gate partial unique index (migration 0042) + handler check + replacement-ticket regression test; reversal releases gate | FIXED `f66ded2` |
 | P3.4-V2 | Gate expected product/variant not revalidated at receipt time | Compare gate expected product/variant with inspection product/variant in commitment resolution; regression test | PENDING |
 | P3.4-V3 | Draft receipt_date update does not revalidate contract window | Validate changed draft receipt_date against contract effective/expiry window; regression test | PENDING |
 | P3.4-V4 | DB constraints missing destination/branch and owner/custody consistency | Forward migration: DB triggers for receipt/location-warehouse-branch consistency and inventory movement/balance location-branch consistency; owner/custody CHECK constraints; regression tests | PENDING |
