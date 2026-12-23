@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam import AuthorizationContext, AuthorizationDeniedError
-from pyrb.modules.mdm import get_party
+from pyrb.modules.mdm import get_party, get_unit
 from pyrb.modules.org import get_branch
 from pyrb.modules.procurement.application import permissions as perms
 from pyrb.modules.procurement.application.commands import common
@@ -41,6 +41,7 @@ from pyrb.modules.procurement.domain.errors import (
     ReconciliationNotCalculatedError,
     ReconciliationNotEditableError,
     ReconciliationNotFoundError,
+    ReconciliationPricingInvalidError,
     ReconciliationStaleError,
     ReconciliationSupersedeNotAllowedError,
     SettlementPreparationNotCancellableError,
@@ -473,6 +474,24 @@ def _validate_reconciliation_date(value: date | None) -> date:
 # --- source loading / calculation -------------------------------------------
 
 
+def _validate_unit_snapshots(session: SASession, org_id: uuid.UUID, lines: list[LineTerms]) -> None:
+    for terms in lines:
+        unit = get_unit(session, terms.unit_id, org_id)
+        basis_unit = get_unit(session, terms.price_basis_unit_id, org_id)
+        if (
+            unit is None
+            or basis_unit is None
+            or unit.dimension_code != "mass"
+            or basis_unit.dimension_code != "mass"
+            or Decimal(unit.factor_to_canonical) != Decimal(terms.unit_factor_snapshot)
+            or Decimal(basis_unit.factor_to_canonical)
+            != Decimal(terms.price_basis_unit_factor_snapshot)
+        ):
+            raise ReconciliationPricingInvalidError(
+                "Procurement line unit snapshots are inconsistent with the unit catalogue."
+            )
+
+
 def _load_receipt_sources(
     session: SASession,
     org_id: uuid.UUID,
@@ -713,6 +732,7 @@ def _load_and_calculate(
             for item in contract_lines
         ]
         contract_map = {}
+    _validate_unit_snapshots(session, org_id, [*lines, *list(contract_map.values())])
     if require_posted_receipts and not any(fact.status == "posted" for fact in receipt_facts):
         raise ReconciliationNoPostedReceiptsError()
     source_meta: dict[str, Any] = {
@@ -792,6 +812,16 @@ def handle_create_reconciliation(
         purchase_order_id=purchase_order_id,
         contract_id=contract_id,
     )
+    existing = _idempotent_row(
+        session,
+        org_id=org_id,
+        operation="reconciliation.create",
+        key=key,
+        digest=digest,
+        getter=_get,
+    )
+    if existing is not None:
+        return existing
     if scope_type == SCOPE_PURCHASE_ORDER:
         if repo.active_for_po(org_id, target["purchase_order_id"]) is not None:
             raise ReconciliationDuplicateError()
@@ -829,7 +859,7 @@ def handle_create_reconciliation(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        if key is not None and integrity_constraint_name(exc) == _IDEMPOTENCY_UQ:
+        if key is not None:
             record = IdempotencyRepository(session).find(org_id, "reconciliation.create", key)
             if record is not None:
                 if record.request_hash != digest:
