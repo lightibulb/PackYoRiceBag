@@ -952,3 +952,13 @@ class ReconciliationSupplierNotFoundError(AppError):
     code = "procurement.reconciliation_supplier_not_found"
     title = "Supplier Not Found"
     safe_detail = "The supplier does not exist in this organization."
+
+
+class DiscrepancyRequiresUpstreamCorrectionError(AppError):
+    status_code = 409
+    code = "procurement.discrepancy_requires_upstream_correction"
+    title = "Discrepancy Requires Upstream Correction"
+    safe_detail = (
+        "This discrepancy can only be cleared by correcting the authoritative "
+        "upstream evidence and recalculating the reconciliation."
+    )

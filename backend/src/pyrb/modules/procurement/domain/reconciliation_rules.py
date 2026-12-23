@@ -120,6 +120,31 @@ DISCREPANCY_DUPLICATE_DEDUCTION: Final = "duplicate_deduction"
 DISCREPANCY_CALCULATION_INCONSISTENCY: Final = "calculation_inconsistency"
 DISCREPANCY_RECEIPT_LINE_MISMATCH: Final = "receipt_line_mismatch"
 
+# Resolving these discrepancies as commercial exceptions would leave invalid
+# upstream evidence authoritative; they must be corrected in the owning module
+# and the reconciliation recalculated.
+UPSTREAM_CORRECTION_REQUIRED_TYPES: Final = frozenset(
+    {
+        DISCREPANCY_SOURCE_EVIDENCE_INVALID,
+        DISCREPANCY_QUALITY_RECEIPT_MISMATCH,
+        DISCREPANCY_RECEIPT_INVENTORY_MISMATCH,
+        DISCREPANCY_MISSING_SOURCE_EVIDENCE,
+        DISCREPANCY_DUPLICATE_DEDUCTION,
+        DISCREPANCY_CALCULATION_INCONSISTENCY,
+        DISCREPANCY_RECEIPT_LINE_MISMATCH,
+        DISCREPANCY_SUPPLIER_MISMATCH,
+        DISCREPANCY_PRODUCT_MISMATCH,
+        DISCREPANCY_CURRENCY_MISMATCH,
+        DISCREPANCY_UNIT_CONVERSION_INVALID,
+        DISCREPANCY_CONTRACT_PRICE_MISMATCH,
+    }
+)
+
+
+def requires_upstream_correction(discrepancy_type: str) -> bool:
+    return discrepancy_type in UPSTREAM_CORRECTION_REQUIRED_TYPES
+
+
 CALCULATION_PRECISION: Final = 28
 CALCULATION_VERSION: Final = "p3.5-v1"
 MONEY_SCALE: Final = 2

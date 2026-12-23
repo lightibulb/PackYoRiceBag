@@ -1247,6 +1247,14 @@ def test_price_mismatch_blocking_correction_recalculation_and_snapshot_preservat
     assert Decimal(mismatch[0]["difference"]) == Decimal("5")
     assert _approve(admin, seed, rec_id).status_code == 409
     assert _prepare(admin, seed, rec_id).status_code == 409
+    blocked_price_resolve = admin.post(
+        f"/api/v1/procurement/reconciliations/{rec_id}/discrepancies/{mismatch[0]['id']}/resolve",
+        params=_params(seed),
+        json={"reason": "Accept mismatched price"},
+        headers={"Idempotency-Key": f"res-{uuid7()}"},
+    )
+    assert blocked_price_resolve.status_code == 409, blocked_price_resolve.text
+    assert "procurement.discrepancy_requires_upstream_correction" in blocked_price_resolve.text
 
     session = seed["factory"]()
     try:
@@ -1429,6 +1437,16 @@ def test_source_evidence_invalid_after_quality_reinspection_blocks_approval(
     blocked = _approve(admin, seed, rec_id)
     assert blocked.status_code == 409, blocked.text
     assert "procurement.reconciliation_unresolved_discrepancy" in blocked.text
+    blocked_resolve = admin.post(
+        f"/api/v1/procurement/reconciliations/{rec_id}/discrepancies/{invalid[0]['id']}/resolve",
+        params=_params(seed),
+        json={"reason": "Accept superseded quality evidence"},
+        headers={"Idempotency-Key": f"res-{uuid7()}"},
+    )
+    assert blocked_resolve.status_code == 409, blocked_resolve.text
+    assert "procurement.discrepancy_requires_upstream_correction" in blocked_resolve.text
+    still_open = _breakdown(admin, seed, rec_id).json()["discrepancies"]
+    assert still_open[0]["status"] == "open"
     _assert_inventory_quantity(seed, receipt["id"], "10000.000000000000")
 
 

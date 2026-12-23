@@ -1084,6 +1084,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.reconciliation_queries",
         "get_supplier_reconciliation_summary",
     ),
+    "DiscrepancyRequiresUpstreamCorrectionError": (
+        "pyrb.modules.procurement.domain.errors",
+        "DiscrepancyRequiresUpstreamCorrectionError",
+    ),
 }
 
 __all__ = [
@@ -1126,6 +1130,7 @@ __all__ = [
     "DeductionPolicyView",
     "DiscrepancyAlreadyResolvedError",
     "DiscrepancyNotResolvableError",
+    "DiscrepancyRequiresUpstreamCorrectionError",
     "DuplicateDeductionError",
     "DuplicateDeductionPolicyError",
     "DuplicateQualityParameterError",

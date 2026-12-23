@@ -27,6 +27,7 @@ from pyrb.modules.procurement.domain.errors import (
     ContractNotFoundError,
     DiscrepancyAlreadyResolvedError,
     DiscrepancyNotResolvableError,
+    DiscrepancyRequiresUpstreamCorrectionError,
     DuplicateSettlementPreparationError,
     IdempotencyConflictError,
     InvalidTransitionError,
@@ -64,6 +65,7 @@ from pyrb.modules.procurement.domain.reconciliation_rules import (
     calculate_reconciliation,
     normalize_currency,
     reconcile_transition,
+    requires_upstream_correction,
     settlement_transition,
 )
 from pyrb.modules.procurement.domain.rules import (
@@ -1264,6 +1266,8 @@ def handle_resolve_discrepancy(
         raise DiscrepancyNotResolvableError()
     if discrepancy.status != "open":
         raise DiscrepancyAlreadyResolvedError()
+    if requires_upstream_correction(discrepancy.discrepancy_type):
+        raise DiscrepancyRequiresUpstreamCorrectionError()
     now = datetime.now(UTC)
     discrepancy.status = "resolved"
     discrepancy.resolution_reason = cleaned_reason

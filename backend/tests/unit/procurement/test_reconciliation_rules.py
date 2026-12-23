@@ -33,11 +33,13 @@ from pyrb.modules.procurement.domain.reconciliation_rules import (
     SEVERITY_BLOCKING,
     SEVERITY_INFO,
     SEVERITY_WARNING,
+    UPSTREAM_CORRECTION_REQUIRED_TYPES,
     LineTerms,
     ReceiptFact,
     calculate_reconciliation,
     compute_payable_amount,
     reconcile_transition,
+    requires_upstream_correction,
     settlement_transition,
 )
 from pyrb.platform.ids import uuid7
@@ -568,3 +570,26 @@ def test_reconciliation_and_settlement_lifecycle_rules() -> None:
     settlement_transition(SETTLEMENT_STATUS_PREPARED, SETTLEMENT_STATUS_CANCELLED)
     with pytest.raises(InvalidTransitionError):
         settlement_transition(SETTLEMENT_STATUS_CANCELLED, SETTLEMENT_STATUS_PREPARED)
+
+
+def test_upstream_correction_discrepancy_classification() -> None:
+    for discrepancy_type in (
+        DISCREPANCY_SOURCE_EVIDENCE_INVALID,
+        DISCREPANCY_QUALITY_RECEIPT_MISMATCH,
+        DISCREPANCY_DUPLICATE_DEDUCTION,
+        "contract_price_mismatch",
+        "receipt_inventory_mismatch",
+        "missing_source_evidence",
+        "calculation_inconsistency",
+        "receipt_line_mismatch",
+        "supplier_mismatch",
+        "product_mismatch",
+        "currency_mismatch",
+        "unit_conversion_invalid",
+    ):
+        assert requires_upstream_correction(discrepancy_type) is True
+    assert UPSTREAM_CORRECTION_REQUIRED_TYPES
+    assert requires_upstream_correction(DISCREPANCY_OVER_RECEIPT) is False
+    assert requires_upstream_correction(DISCREPANCY_UNDER_RECEIPT) is False
+    assert requires_upstream_correction(DISCREPANCY_OVER_RECEIPT_WITHIN_TOLERANCE) is False
+    assert requires_upstream_correction(DISCREPANCY_REVERSED_RECEIPT_EXCLUDED) is False
