@@ -855,6 +855,18 @@ def handle_update_receipt(
     new_location = changes.get("location_id", receipt.location_id)
     new_date = validate_receipt_date(changes.get("receipt_date", receipt.receipt_date))
     changed: list[str] = []
+    if new_date != receipt.receipt_date and receipt.contract_id is not None:
+        contract = ContractRepository(session).get_in_org(
+            receipt.contract_id, receipt.organization_id
+        )
+        if (
+            contract is None
+            or contract.branch_id != receipt.branch_id
+            or contract.status != CONTRACT_STATUS_APPROVED
+            or new_date < contract.effective_date
+            or new_date > contract.expiry_date
+        ):
+            raise ReceiptCommitmentNotEligibleError()
     if new_warehouse != receipt.warehouse_id or new_location != receipt.location_id:
         _validate_destination(
             session,

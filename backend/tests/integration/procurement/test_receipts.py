@@ -2165,3 +2165,37 @@ def test_receipt_revalidates_gate_expected_product_against_inspection(
     r = _create_receipt(admin, seed, delivery["inspection_id"])
     assert r.status_code == 409, r.text
     assert "procurement.receipt_source_not_eligible" in r.text
+
+
+def test_draft_receipt_date_update_revalidates_contract_window(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-18",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"])
+    assert draft.status_code == 201, draft.text
+    receipt_id = draft.json()["id"]
+    outside = (_today() - timedelta(days=31)).isoformat()
+    rejected = admin.patch(
+        f"/api/v1/procurement/purchase-receipts/{receipt_id}",
+        params=_params(seed),
+        json={"receipt_date": outside},
+    )
+    assert rejected.status_code == 409, rejected.text
+    assert "procurement.receipt_commitment_not_eligible" in rejected.text
+    valid = admin.patch(
+        f"/api/v1/procurement/purchase-receipts/{receipt_id}",
+        params=_params(seed),
+        json={"receipt_date": (_today() - timedelta(days=1)).isoformat()},
+    )
+    assert valid.status_code == 200, valid.text
