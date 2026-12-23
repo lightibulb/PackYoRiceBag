@@ -1362,7 +1362,7 @@ authorized.
 |---|---|---|---|
 | P3.4-V1 | Gate-entry-level double receipt via ticket void/replacement | Active-receipt-per-gate partial unique index (migration 0042) + handler check + replacement-ticket regression test; reversal releases gate | FIXED `f66ded2` |
 | P3.4-V2 | Gate expected product/variant not revalidated at receipt time | Gate expected product/variant compared with inspection product/variant; tamper regression test | FIXED `aa9b928` |
-| P3.4-V3 | Draft receipt_date update does not revalidate contract window | Validate changed draft receipt_date against contract effective/expiry window; regression test | PENDING |
+| P3.4-V3 | Draft receipt_date update does not revalidate contract window | Changed draft receipt_date revalidated against contract status/branch/effective-expiry window; regression test | FIXED `054b57b` |
 | P3.4-V4 | DB constraints missing destination/branch and owner/custody consistency | Forward migration: DB triggers for receipt/location-warehouse-branch consistency and inventory movement/balance location-branch consistency; owner/custody CHECK constraints; regression tests | PENDING |
 | P3.4-V5 | API traceability read surface incomplete for lot/movement reverse trace | Add lot_code + inventory movement details to receipt detail, add lot/movement filters for reverse lookup, regression tests | PENDING |
 | P3.4-V6 | Commitment cancellation after posted receipts not guarded | Block PO/contract cancellation while posted receipts exist (reversal required), regression tests, document close semantics | PENDING |
