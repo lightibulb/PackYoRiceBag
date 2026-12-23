@@ -526,6 +526,33 @@ def _resolve_commitment(
     )
 
 
+def _assert_quantity_available(
+    session: SASession,
+    *,
+    org_id: uuid.UUID,
+    physical_quantity: Decimal,
+    po_line: PurchaseOrderLine | None,
+    contract_line: ContractLine | None,
+) -> None:
+    receipt_repo = PurchaseReceiptRepository(session)
+    if po_line is not None:
+        allowed_po = allowed_commitment_kg(po_line.ordered_quantity, po_line.unit_factor_snapshot)
+        received_po = receipt_repo.received_kg_by_po_lines(org_id, [po_line.id]).get(
+            po_line.id, Decimal("0")
+        )
+        assert_receipt_within_remaining(physical_quantity, allowed_po, received_po)
+    if contract_line is not None:
+        allowed_contract = allowed_commitment_kg(
+            contract_line.contracted_quantity,
+            contract_line.unit_factor_snapshot,
+            tolerance_percent=contract_line.quantity_tolerance_percent,
+        )
+        received_contract = receipt_repo.received_kg_by_contract_lines(
+            org_id, [contract_line.id]
+        ).get(contract_line.id, Decimal("0"))
+        assert_receipt_within_remaining(physical_quantity, allowed_contract, received_contract)
+
+
 def _resolve_eligible_source(
     session: SASession,
     *,
@@ -608,25 +635,13 @@ def _resolve_eligible_source(
     physical_quantity = Decimal(ticket.net_load_weight or 0)
     quality_adjusted_quantity = Decimal(evaluation.quality_adjusted_quantity)
     if check_quantity:
-        receipt_repo = PurchaseReceiptRepository(session)
-        if po_line is not None:
-            allowed_po = allowed_commitment_kg(
-                po_line.ordered_quantity, po_line.unit_factor_snapshot
-            )
-            received_po = receipt_repo.received_kg_by_po_lines(org_id, [po_line.id]).get(
-                po_line.id, Decimal("0")
-            )
-            assert_receipt_within_remaining(physical_quantity, allowed_po, received_po)
-        if contract_line is not None:
-            allowed_contract = allowed_commitment_kg(
-                contract_line.contracted_quantity,
-                contract_line.unit_factor_snapshot,
-                tolerance_percent=contract_line.quantity_tolerance_percent,
-            )
-            received_contract = receipt_repo.received_kg_by_contract_lines(
-                org_id, [contract_line.id]
-            ).get(contract_line.id, Decimal("0"))
-            assert_receipt_within_remaining(physical_quantity, allowed_contract, received_contract)
+        _assert_quantity_available(
+            session,
+            org_id=org_id,
+            physical_quantity=physical_quantity,
+            po_line=po_line,
+            contract_line=contract_line,
+        )
     if inspection.supplier_party_id is None or inspection.product_id is None:
         raise ReceiptSourceNotEligibleError()
     snapshot = _build_quality_snapshot(
@@ -743,7 +758,7 @@ def handle_create_receipt(
         warehouse_id=warehouse_id,
         location_id=location_id,
         lock=True,
-        check_quantity=True,
+        check_quantity=False,
     )
     existing = _idempotent_receipt(
         session,
@@ -761,6 +776,13 @@ def handle_create_receipt(
         raise ReceiptDuplicateError()
     if receipt_repo.active_for_decision(resolved.decision.id, org_id) is not None:
         raise ReceiptDuplicateError()
+    _assert_quantity_available(
+        session,
+        org_id=org_id,
+        physical_quantity=resolved.physical_quantity,
+        po_line=resolved.purchase_order_line,
+        contract_line=resolved.contract_line,
+    )
     period_key = str(business_date.year)
     sequence = DocumentSequenceRepository(session).next_number(
         org_id, "purchase_receipt", period_key

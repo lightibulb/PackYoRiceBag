@@ -367,9 +367,21 @@ def _seed(db_engine):
         session.close()
 
 
+_CLIENTS: list[TestClient] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_clients():
+    yield
+    while _CLIENTS:
+        client = _CLIENTS.pop()
+        client.__exit__(None, None, None)
+
+
 def _client(db_settings: Settings, login: str) -> TestClient:
     client = TestClient(create_app(db_settings))
     client.__enter__()
+    _CLIENTS.append(client)
     response = client.post(
         "/api/v1/auth/login",
         json={"login_identity": login, "password": PASSWORD},
@@ -1199,7 +1211,7 @@ def test_receipt_revalidates_supplier_and_material_against_commitment(
         session.close()
     r = _create_receipt(admin, seed, delivery["inspection_id"])
     assert r.status_code == 409, r.text
-    assert "procurement.receipt_commitment_not_eligible" in r.text
+    assert "procurement.receipt_source_not_eligible" in r.text
 
 
 # --- Lifecycle, immutability, reversal, idempotency -------------------------

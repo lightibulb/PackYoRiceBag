@@ -81,7 +81,12 @@ def _po_detail_response(
 
 
 def _receipt_response(view: receipt_queries.PurchaseReceiptView) -> schemas.PurchaseReceiptResponse:
-    return schemas.PurchaseReceiptResponse(**view.__dict__)
+    data = dict(view.__dict__)
+    data["inventory_movements"] = [
+        schemas.PurchaseReceiptMovementResponse(**movement.__dict__)
+        for movement in view.inventory_movements
+    ]
+    return schemas.PurchaseReceiptResponse(**data)
 
 
 # --- Contracts -------------------------------------------------------------
