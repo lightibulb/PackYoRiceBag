@@ -70,6 +70,7 @@ def test_merged_seed_migrations_keep_frozen_literals() -> None:
         "0042",
         "0043",
         "0044",
+        "0045",
     ):
         matches = list(VERSIONS.glob(f"{name}_*.py"))
         assert matches, f"missing revision {name}"
