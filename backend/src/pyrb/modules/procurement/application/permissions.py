@@ -54,6 +54,16 @@ PURCHASE_RECEIPTS_UPDATE: Final = "procurement:purchase_receipts.update"
 PURCHASE_RECEIPTS_POST: Final = "procurement:purchase_receipts.post"
 PURCHASE_RECEIPTS_CANCEL: Final = "procurement:purchase_receipts.cancel"
 PURCHASE_RECEIPTS_REVERSE: Final = "procurement:purchase_receipts.reverse"
+RECONCILIATIONS_READ: Final = "procurement:reconciliations.read"
+RECONCILIATIONS_CREATE: Final = "procurement:reconciliations.create"
+RECONCILIATIONS_CALCULATE: Final = "procurement:reconciliations.calculate"
+RECONCILIATIONS_RESOLVE_DISCREPANCY: Final = "procurement:reconciliations.resolve_discrepancy"
+RECONCILIATIONS_APPROVE: Final = "procurement:reconciliations.approve"
+RECONCILIATIONS_CANCEL: Final = "procurement:reconciliations.cancel"
+RECONCILIATIONS_SUPERSEDE: Final = "procurement:reconciliations.supersede"
+SETTLEMENT_PREPARATIONS_READ: Final = "procurement:settlement_preparations.read"
+SETTLEMENT_PREPARATIONS_PREPARE: Final = "procurement:settlement_preparations.prepare"
+SETTLEMENT_PREPARATIONS_CANCEL: Final = "procurement:settlement_preparations.cancel"
 
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (CONTRACTS_READ, "List and view procurement contracts and their lines."),
@@ -142,5 +152,45 @@ PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (
         PURCHASE_RECEIPTS_REVERSE,
         "Reverse posted purchase receipts with a compensating movement.",
+    ),
+    (
+        RECONCILIATIONS_READ,
+        "List and view procurement reconciliations, breakdowns, and discrepancies.",
+    ),
+    (
+        RECONCILIATIONS_CREATE,
+        "Create draft procurement reconciliations from commitments.",
+    ),
+    (
+        RECONCILIATIONS_CALCULATE,
+        "Calculate and recalculate procurement reconciliation snapshots.",
+    ),
+    (
+        RECONCILIATIONS_RESOLVE_DISCREPANCY,
+        "Resolve open reconciliation discrepancies with a reason.",
+    ),
+    (
+        RECONCILIATIONS_APPROVE,
+        "Approve calculated procurement reconciliations.",
+    ),
+    (
+        RECONCILIATIONS_CANCEL,
+        "Cancel draft or calculated procurement reconciliations with a reason.",
+    ),
+    (
+        RECONCILIATIONS_SUPERSEDE,
+        "Supersede an approved procurement reconciliation with a new draft.",
+    ),
+    (
+        SETTLEMENT_PREPARATIONS_READ,
+        "List and view settlement preparation records and supplier summaries.",
+    ),
+    (
+        SETTLEMENT_PREPARATIONS_PREPARE,
+        "Prepare idempotent supplier settlement preparation records.",
+    ),
+    (
+        SETTLEMENT_PREPARATIONS_CANCEL,
+        "Cancel prepared settlement preparation records with a reason.",
     ),
 )

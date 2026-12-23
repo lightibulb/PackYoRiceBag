@@ -14,14 +14,14 @@
   receipts, gate-level receipt uniqueness, destination/branch and owner/custody
   DB guards) and CI-green on real PostgreSQL, independent review pending; D11
   deployment artifacts complete, live HTTPS verification pending deployment.**
-- **Migration head:** **0043** (`0043_procurement_inventory_consistency_guards.py`; 0041 purchase receiving, 0042 gate receipt uniqueness;
-  0039 adds quality integrity triggers/designation reason, 0040 narrows the
-  reinspection active-inspection index, 0041 creates the inventory receiving
-  subset and purchase receipts).
-- **Permission registry:** **125** capabilities: 118 organization-scoped, 7
+- **Migration head:** **0044** (`0044_procurement_reconciliation_settlement.py`;
+  0041 purchase receiving, 0042 gate receipt uniqueness, 0043 inventory/branch
+  consistency guards; 0044 adds P3.5 reconciliation/settlement preparation).
+- **Permission registry:** **135** capabilities: 128 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities,
-  migration 0038 seeds 12 P3.3 quality capabilities, and migration 0041 seeds 6
-  P3.4 purchase-receipt capabilities (read/create/update/post/cancel/reverse).
+  migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6
+  P3.4 purchase-receipt capabilities, and migration 0044 seeds 10 P3.5
+  reconciliation/settlement capabilities.
 - **Latest full-suite CI evidence:** run `51273931076` on commit `032eb5f` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.4 verification
   remediation): 584 unit/architecture, 547 integration/db, 99 concurrency, 5

@@ -32,6 +32,9 @@ from pyrb.modules.procurement.infrastructure import (
     receipt_models as procurement_receipt_models,
 )
 from pyrb.modules.procurement.infrastructure import (
+    reconciliation_models as procurement_reconciliation_models,
+)
+from pyrb.modules.procurement.infrastructure import (
     weighbridge_models as procurement_weighbridge_models,
 )
 from pyrb.platform.audit import models as audit_models
@@ -91,6 +94,13 @@ _TABLES = (
     procurement_quality_models.QualityEvaluationDeduction.__table__,
     procurement_quality_models.QualityDecision.__table__,
     procurement_receipt_models.PurchaseReceipt.__table__,
+    procurement_reconciliation_models.Reconciliation.__table__,
+    procurement_reconciliation_models.ReconciliationCalculation.__table__,
+    procurement_reconciliation_models.ReconciliationLine.__table__,
+    procurement_reconciliation_models.ReconciliationReceipt.__table__,
+    procurement_reconciliation_models.ReconciliationAdjustment.__table__,
+    procurement_reconciliation_models.ReconciliationDiscrepancy.__table__,
+    procurement_reconciliation_models.SettlementPreparation.__table__,
     inventory_models.InventoryLot.__table__,
     inventory_models.StockTransaction.__table__,
     inventory_models.StockMovement.__table__,

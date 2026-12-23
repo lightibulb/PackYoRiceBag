@@ -214,6 +214,8 @@ DOCUMENT_NUMBER_PREFIXES: dict[str, str] = {
     "weighbridge_ticket": "WT",
     "quality_inspection": "QI",
     "purchase_receipt": "PR",
+    "reconciliation": "REC",
+    "settlement_preparation": "SP",
 }
 
 

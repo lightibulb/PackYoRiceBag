@@ -121,6 +121,16 @@ EXPECTED_ORG_CODES = frozenset(
         "procurement:purchase_receipts.post",
         "procurement:purchase_receipts.cancel",
         "procurement:purchase_receipts.reverse",
+        "procurement:reconciliations.read",
+        "procurement:reconciliations.create",
+        "procurement:reconciliations.calculate",
+        "procurement:reconciliations.resolve_discrepancy",
+        "procurement:reconciliations.approve",
+        "procurement:reconciliations.cancel",
+        "procurement:reconciliations.supersede",
+        "procurement:settlement_preparations.read",
+        "procurement:settlement_preparations.prepare",
+        "procurement:settlement_preparations.cancel",
     }
 )
 
