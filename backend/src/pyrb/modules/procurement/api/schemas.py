@@ -981,3 +981,6 @@ class PurchaseReceiptResponse(BaseModel):
     updated_by_id: uuid.UUID
     lot_code: str | None = None
     inventory_movements: list[PurchaseReceiptMovementResponse] = []
+    source_ticket_status: str | None = None
+    quality_decision_authoritative: bool | None = None
+    source_evidence_valid: bool = False

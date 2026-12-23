@@ -22,9 +22,15 @@ from pyrb.modules.procurement.domain.errors import (
     PurchaseReceiptNotFoundError,
 )
 from pyrb.modules.procurement.domain.receipt_rules import RECEIPT_STATUSES
+from pyrb.modules.procurement.infrastructure.quality_repositories import (
+    QualityDecisionRepository,
+)
 from pyrb.modules.procurement.infrastructure.receipt_models import PurchaseReceipt
 from pyrb.modules.procurement.infrastructure.receipt_repositories import (
     PurchaseReceiptRepository,
+)
+from pyrb.modules.procurement.infrastructure.repositories import (
+    WeighbridgeTicketRepository,
 )
 
 
@@ -51,6 +57,9 @@ def receipt_view(
     *,
     lot_code: str | None = None,
     movements: tuple[PurchaseReceiptMovementView, ...] = (),
+    source_ticket_status: str | None = None,
+    quality_decision_authoritative: bool | None = None,
+    source_evidence_valid: bool = False,
 ) -> PurchaseReceiptView:
     return PurchaseReceiptView(
         id=row.id,
@@ -100,6 +109,9 @@ def receipt_view(
         updated_by_id=row.updated_by_id,
         lot_code=lot_code,
         inventory_movements=movements,
+        source_ticket_status=source_ticket_status,
+        quality_decision_authoritative=quality_decision_authoritative,
+        source_evidence_valid=source_evidence_valid,
     )
 
 
@@ -112,9 +124,31 @@ def _with_inventory(
 ) -> list[PurchaseReceiptView]:
     lot_ids = {row.lot_id for row in rows if row.lot_id is not None}
     lots = get_lots_by_ids(session, org_id, lot_ids) if lot_ids else {}
+    tickets = WeighbridgeTicketRepository(session).get_by_ids(
+        org_id, {row.weighbridge_ticket_id for row in rows}
+    )
+    decisions = QualityDecisionRepository(session).get_by_ids(
+        {row.quality_decision_id for row in rows}, org_id
+    )
     views: list[PurchaseReceiptView] = []
     for row in rows:
         lot = None if row.lot_id is None else lots.get(row.lot_id)
+        ticket = tickets.get(row.weighbridge_ticket_id)
+        decision = decisions.get(row.quality_decision_id)
+        ticket_status = None if ticket is None else ticket.status
+        decision_authoritative = None
+        if decision is not None:
+            decision_authoritative = bool(
+                decision.is_authoritative and decision.superseded_at is None
+            )
+        source_valid = bool(
+            ticket is not None
+            and ticket.status == "finalized"
+            and ticket.voided_at is None
+            and decision is not None
+            and decision_authoritative is True
+            and decision.outcome in ("accepted", "conditionally_accepted")
+        )
         movements: tuple[PurchaseReceiptMovementView, ...] = ()
         if include_movements:
             movements = tuple(
@@ -131,6 +165,9 @@ def _with_inventory(
                 row,
                 lot_code=None if lot is None else lot.lot_code,
                 movements=movements,
+                source_ticket_status=ticket_status,
+                quality_decision_authoritative=decision_authoritative,
+                source_evidence_valid=source_valid,
             )
         )
     return views

@@ -904,6 +904,18 @@ class QualityDecisionRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def get_by_ids(
+        self, decision_ids: list[uuid.UUID] | set[uuid.UUID], org_id: uuid.UUID
+    ) -> dict[uuid.UUID, QualityDecision]:
+        ordered = sorted(set(decision_ids))
+        if not ordered:
+            return {}
+        stmt = select(QualityDecision).where(
+            QualityDecision.organization_id == org_id,
+            QualityDecision.id.in_(ordered),
+        )
+        return {row.id: row for row in self._session.execute(stmt).scalars().all()}
+
     def get_for_inspection(
         self, inspection_id: uuid.UUID, org_id: uuid.UUID
     ) -> QualityDecision | None:

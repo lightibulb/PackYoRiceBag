@@ -595,3 +595,6 @@ class PurchaseReceiptView:
     updated_by_id: uuid.UUID
     lot_code: str | None
     inventory_movements: tuple[PurchaseReceiptMovementView, ...]
+    source_ticket_status: str | None
+    quality_decision_authoritative: bool | None
+    source_evidence_valid: bool

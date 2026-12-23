@@ -2444,3 +2444,46 @@ def test_commitment_cancellation_blocked_while_posted_receipts_exist(
         assert cancelled_contract.status == "cancelled"
     finally:
         session.close()
+
+
+def test_posted_receipt_exposes_later_source_invalidation_without_rewrite(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-INVALIDATION",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    receipt_id = draft["id"]
+    posted = _post_receipt(admin, seed, UUID(receipt_id))
+    assert posted.status_code == 200, posted.text
+    detail = admin.get(f"/api/v1/procurement/purchase-receipts/{receipt_id}", params=_params(seed))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["source_evidence_valid"] is True
+    assert detail.json()["source_ticket_status"] == "finalized"
+    assert detail.json()["quality_decision_authoritative"] is True
+    void = admin.post(
+        f"/api/v1/procurement/tickets/{delivery['ticket_id']}/void",
+        params=_params(seed),
+        json={"reason": "Void after receipt posting"},
+        headers={"Idempotency-Key": f"vt-{uuid7()}"},
+    )
+    assert void.status_code == 200, void.text
+    detail2 = admin.get(f"/api/v1/procurement/purchase-receipts/{receipt_id}", params=_params(seed))
+    assert detail2.status_code == 200, detail2.text
+    body = detail2.json()
+    assert body["status"] == "posted"
+    assert body["source_evidence_valid"] is False
+    assert body["source_ticket_status"] == "voided"
+    assert body["quality_decision_authoritative"] is False
+    assert len(body["inventory_movements"]) == 1

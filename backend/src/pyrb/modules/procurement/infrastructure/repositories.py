@@ -584,6 +584,18 @@ class WeighbridgeTicketRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def get_by_ids(
+        self, org_id: uuid.UUID, ticket_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> dict[uuid.UUID, WeighbridgeTicket]:
+        ordered = sorted(set(ticket_ids))
+        if not ordered:
+            return {}
+        stmt = select(WeighbridgeTicket).where(
+            WeighbridgeTicket.organization_id == org_id,
+            WeighbridgeTicket.id.in_(ordered),
+        )
+        return {row.id: row for row in self._session.execute(stmt).scalars().all()}
+
     def get_for_update(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> WeighbridgeTicket | None:
         stmt = (
             select(WeighbridgeTicket)
