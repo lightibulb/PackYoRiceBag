@@ -2117,7 +2117,7 @@ def test_multiple_lines_products_and_suppliers_are_reconciled_separately(
     assert Decimal(approved_contract["approved_reconciliation_amount"]) == Decimal("2000000.00")
     assert approved_contract["draft_reconciliation_count"] == 0
     assert approved_contract["prepared_settlement_count"] == 1
-    assert Decimal(approved_contract["prepared_settlement_amount"]) == Decimal("1000000.00")
+    assert Decimal(approved_contract["prepared_settlement_amount"]) == Decimal("2000000.00")
     assert len(approved_contract["settlement_preparation_ids"]) == 1
     assert approved_contract["reconciliations"][0]["reconciliation_id"] == rec_id
     assert (
