@@ -28,6 +28,7 @@ from pyrb.modules.procurement.domain.errors import (
     IdempotencyConflictError,
     InvalidTransitionError,
     ProcurementInvalidError,
+    PurchaseOrderInUseError,
     PurchaseOrderLineNotFoundError,
     PurchaseOrderNotFoundError,
     UnitIncompatibleError,
@@ -51,6 +52,9 @@ from pyrb.modules.procurement.infrastructure.models import (
     IdempotencyRecord,
     PurchaseOrder,
     PurchaseOrderLine,
+)
+from pyrb.modules.procurement.infrastructure.receipt_repositories import (
+    PurchaseReceiptRepository,
 )
 from pyrb.modules.procurement.infrastructure.repositories import (
     ContractLineRepository,
@@ -980,6 +984,8 @@ def handle_cancel_purchase_order(
     po = _locked_po(session, context, po_id)
     if po.status == PO_STATUS_CANCELLED:
         return po
+    if PurchaseReceiptRepository(session).has_posted_for_purchase_order(context.org_id, po.id):
+        raise PurchaseOrderInUseError()
     was_consuming = po.status in (PO_STATUS_APPROVED, PO_STATUS_ISSUED)
     assert_transition(po.status, PO_STATUS_CANCELLED, PO_TRANSITIONS)
     if po.contract_id is not None and was_consuming:

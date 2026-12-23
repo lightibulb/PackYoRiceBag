@@ -22,6 +22,7 @@ from pyrb.modules.procurement.application.allocation import (
 )
 from pyrb.modules.procurement.application.commands import common
 from pyrb.modules.procurement.domain.errors import (
+    ContractInUseByReceiptsError,
     ContractInUseError,
     ContractLineNotFoundError,
     ContractNotFoundError,
@@ -48,6 +49,9 @@ from pyrb.modules.procurement.infrastructure.models import (
     ContractLine,
     ContractRevision,
     IdempotencyRecord,
+)
+from pyrb.modules.procurement.infrastructure.receipt_repositories import (
+    PurchaseReceiptRepository,
 )
 from pyrb.modules.procurement.infrastructure.repositories import (
     ContractLineRepository,
@@ -912,6 +916,10 @@ def handle_cancel_contract(
         )
         if consuming:
             raise ContractInUseError()
+    if PurchaseReceiptRepository(session).has_posted_for_contract(
+        contract.organization_id, contract.id
+    ):
+        raise ContractInUseByReceiptsError()
     assert_transition(contract.status, CONTRACT_STATUS_CANCELLED, CONTRACT_TRANSITIONS)
     cleaned_reason = common.normalize_reason(reason, "reason")
     contract.status = CONTRACT_STATUS_CANCELLED

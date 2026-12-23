@@ -97,6 +97,7 @@ if TYPE_CHECKING:
         ConflictingObservationError,
         ConflictingQualityDecisionError,
         ContractExpiredError,
+        ContractInUseByReceiptsError,
         ContractInUseError,
         ContractNotFoundError,
         DeductionExceedsBasisError,
@@ -130,6 +131,7 @@ if TYPE_CHECKING:
         ProcurementInvalidError,
         ProcurementReferenceInvalidError,
         ProductNotEligibleError,
+        PurchaseOrderInUseError,
         PurchaseOrderNotFoundError,
         PurchaseReceiptInvalidError,
         PurchaseReceiptNotFoundError,
@@ -356,6 +358,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.domain.errors",
         "ContractExpiredError",
     ),
+    "ContractInUseByReceiptsError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ContractInUseByReceiptsError",
+    ),
     "ContractInUseError": (
         "pyrb.modules.procurement.domain.errors",
         "ContractInUseError",
@@ -438,6 +444,10 @@ _LAZY: dict[str, tuple[str, str]] = {
     "PurchaseOrderLineView": (
         "pyrb.modules.procurement.application.dto",
         "PurchaseOrderLineView",
+    ),
+    "PurchaseOrderInUseError": (
+        "pyrb.modules.procurement.domain.errors",
+        "PurchaseOrderInUseError",
     ),
     "PurchaseOrderNotFoundError": (
         "pyrb.modules.procurement.domain.errors",
@@ -878,6 +888,7 @@ __all__ = [
     "ConflictingQualityDecisionError",
     "ContractDetailView",
     "ContractExpiredError",
+    "ContractInUseByReceiptsError",
     "ContractInUseError",
     "ContractLineView",
     "ContractNotFoundError",
@@ -917,6 +928,7 @@ __all__ = [
     "ProcurementReferenceInvalidError",
     "ProductNotEligibleError",
     "PurchaseOrderDetailView",
+    "PurchaseOrderInUseError",
     "PurchaseOrderLineView",
     "PurchaseOrderNotFoundError",
     "PurchaseOrderView",

@@ -71,6 +71,32 @@ class PurchaseReceiptRepository:
     def add(self, row: PurchaseReceipt) -> None:
         self._session.add(row)
 
+    def has_posted_for_purchase_order(
+        self, org_id: uuid.UUID, purchase_order_id: uuid.UUID
+    ) -> bool:
+        exists = (
+            select(PurchaseReceipt.id)
+            .where(
+                PurchaseReceipt.organization_id == org_id,
+                PurchaseReceipt.purchase_order_id == purchase_order_id,
+                PurchaseReceipt.status == RECEIPT_STATUS_POSTED,
+            )
+            .exists()
+        )
+        return bool(self._session.execute(select(exists)).scalar_one())
+
+    def has_posted_for_contract(self, org_id: uuid.UUID, contract_id: uuid.UUID) -> bool:
+        exists = (
+            select(PurchaseReceipt.id)
+            .where(
+                PurchaseReceipt.organization_id == org_id,
+                PurchaseReceipt.contract_id == contract_id,
+                PurchaseReceipt.status == RECEIPT_STATUS_POSTED,
+            )
+            .exists()
+        )
+        return bool(self._session.execute(select(exists)).scalar_one())
+
     def list_in_org(
         self,
         org_id: uuid.UUID,

@@ -134,6 +134,25 @@ class IdempotencyConflictError(AppError):
     safe_detail = "The idempotency key was already used with a different request payload."
 
 
+class ContractInUseByReceiptsError(AppError):
+    status_code = 409
+    code = "procurement.contract_in_use_by_receipts"
+    title = "Contract Has Posted Receipts"
+    safe_detail = (
+        "The contract has posted purchase receipts and cannot be cancelled until they are reversed."
+    )
+
+
+class PurchaseOrderInUseError(AppError):
+    status_code = 409
+    code = "procurement.purchase_order_in_use"
+    title = "Purchase Order Has Posted Receipts"
+    safe_detail = (
+        "The purchase order has posted purchase receipts and cannot be cancelled "
+        "until they are reversed."
+    )
+
+
 class ContractInUseError(AppError):
     status_code = 409
     code = "procurement.contract_in_use"

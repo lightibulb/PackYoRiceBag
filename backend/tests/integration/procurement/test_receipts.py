@@ -2351,3 +2351,96 @@ def test_receipt_detail_exposes_lot_movement_trace_and_reverse_filters(
     )
     assert by_reversal.status_code == 200, by_reversal.text
     assert [row["id"] for row in by_reversal.json()] == [receipt_id]
+
+
+def test_commitment_cancellation_blocked_while_posted_receipts_exist(
+    db_settings, db_engine
+) -> None:
+    from pyrb.modules.procurement.domain.errors import (
+        ContractInUseByReceiptsError,
+        PurchaseOrderInUseError,
+    )
+
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-CANCEL-GUARD",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    receipt_id = UUID(draft["id"])
+    posted = _post_receipt(admin, seed, receipt_id)
+    assert posted.status_code == 200, posted.text
+    session = seed["factory"]()
+    try:
+        with pytest.raises(PurchaseOrderInUseError):
+            purchase_orders.handle_cancel_purchase_order(
+                session, seed["context"], po_id=po_id, reason="Blocked"
+            )
+        session.rollback()
+    finally:
+        session.close()
+    rev = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{receipt_id}/reverse",
+        params=_params(seed),
+        json={"reason": "Allow commitment cancellation"},
+        headers={"Idempotency-Key": f"rev-{uuid7()}"},
+    )
+    assert rev.status_code == 200, rev.text
+    session = seed["factory"]()
+    try:
+        cancelled = purchase_orders.handle_cancel_purchase_order(
+            session, seed["context"], po_id=po_id, reason="Reversed"
+        )
+        assert cancelled.status == "cancelled"
+    finally:
+        session.close()
+
+    # Contract-only receipt also blocks contract cancellation until reversed.
+    contract2, _po2, _line2 = _create_contract_po(seed, create_po=False)
+    parameter2, spec2 = _create_spec(admin, seed, contract_id=contract2, suffix="2")
+    delivery2 = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-CANCEL-GUARD-2",
+        parameter_id=parameter2,
+        spec_id=spec2,
+        contract_id=contract2,
+        loaded="16000",
+        empty="8000",
+    )
+    draft2 = _create_receipt(admin, seed, delivery2["inspection_id"]).json()
+    post2 = _post_receipt(admin, seed, UUID(draft2["id"]))
+    assert post2.status_code == 200, post2.text
+    session = seed["factory"]()
+    try:
+        with pytest.raises(ContractInUseByReceiptsError):
+            contracts.handle_cancel_contract(
+                session, seed["context"], contract_id=contract2, reason="Blocked"
+            )
+        session.rollback()
+    finally:
+        session.close()
+    rev2 = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{draft2['id']}/reverse",
+        params=_params(seed),
+        json={"reason": "Allow contract cancellation"},
+        headers={"Idempotency-Key": f"rev-{uuid7()}"},
+    )
+    assert rev2.status_code == 200, rev2.text
+    session = seed["factory"]()
+    try:
+        cancelled_contract = contracts.handle_cancel_contract(
+            session, seed["context"], contract_id=contract2, reason="Reversed"
+        )
+        assert cancelled_contract.status == "cancelled"
+    finally:
+        session.close()
