@@ -1348,3 +1348,25 @@ Implementation sequence status:
   preserved and uncommitted (`.gate-logs/*`, `.gitignore`, 0030/0031
   migrations, unrelated `scripts/*`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`,
   `PROMPT.md`).
+
+---
+
+## P3.4 Verification Remediation (2026-12-23)
+
+Verification against `PROMPT.md` after local P3.4 implementation found the
+following items. Proposed fixes are recorded before implementation; status
+updated as each finding is verified and committed. CI verification is
+authorized.
+
+| ID | Verification finding | Proposed fix | Status |
+|---|---|---|---|
+| P3.4-V1 | Gate-entry-level double receipt via ticket void/replacement | Add active-receipt-per-gate guard (partial unique index + handler check), regression test, docs | PENDING |
+| P3.4-V2 | Gate expected product/variant not revalidated at receipt time | Compare gate expected product/variant with inspection product/variant in commitment resolution; regression test | PENDING |
+| P3.4-V3 | Draft receipt_date update does not revalidate contract window | Validate changed draft receipt_date against contract effective/expiry window; regression test | PENDING |
+| P3.4-V4 | DB constraints missing destination/branch and owner/custody consistency | Forward migration: DB triggers for receipt/location-warehouse-branch consistency and inventory movement/balance location-branch consistency; owner/custody CHECK constraints; regression tests | PENDING |
+| P3.4-V5 | API traceability read surface incomplete for lot/movement reverse trace | Add lot_code + inventory movement details to receipt detail, add lot/movement filters for reverse lookup, regression tests | PENDING |
+| P3.4-V6 | Commitment cancellation after posted receipts not guarded | Block PO/contract cancellation while posted receipts exist (reversal required), regression tests, document close semantics | PENDING |
+| P3.4-V7 | Later ticket void/decision supersession not surfaced on posted receipt | Add computed source-evidence validity fields to receipt views/responses (no history rewrite), regression tests | PENDING |
+| P3.4-V8 | Inventory rebuild/reconciliation gap from approved architecture | Add read-only drift verification and rebuild service from movement ledger + tests/docs | PENDING |
+| P3.4-V9 | Test coverage gaps (concurrency, eligibility, quantity boundaries, idempotency conflicts, auth/lifecycle assertions) | Add missing integration/concurrency/unit tests | PENDING |
+| P3.4-V10 | Docs/evidence + CI verification | Update docs/handoff, push authorized commits, run CI on Python 3.12/3.14 + PostgreSQL 17, fix any CI failures, record exact evidence | PENDING |
