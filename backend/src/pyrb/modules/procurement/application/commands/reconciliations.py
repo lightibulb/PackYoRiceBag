@@ -1102,6 +1102,8 @@ def _persist_calculation(
                 source_snapshot=dict(snap.source_snapshot),
             )
         )
+    # Dependent adjustment/discrepancy guards read receipt snapshot rows.
+    session.flush()
     adjustment_repo = ReconciliationAdjustmentRepository(session)
     for item in result.adjustments:
         original = receipts_by_id.get(item.receipt_id)
