@@ -1501,3 +1501,12 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 | P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | CI PostgreSQL 17 / Python 3.12,3.14 | PENDING |
 | P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Authorized CI green + docs tests | PENDING |
 
+
+- P3.5-04 proposed fix: implement reconciliation/settlement command handlers
+  (`reconciliations.py`) with target validation, source fingerprinting, locking,
+  idempotency, audit, discrepancy resolution, approval gating, supersession,
+  and idempotent settlement preparation/cancellation; plus repository helpers.
+
+- P3.5-05 proposed fix: add read DTOs/queries (breakdown, discrepancy list,
+  calculation history, settlement views, supplier summary) and typed P3.5 API
+  routes; wire audit catalogue/facade exports; verify architecture/OpenAPI.

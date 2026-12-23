@@ -1,0 +1,468 @@
+"""P3.5 reconciliation and settlement repositories. Org-scoped, never commit."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session as SASession
+
+from pyrb.modules.procurement.domain.reconciliation_rules import (
+    RECONCILIATION_STATUS_APPROVED,
+    RECONCILIATION_STATUS_CALCULATED,
+    RECONCILIATION_STATUS_DRAFT,
+    SETTLEMENT_STATUS_PREPARED,
+)
+from pyrb.modules.procurement.infrastructure.reconciliation_models import (
+    Reconciliation,
+    ReconciliationAdjustment,
+    ReconciliationCalculation,
+    ReconciliationDiscrepancy,
+    ReconciliationLine,
+    ReconciliationReceipt,
+    SettlementPreparation,
+)
+
+
+class ReconciliationRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(self, reconciliation_id: uuid.UUID, org_id: uuid.UUID) -> Reconciliation | None:
+        stmt = select(Reconciliation).where(
+            Reconciliation.id == reconciliation_id,
+            Reconciliation.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(
+        self, reconciliation_id: uuid.UUID, org_id: uuid.UUID
+    ) -> Reconciliation | None:
+        stmt = (
+            select(Reconciliation)
+            .where(
+                Reconciliation.id == reconciliation_id,
+                Reconciliation.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_po(self, org_id: uuid.UUID, po_id: uuid.UUID) -> Reconciliation | None:
+        stmt = select(Reconciliation).where(
+            Reconciliation.organization_id == org_id,
+            Reconciliation.purchase_order_id == po_id,
+            Reconciliation.scope_type == "purchase_order",
+            Reconciliation.status.in_(
+                (
+                    RECONCILIATION_STATUS_DRAFT,
+                    RECONCILIATION_STATUS_CALCULATED,
+                    RECONCILIATION_STATUS_APPROVED,
+                )
+            ),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_contract(
+        self, org_id: uuid.UUID, contract_id: uuid.UUID
+    ) -> Reconciliation | None:
+        stmt = select(Reconciliation).where(
+            Reconciliation.organization_id == org_id,
+            Reconciliation.contract_id == contract_id,
+            Reconciliation.scope_type == "contract",
+            Reconciliation.status.in_(
+                (
+                    RECONCILIATION_STATUS_DRAFT,
+                    RECONCILIATION_STATUS_CALCULATED,
+                    RECONCILIATION_STATUS_APPROVED,
+                )
+            ),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: Reconciliation) -> None:
+        self._session.add(row)
+
+    def list_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        supplier_party_id: uuid.UUID | None = None,
+        contract_id: uuid.UUID | None = None,
+        purchase_order_id: uuid.UUID | None = None,
+        scope_type: str | None = None,
+        status: str | None = None,
+        statuses: tuple[str, ...] | None = None,
+        reconciliation_number: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Reconciliation]:
+        stmt: Select[Any] = select(Reconciliation).where(Reconciliation.organization_id == org_id)
+        if branch_id is not None:
+            stmt = stmt.where(Reconciliation.branch_id == branch_id)
+        if supplier_party_id is not None:
+            stmt = stmt.where(Reconciliation.supplier_party_id == supplier_party_id)
+        if contract_id is not None:
+            stmt = stmt.where(Reconciliation.contract_id == contract_id)
+        if purchase_order_id is not None:
+            stmt = stmt.where(Reconciliation.purchase_order_id == purchase_order_id)
+        if scope_type is not None:
+            stmt = stmt.where(Reconciliation.scope_type == scope_type)
+        if status is not None:
+            stmt = stmt.where(Reconciliation.status == status)
+        if statuses is not None:
+            stmt = stmt.where(Reconciliation.status.in_(statuses))
+        if reconciliation_number is not None:
+            stmt = stmt.where(Reconciliation.reconciliation_number == reconciliation_number)
+        if date_from is not None:
+            stmt = stmt.where(Reconciliation.reconciliation_date >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(Reconciliation.reconciliation_date <= date_to)
+        stmt = stmt.order_by(Reconciliation.created_at.desc(), Reconciliation.id.desc())
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+
+class ReconciliationCalculationRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(
+        self, calculation_id: uuid.UUID, org_id: uuid.UUID
+    ) -> ReconciliationCalculation | None:
+        stmt = select(ReconciliationCalculation).where(
+            ReconciliationCalculation.id == calculation_id,
+            ReconciliationCalculation.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def latest_for_reconciliation(
+        self, org_id: uuid.UUID, reconciliation_id: uuid.UUID
+    ) -> ReconciliationCalculation | None:
+        stmt = (
+            select(ReconciliationCalculation)
+            .where(
+                ReconciliationCalculation.organization_id == org_id,
+                ReconciliationCalculation.reconciliation_id == reconciliation_id,
+            )
+            .order_by(ReconciliationCalculation.version_no.desc())
+            .limit(1)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def list_for_reconciliation(
+        self,
+        org_id: uuid.UUID,
+        reconciliation_id: uuid.UUID,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ReconciliationCalculation]:
+        stmt = (
+            select(ReconciliationCalculation)
+            .where(
+                ReconciliationCalculation.organization_id == org_id,
+                ReconciliationCalculation.reconciliation_id == reconciliation_id,
+            )
+            .order_by(ReconciliationCalculation.version_no.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def add(self, row: ReconciliationCalculation) -> None:
+        self._session.add(row)
+
+
+class ReconciliationLineRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def list_for_calculation(
+        self, org_id: uuid.UUID, calculation_id: uuid.UUID
+    ) -> list[ReconciliationLine]:
+        stmt = (
+            select(ReconciliationLine)
+            .where(
+                ReconciliationLine.organization_id == org_id,
+                ReconciliationLine.calculation_id == calculation_id,
+            )
+            .order_by(ReconciliationLine.line_sequence)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def add(self, row: ReconciliationLine) -> None:
+        self._session.add(row)
+
+
+class ReconciliationReceiptRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def list_for_calculation(
+        self, org_id: uuid.UUID, calculation_id: uuid.UUID
+    ) -> list[ReconciliationReceipt]:
+        stmt = (
+            select(ReconciliationReceipt)
+            .where(
+                ReconciliationReceipt.organization_id == org_id,
+                ReconciliationReceipt.calculation_id == calculation_id,
+            )
+            .order_by(
+                ReconciliationReceipt.receipt_date,
+                ReconciliationReceipt.receipt_number,
+                ReconciliationReceipt.id,
+            )
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def add(self, row: ReconciliationReceipt) -> None:
+        self._session.add(row)
+
+
+class ReconciliationAdjustmentRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def list_for_calculation(
+        self, org_id: uuid.UUID, calculation_id: uuid.UUID
+    ) -> list[ReconciliationAdjustment]:
+        stmt = (
+            select(ReconciliationAdjustment)
+            .where(
+                ReconciliationAdjustment.organization_id == org_id,
+                ReconciliationAdjustment.calculation_id == calculation_id,
+            )
+            .order_by(
+                ReconciliationAdjustment.calculation_line_id,
+                ReconciliationAdjustment.receipt_id,
+                ReconciliationAdjustment.sequence_no,
+                ReconciliationAdjustment.rule_key,
+            )
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def add(self, row: ReconciliationAdjustment) -> None:
+        self._session.add(row)
+
+
+class ReconciliationDiscrepancyRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(
+        self, discrepancy_id: uuid.UUID, org_id: uuid.UUID
+    ) -> ReconciliationDiscrepancy | None:
+        stmt = select(ReconciliationDiscrepancy).where(
+            ReconciliationDiscrepancy.id == discrepancy_id,
+            ReconciliationDiscrepancy.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(
+        self, discrepancy_id: uuid.UUID, org_id: uuid.UUID
+    ) -> ReconciliationDiscrepancy | None:
+        stmt = (
+            select(ReconciliationDiscrepancy)
+            .where(
+                ReconciliationDiscrepancy.id == discrepancy_id,
+                ReconciliationDiscrepancy.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: ReconciliationDiscrepancy) -> None:
+        self._session.add(row)
+
+    def open_blocking_count(self, org_id: uuid.UUID, calculation_id: uuid.UUID) -> int:
+        stmt = select(ReconciliationDiscrepancy).where(
+            ReconciliationDiscrepancy.organization_id == org_id,
+            ReconciliationDiscrepancy.calculation_id == calculation_id,
+            ReconciliationDiscrepancy.severity == "blocking",
+            ReconciliationDiscrepancy.status == "open",
+        )
+        return len(list(self._session.execute(stmt).scalars().all()))
+
+    def list_for_calculation(
+        self,
+        org_id: uuid.UUID,
+        calculation_id: uuid.UUID,
+        *,
+        status: str | None = None,
+        severity: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ReconciliationDiscrepancy]:
+        stmt = select(ReconciliationDiscrepancy).where(
+            ReconciliationDiscrepancy.organization_id == org_id,
+            ReconciliationDiscrepancy.calculation_id == calculation_id,
+        )
+        if status is not None:
+            stmt = stmt.where(ReconciliationDiscrepancy.status == status)
+        if severity is not None:
+            stmt = stmt.where(ReconciliationDiscrepancy.severity == severity)
+        stmt = stmt.order_by(
+            ReconciliationDiscrepancy.created_at,
+            ReconciliationDiscrepancy.discrepancy_key,
+        )
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+
+class SettlementPreparationRepository:
+    def __init__(self, session: SASession) -> None:
+        self._session = session
+
+    def get_in_org(
+        self, preparation_id: uuid.UUID, org_id: uuid.UUID
+    ) -> SettlementPreparation | None:
+        stmt = select(SettlementPreparation).where(
+            SettlementPreparation.id == preparation_id,
+            SettlementPreparation.organization_id == org_id,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def get_for_update(
+        self, preparation_id: uuid.UUID, org_id: uuid.UUID
+    ) -> SettlementPreparation | None:
+        stmt = (
+            select(SettlementPreparation)
+            .where(
+                SettlementPreparation.id == preparation_id,
+                SettlementPreparation.organization_id == org_id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def add(self, row: SettlementPreparation) -> None:
+        self._session.add(row)
+
+    def active_for_reconciliation(
+        self, org_id: uuid.UUID, reconciliation_id: uuid.UUID
+    ) -> SettlementPreparation | None:
+        stmt = select(SettlementPreparation).where(
+            SettlementPreparation.organization_id == org_id,
+            SettlementPreparation.reconciliation_id == reconciliation_id,
+            SettlementPreparation.status == SETTLEMENT_STATUS_PREPARED,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def active_for_scope(
+        self,
+        org_id: uuid.UUID,
+        *,
+        scope_type: str,
+        contract_id: uuid.UUID | None,
+        purchase_order_id: uuid.UUID | None,
+    ) -> list[SettlementPreparation]:
+        stmt = (
+            select(SettlementPreparation)
+            .join(
+                Reconciliation,
+                (Reconciliation.id == SettlementPreparation.reconciliation_id)
+                & (Reconciliation.organization_id == SettlementPreparation.organization_id),
+            )
+            .where(
+                SettlementPreparation.organization_id == org_id,
+                SettlementPreparation.status == SETTLEMENT_STATUS_PREPARED,
+                Reconciliation.scope_type == scope_type,
+            )
+        )
+        if scope_type == "purchase_order":
+            stmt = stmt.where(Reconciliation.purchase_order_id == purchase_order_id)
+        else:
+            stmt = stmt.where(Reconciliation.contract_id == contract_id)
+        stmt = stmt.order_by(SettlementPreparation.created_at, SettlementPreparation.id)
+        return list(self._session.execute(stmt).scalars().all())
+
+    def list_active_for_reconciliations(
+        self, org_id: uuid.UUID, reconciliation_ids: list[uuid.UUID]
+    ) -> list[SettlementPreparation]:
+        ordered = sorted(set(reconciliation_ids))
+        if not ordered:
+            return []
+        stmt = (
+            select(SettlementPreparation)
+            .where(
+                SettlementPreparation.organization_id == org_id,
+                SettlementPreparation.reconciliation_id.in_(ordered),
+                SettlementPreparation.status == SETTLEMENT_STATUS_PREPARED,
+            )
+            .order_by(SettlementPreparation.created_at, SettlementPreparation.id)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def list_in_org(
+        self,
+        org_id: uuid.UUID,
+        *,
+        branch_id: uuid.UUID | None = None,
+        reconciliation_id: uuid.UUID | None = None,
+        supplier_party_id: uuid.UUID | None = None,
+        contract_id: uuid.UUID | None = None,
+        purchase_order_id: uuid.UUID | None = None,
+        currency: str | None = None,
+        status: str | None = None,
+        statuses: tuple[str, ...] | None = None,
+        preparation_number: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[SettlementPreparation]:
+        stmt: Select[Any] = select(SettlementPreparation).where(
+            SettlementPreparation.organization_id == org_id
+        )
+        if branch_id is not None:
+            stmt = stmt.where(SettlementPreparation.branch_id == branch_id)
+        if reconciliation_id is not None:
+            stmt = stmt.where(SettlementPreparation.reconciliation_id == reconciliation_id)
+        if supplier_party_id is not None:
+            stmt = stmt.where(SettlementPreparation.supplier_party_id == supplier_party_id)
+        if contract_id is not None:
+            stmt = stmt.where(SettlementPreparation.contract_id == contract_id)
+        if purchase_order_id is not None:
+            stmt = stmt.where(SettlementPreparation.purchase_order_id == purchase_order_id)
+        if currency is not None:
+            stmt = stmt.where(SettlementPreparation.currency == currency)
+        if status is not None:
+            stmt = stmt.where(SettlementPreparation.status == status)
+        if statuses is not None:
+            stmt = stmt.where(SettlementPreparation.status.in_(statuses))
+        if preparation_number is not None:
+            stmt = stmt.where(SettlementPreparation.preparation_number == preparation_number)
+        if date_from is not None:
+            stmt = stmt.where(SettlementPreparation.prepared_at >= date_from)
+        if date_to is not None:
+            stmt = stmt.where(SettlementPreparation.prepared_at <= date_to)
+        stmt = stmt.order_by(
+            SettlementPreparation.prepared_at.desc(),
+            SettlementPreparation.id.desc(),
+        )
+        stmt = stmt.limit(limit).offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+    def prepared_sum_by_reconciliations(
+        self, org_id: uuid.UUID, reconciliation_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, Decimal]:
+        ordered = sorted(set(reconciliation_ids))
+        if not ordered:
+            return {}
+        rows = self.list_active_for_reconciliations(org_id, ordered)
+        out: dict[uuid.UUID, Decimal] = {}
+        for row in rows:
+            out[row.reconciliation_id] = out.get(row.reconciliation_id, Decimal("0")) + Decimal(
+                row.proposed_payable_amount
+            )
+        return out

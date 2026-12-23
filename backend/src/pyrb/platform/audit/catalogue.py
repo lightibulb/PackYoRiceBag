@@ -234,3 +234,15 @@ PROCUREMENT_PURCHASE_RECEIPT_UPDATED: Final = "procurement.purchase_receipt.upda
 PROCUREMENT_PURCHASE_RECEIPT_POSTED: Final = "procurement.purchase_receipt.posted"
 PROCUREMENT_PURCHASE_RECEIPT_CANCELLED: Final = "procurement.purchase_receipt.cancelled"
 PROCUREMENT_PURCHASE_RECEIPT_REVERSED: Final = "procurement.purchase_receipt.reversed"
+
+# --- P3.5: procurement reconciliation and settlement preparation ---
+PROCUREMENT_RECONCILIATION_CREATED: Final = "procurement.reconciliation.created"
+PROCUREMENT_RECONCILIATION_CALCULATED: Final = "procurement.reconciliation.calculated"
+PROCUREMENT_RECONCILIATION_APPROVED: Final = "procurement.reconciliation.approved"
+PROCUREMENT_RECONCILIATION_CANCELLED: Final = "procurement.reconciliation.cancelled"
+PROCUREMENT_RECONCILIATION_SUPERSEDED: Final = "procurement.reconciliation.superseded"
+PROCUREMENT_RECONCILIATION_DISCREPANCY_RESOLVED: Final = (
+    "procurement.reconciliation_discrepancy.resolved"
+)
+PROCUREMENT_SETTLEMENT_PREPARATION_PREPARED: Final = "procurement.settlement_preparation.prepared"
+PROCUREMENT_SETTLEMENT_PREPARATION_CANCELLED: Final = "procurement.settlement_preparation.cancelled"

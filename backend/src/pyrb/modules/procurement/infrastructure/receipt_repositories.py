@@ -226,3 +226,34 @@ class PurchaseReceiptRepository:
             if row[0] is not None:
                 out[row[0]] = Decimal(row[1])
         return out
+
+    def list_for_reconciliation_scope(
+        self,
+        org_id: uuid.UUID,
+        *,
+        scope_type: str,
+        purchase_order_id: uuid.UUID | None,
+        contract_id: uuid.UUID | None,
+        lock: bool = False,
+    ) -> list[PurchaseReceipt]:
+        stmt: Select[Any] = select(PurchaseReceipt).where(
+            PurchaseReceipt.organization_id == org_id,
+            PurchaseReceipt.status.in_(("posted", "reversed")),
+        )
+        if scope_type == "purchase_order":
+            stmt = stmt.where(PurchaseReceipt.purchase_order_id == purchase_order_id)
+        else:
+            stmt = stmt.where(
+                PurchaseReceipt.contract_id == contract_id,
+                PurchaseReceipt.purchase_order_id.is_(None),
+            )
+        if lock:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+            stmt = stmt.order_by(PurchaseReceipt.id)
+        else:
+            stmt = stmt.order_by(
+                PurchaseReceipt.receipt_date,
+                PurchaseReceipt.receipt_number,
+                PurchaseReceipt.id,
+            )
+        return list(self._session.execute(stmt).scalars().all())

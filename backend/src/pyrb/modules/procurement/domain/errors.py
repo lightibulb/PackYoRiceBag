@@ -938,3 +938,17 @@ class ReconciliationSupersedeNotAllowedError(AppError):
     code = "procurement.reconciliation_supersede_not_allowed"
     title = "Reconciliation Supersede Not Allowed"
     safe_detail = "Only an approved reconciliation can be superseded."
+
+
+class ReconciliationDuplicateError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_duplicate"
+    title = "Active Reconciliation Exists"
+    safe_detail = "An active reconciliation already exists for this procurement commitment scope."
+
+
+class ReconciliationSupplierNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.reconciliation_supplier_not_found"
+    title = "Supplier Not Found"
+    safe_detail = "The supplier does not exist in this organization."
