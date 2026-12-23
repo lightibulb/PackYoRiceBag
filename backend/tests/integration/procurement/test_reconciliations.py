@@ -1136,6 +1136,7 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
             seed["context"],
             contract_id=ids["contract_id"],
             reason="Reduce contracted quantity",
+            changes={},
             line_changes=[
                 {
                     "line_id": ids["contract_line_id"],
@@ -1253,6 +1254,7 @@ def test_price_mismatch_blocking_correction_recalculation_and_snapshot_preservat
             seed["context"],
             contract_id=ids["contract_id"],
             reason="Align contract price to purchase order",
+            changes={},
             line_changes=[{"line_id": ids["contract_line_id"], "unit_price": "105"}],
         )
     finally:
@@ -1692,7 +1694,7 @@ def test_supplier_summary_separates_currencies_and_retains_drilldown(
             contract_id=ids["contract_id"],
             po_id=ids["po_id"],
             po_line_id=ids["po_line_id"],
-            loaded="10000" if ids is pkr else "13000",
+            loaded="18000" if ids is pkr else "13000",
             empty="8000",
         )
         _posted_receipt(admin, seed, delivery["inspection_id"])
