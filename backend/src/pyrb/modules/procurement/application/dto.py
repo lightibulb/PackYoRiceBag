@@ -655,6 +655,18 @@ class ReconciliationCalculationView:
 
 
 @dataclass(frozen=True)
+class ReconciliationLineDiscrepancySummaryView:
+    total_count: int
+    open_count: int
+    resolved_count: int
+    superseded_count: int
+    open_blocking_count: int
+    open_warning_count: int
+    open_info_count: int
+    discrepancy_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True)
 class ReconciliationLineView:
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -696,6 +708,7 @@ class ReconciliationLineView:
     proposed_payable_amount: Decimal
     pricing_snapshot: dict[str, object]
     adjustment_snapshot: list[dict[str, object]]
+    discrepancy_summary: ReconciliationLineDiscrepancySummaryView
 
 
 @dataclass(frozen=True)

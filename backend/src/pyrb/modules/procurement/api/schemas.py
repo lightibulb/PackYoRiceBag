@@ -1055,6 +1055,17 @@ class ReconciliationCalculationResponse(BaseModel):
     calculated_by_id: uuid.UUID
 
 
+class ReconciliationLineDiscrepancySummaryResponse(BaseModel):
+    total_count: int
+    open_count: int
+    resolved_count: int
+    superseded_count: int
+    open_blocking_count: int
+    open_warning_count: int
+    open_info_count: int
+    discrepancy_ids: list[uuid.UUID]
+
+
 class ReconciliationLineResponse(BaseModel):
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -1096,6 +1107,7 @@ class ReconciliationLineResponse(BaseModel):
     proposed_payable_amount: Decimal
     pricing_snapshot: dict[str, object]
     adjustment_snapshot: list[dict[str, object]]
+    discrepancy_summary: ReconciliationLineDiscrepancySummaryResponse
 
 
 class ReconciliationReceiptResponse(BaseModel):

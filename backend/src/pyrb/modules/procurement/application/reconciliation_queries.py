@@ -16,6 +16,7 @@ from pyrb.modules.procurement.application.dto import (
     ReconciliationBreakdownView,
     ReconciliationCalculationView,
     ReconciliationDiscrepancyView,
+    ReconciliationLineDiscrepancySummaryView,
     ReconciliationLineView,
     ReconciliationReceiptView,
     ReconciliationView,
@@ -121,7 +122,39 @@ def calculation_view(row: ReconciliationCalculation) -> ReconciliationCalculatio
     )
 
 
-def line_view(row: ReconciliationLine) -> ReconciliationLineView:
+_EMPTY_LINE_DISCREPANCY_SUMMARY = ReconciliationLineDiscrepancySummaryView(
+    total_count=0,
+    open_count=0,
+    resolved_count=0,
+    superseded_count=0,
+    open_blocking_count=0,
+    open_warning_count=0,
+    open_info_count=0,
+    discrepancy_ids=(),
+)
+
+
+def _line_discrepancy_summary(
+    rows: list[ReconciliationDiscrepancy],
+) -> ReconciliationLineDiscrepancySummaryView:
+    open_rows = [row for row in rows if row.status == "open"]
+    return ReconciliationLineDiscrepancySummaryView(
+        total_count=len(rows),
+        open_count=len(open_rows),
+        resolved_count=sum(1 for row in rows if row.status == "resolved"),
+        superseded_count=sum(1 for row in rows if row.status == "superseded"),
+        open_blocking_count=sum(1 for row in open_rows if row.severity == "blocking"),
+        open_warning_count=sum(1 for row in open_rows if row.severity == "warning"),
+        open_info_count=sum(1 for row in open_rows if row.severity == "info"),
+        discrepancy_ids=tuple(sorted(row.id for row in rows)),
+    )
+
+
+def line_view(
+    row: ReconciliationLine,
+    *,
+    discrepancy_summary: ReconciliationLineDiscrepancySummaryView | None = None,
+) -> ReconciliationLineView:
     return ReconciliationLineView(
         id=row.id,
         organization_id=row.organization_id,
@@ -165,6 +198,9 @@ def line_view(row: ReconciliationLine) -> ReconciliationLineView:
         proposed_payable_amount=Decimal(row.proposed_payable_amount),
         pricing_snapshot=dict(row.pricing_snapshot),
         adjustment_snapshot=list(row.adjustment_snapshot),
+        discrepancy_summary=(
+            _EMPTY_LINE_DISCREPANCY_SUMMARY if discrepancy_summary is None else discrepancy_summary
+        ),
     )
 
 
@@ -383,6 +419,10 @@ def get_reconciliation_breakdown(
     discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
         org_id, calculation.id, limit=10000, offset=0
     )
+    discrepancies_by_line: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(list)
+    for discrepancy in discrepancies:
+        if discrepancy.calculation_line_id is not None:
+            discrepancies_by_line[discrepancy.calculation_line_id].append(discrepancy)
     preparations = SettlementPreparationRepository(session).list_in_org(
         org_id,
         reconciliation_id=reconciliation.id,
@@ -392,7 +432,15 @@ def get_reconciliation_breakdown(
     return ReconciliationBreakdownView(
         reconciliation=reconciliation_view(reconciliation),
         calculation=calculation_view(calculation),
-        lines=tuple(line_view(row) for row in lines),
+        lines=tuple(
+            line_view(
+                row,
+                discrepancy_summary=_line_discrepancy_summary(
+                    discrepancies_by_line.get(row.id, [])
+                ),
+            )
+            for row in lines
+        ),
         receipts=tuple(receipt_view(row) for row in receipts),
         adjustments=tuple(adjustment_view(row) for row in adjustments),
         discrepancies=tuple(discrepancy_view(row) for row in discrepancies),

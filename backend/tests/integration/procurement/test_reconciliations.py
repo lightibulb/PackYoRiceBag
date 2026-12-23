@@ -892,6 +892,8 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     assert body["adjustments"][0]["policy_version"] == 1
     assert Decimal(body["adjustments"][0]["deduction_quantity"]) == Decimal("300")
     assert body["discrepancies"] == []
+    assert line["discrepancy_summary"]["total_count"] == 0
+    assert line["discrepancy_summary"]["discrepancy_ids"] == []
 
     approved = _approve(admin, seed, rec_id)
     assert approved.status_code == 200, approved.text
@@ -1094,6 +1096,8 @@ def test_multiple_partial_deliveries_under_receipt_warning_and_summary(
     assert len(under) == 1
     assert under[0]["discrepancy_type"] == "under_receipt"
     assert under[0]["severity"] == "warning"
+    assert line["discrepancy_summary"]["open_warning_count"] == 1
+    assert line["discrepancy_summary"]["discrepancy_ids"] == [under[0]["id"]]
     assert Decimal(under[0]["expected_value"]) == Decimal("25000")
     assert Decimal(under[0]["actual_value"]) == Decimal("15000")
     assert Decimal(under[0]["difference"]) == Decimal("10000")
@@ -1217,6 +1221,8 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
     assert len(blocking) == 1
     assert blocking[0]["discrepancy_type"] == "over_receipt"
     assert blocking[0]["severity"] == "blocking"
+    assert v2["lines"][0]["discrepancy_summary"]["open_blocking_count"] == 1
+    assert v2["lines"][0]["discrepancy_summary"]["discrepancy_ids"] == [blocking[0]["id"]]
     assert Decimal(blocking[0]["difference"]) == Decimal("5000")
     # Previous calculation is preserved and its open discrepancy superseded.
     v1_after = _breakdown(admin, seed, rec_id, calculation_id=v1_calc_id)
@@ -1225,6 +1231,9 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
     old_disc = v1_after.json()["discrepancies"][0]
     assert old_disc["status"] == "superseded"
     assert old_disc["superseded_by_calculation_id"] == v2["calculation"]["id"]
+    assert v1_after.json()["lines"][0]["discrepancy_summary"]["superseded_count"] == 1
+    assert v1_after.json()["lines"][0]["discrepancy_summary"]["open_count"] == 0
+    assert v1_after.json()["lines"][0]["discrepancy_summary"]["discrepancy_ids"] == [old_disc["id"]]
     session = seed["factory"]()
     try:
         superseded_event = session.execute(

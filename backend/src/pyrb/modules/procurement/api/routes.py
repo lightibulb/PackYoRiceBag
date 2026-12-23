@@ -106,7 +106,11 @@ def _reconciliation_calculation_response(
 def _reconciliation_line_response(
     view: reconciliation_queries.ReconciliationLineView,
 ) -> schemas.ReconciliationLineResponse:
-    return schemas.ReconciliationLineResponse(**view.__dict__)
+    data = dict(view.__dict__)
+    data["discrepancy_summary"] = schemas.ReconciliationLineDiscrepancySummaryResponse(
+        **view.discrepancy_summary.__dict__
+    )
+    return schemas.ReconciliationLineResponse(**data)
 
 
 def _reconciliation_receipt_response(
