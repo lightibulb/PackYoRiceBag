@@ -92,3 +92,16 @@ forbidden_modules =
     pyrb.modules.procurement.infrastructure
     pyrb.modules.procurement.application
     pyrb.modules.procurement.api
+
+[importlinter:contract:inventory-domain-purity]
+name = inventory domain must stay pure (no ORM, no HTTP, no outer layers)
+type = forbidden
+source_modules =
+    pyrb.modules.inventory.domain
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pyrb.platform.db
+    pyrb.modules.inventory.infrastructure
+    pyrb.modules.inventory.application
+    pyrb.modules.inventory.api
