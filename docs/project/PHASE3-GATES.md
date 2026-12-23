@@ -245,10 +245,14 @@ prepares idempotent proposed settlement obligations without payment execution.
   lifecycle guards. **Migration 0045** splits per-scope live and approved
   uniqueness so an approved reconciliation can be superseded by a new draft
   while preserving the prior approved snapshot.
-- **Verification status:** IMPLEMENTED locally; static/unit checks pass and real
-  PostgreSQL integration/concurrency/rollback/auth tests are authored. CI
-  verification (Python 3.12/3.14 + PostgreSQL 17) is pending; do not mark
-  CI-green or independently accepted until evidence is recorded.
+- **Verification status:** **CI-GREEN; independent owner review pending.** CI
+  run `51340488960` on commit `f23064a` passed Python 3.12 and 3.14 /
+  PostgreSQL 17: 603 unit/architecture, 564 integration/db, 108 concurrency, 5
+  legacy-upgrade, marker-union gate 1270/1270 executed, 0 skipped/xfailed
+  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
+  role probe, fresh/downgrade/upgrade/mid-revision/populated migrations, schema
+  parity, and OpenAPI export all passed). See `REMEDIATION.md` for intermediate
+  CI fixes (`8ccd5c9`, `0e5a8c7`, `de9f4f8`, `9055886`).
 - **Boundaries:** no payment execution, bank/cash disbursement, vouchers, AP
   ledger, GL/journal, tax/withholding execution, supplier balance settlement,
   inventory valuation/production/sales, or Phase 4. No invented tax or

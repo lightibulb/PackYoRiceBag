@@ -1604,12 +1604,14 @@ with a clear error rather than silently inventing roles.
   evidence and open blocking discrepancies; settlement preparation is idempotent,
   proposed-only, cancellable, and linked to the approved snapshot; supplier
   summary groups by currency and reports actual payments as not implemented.
-- Required next evidence: full CI on P3.5 commits (Python 3.12/3.14, PostgreSQL
-  17) covering migration 0044/0045 fresh/downgrade/upgrade/populated paths,
-  least-privilege provisioning, schema parity, integration, concurrency,
-  rollback/auth/tenant tests, and marker-union gate; record exact run/commit/
-  evidence in `REMEDIATION.md` and project docs. Independent owner
-  review/acceptance remains pending.
+- CI-GREEN after verification/test remediation; independent owner
+  review/acceptance pending. CI run `51340488960` on commit `f23064a` passed
+  Python 3.12 and 3.14 / PostgreSQL 17: 603 unit/architecture, 564
+  integration/db, 108 concurrency, 5 legacy-upgrade, marker-union gate 1270/1270
+  executed, 0 skipped/xfailed; migration 0044/0045 fresh/downgrade/upgrade/
+  populated paths, least-privilege provisioning, schema parity, rollback/auth/
+  tenant/concurrency tests all passed. Evidence recorded in `REMEDIATION.md`
+  and project docs.
 - Documented boundaries: no payment execution/AP/GL/tax/valuation/sales/Phase 4;
   no invented commercial adjustments or tax rates; branch-level grant
   provisioning deferred (ADR-029 / D12 B3); no separation-of-duties rule in P1.2.

@@ -1495,11 +1495,11 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 |---|---|---|---|
 | P3.5-01 | Reconnaissance, design decisions, proposed plan recorded | Git/docs check | FIXED `f0509a5` |
 | P3.5-02 | P3.5 domain rules/errors/calculation engine + unit tests | 19 unit tests + ruff + mypy | FIXED `b553867` |
-| P3.5-03 | P3.5 ORM models + migration 0044 (tables/constraints/indexes/guards/permissions/document types) + schema parity/head pins | Migration shape + 603 non-db tests + ruff + mypy; DB schema parity pending CI | FIXED `8037d6f` |
-| P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Implemented with source fingerprint/staleness, locking, idempotency, audit; unit/static checks pass. Commit `e0bf4de`, follow-up idempotency/unit validation `75e55bf`. Integration/CI pending | IMPLEMENTED |
-| P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | 15 reconciliation/settlement/summary paths exposed; OpenAPI/architecture/route auth/ruff/mypy pass. Commits `d1fb382`, `ddbff0f`; CI pending | IMPLEMENTED |
-| P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | 16 integration + 9 concurrency tests authored (`084194c`); CI PostgreSQL 17 execution pending | IN_PROGRESS |
-| P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Docs updated; CI verification being triggered now; evidence pending | IN_PROGRESS |
+| P3.5-03 | P3.5 ORM models + migration 0044 (tables/constraints/indexes/guards/permissions/document types) + schema parity/head pins | Migration shape + non-db tests + ruff + mypy; schema parity/migrations CI verified | FIXED `8037d6f` |
+| P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Source fingerprint/staleness, locking, idempotency, audit, unit validation; commits `e0bf4de`, `75e55bf`, `8ccd5c9`, `de9f4f8`; CI verified | FIXED `e0bf4de` |
+| P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | 15 paths exposed; OpenAPI/architecture/route auth/ruff/mypy pass; commits `d1fb382`, `ddbff0f`; CI verified | FIXED `d1fb382` |
+| P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | 17 integration + 9 concurrency tests (`084194c`, `0e5a8c7`, `9055886`, `f23064a`); CI PostgreSQL 17 verified | FIXED `f23064a` |
+| P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Docs/handoff updated; CI run `51340488960` on `f23064a` green on Python 3.12/3.14 + PostgreSQL 17 | FIXED `f23064a` |
 
 
 - P3.5-04 proposed fix: implement reconciliation/settlement command handlers
@@ -1575,16 +1575,20 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
   Concurrency tests cover concurrent calculation, reversal/quality/amendment
   races, resolution, approval, settlement preparation, and duplicate
   idempotency. Rollback tests cover calculation/approval/resolution/settlement
-  audit-failure boundaries. **Execution status: pending CI PostgreSQL.**
+  audit-failure boundaries. **Execution status: CI PostgreSQL verified.**
 - **Authorization/isolation:** 10 new org-scoped capabilities (registry 135);
   every route/handler enforces permissions; tenant-scoped queries/foreign 404s;
   strict request schemas reject actor/tenant/status/amount smuggling; P1.2 has
   no separation-of-duties rule and none is invented. Tests authored for
   unauthorized/read-only/cross-tenant/spoofing paths. **Execution: pending CI.**
-- **Local verification:** 19 new domain unit tests passed; full non-DB suite
-  passed (603 before P3.5 integration test authoring); ruff/format/mypy pass for
-  touched modules; migration shape checks pass for 0044/0045; OpenAPI exposes
-  15 P3.5 paths; schema parity/integration/concurrency/rollback require CI.
+- **Verification:** local domain unit tests (19 new), full non-DB suite
+  (603 passed), ruff/format/mypy, migration shape checks (0044/0045), and
+  OpenAPI (15 P3.5 paths) passed. Authoritative CI run `51340488960` on
+  `f23064a` passed Python 3.12 and 3.14 / PostgreSQL 17: 603 unit/architecture,
+  564 integration/db, 108 concurrency, 5 legacy-upgrade, marker-union gate
+  1270/1270 executed, 0 skipped/xfailed; format, lint, mypy, import-linter,
+  bandit, dependency audit, least-privilege role probe, fresh/downgrade/upgrade/
+  mid-revision/populated migrations, schema parity, and OpenAPI export passed.
 - **Known limitations (deferred by scope):** no payment execution/payment
   voucher/bank integration/AP ledger/GL/journal/tax or withholding
   execution/supplier settlement/VAT/accounting; no additional invented commercial
@@ -1596,6 +1600,42 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 - **Git evidence:** commits `f0509a5` (recon plan), `b553867` (domain rules),
   `8037d6f` (schema/permissions), `0c14c44`/`c58624e` (scope-index split/ORM
   alignment), `e0bf4de`/`75e55bf` (commands), `d1fb382`/`ddbff0f` (API/queries/
-  facade), `084194c` (tests); documentation commit follows. Unrelated
-  pre-existing working-tree changes remain preserved and uncommitted. No Phase 4
-  work was started.
+  facade), `084194c` (tests), `1f54a95` (docs), `8ccd5c9` (line flush fix),
+  `0e5a8c7`/`9055886` (test fixture fixes), `de9f4f8` (stale-before-blocking
+  approval ordering), `f23064a` (multi-line/supplier/discrepancy-auth test
+  coverage). Unrelated pre-existing working-tree changes remain preserved and
+  uncommitted. No Phase 4 work was started.
+
+### P3.5 CI verification evidence (2026-12-23)
+
+- **Final code/verification CI run:** `51340488960` on commit `f23064a` —
+  **SUCCESS** on both Python 3.12 and 3.14 / PostgreSQL 17:
+  - 603 unit/architecture
+  - 564 integration/db
+  - 108 concurrency
+  - 5 legacy-upgrade (populated 0010 + data -> head)
+  - marker-union gate **1270/1270** executed, 0 skipped/xfailed
+  - format, lint, mypy, import-linter, bandit, dependency audit,
+    least-privilege role probe, fresh migration upgrade/downgrade/upgrade,
+    mid-revision upgrade, populated legacy upgrade, schema parity, and OpenAPI
+    export all passed.
+- Prior P3.5 green run `51337324422` on `9055886` passed 603 unit/architecture,
+  563 integration/db, 108 concurrency, 5 legacy-upgrade, marker-union 1269/1269
+  (before adding the final multi-line/supplier/discrepancy-auth coverage test
+  `f23064a`).
+- Intermediate P3.5 CI failures were investigated and resolved transparently:
+  - Run `51317221079` on `1f54a95`: all new reconciliation calculations failed
+    FK `fk_reconciliation_adjustment_line_org` because adjustment rows were
+    inserted before line rows were flushed. Fixed by flushing line rows before
+    dependent adjustment/discrepancy rows in `8ccd5c9`.
+  - Run `51319222907` on `8ccd5c9`: three test-fixture defects (two contract
+    amendment calls omitted required `changes={}`; multi-currency fixture loaded
+    10,000 instead of net 10,000 kg for PKR). Fixed in `0e5a8c7`.
+  - Run `51321306202` on `0e5a8c7`: approval returned unresolved-blocking before
+    detecting stale source evidence when a contract price changed. Fixed by
+    checking locked source fingerprint before blocking discrepancies in
+    `de9f4f8`.
+  - Run `51323099777` on `de9f4f8`: concurrency contract-amendment test omitted
+    required `changes={}`. Fixed in `9055886`.
+- P3.5 is **CI-GREEN** after verification/test remediation; independent owner
+  review/acceptance remains pending (not self-claimed).
