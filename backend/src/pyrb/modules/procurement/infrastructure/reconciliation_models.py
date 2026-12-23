@@ -800,6 +800,17 @@ class ReconciliationDiscrepancy(Base):
             name="uq_reconciliation_discrepancy_key",
         ),
         CheckConstraint("length(discrepancy_key) > 0", name="key_not_empty"),
+        CheckConstraint("value_kind IN ('numeric','text')", name="value_kind_allowed"),
+        CheckConstraint(
+            "value_kind <> 'numeric' OR (value_unit IS NOT NULL AND "
+            "(expected_value IS NULL OR "
+            "expected_value ~ '^-?[0-9]+(\\.[0-9]+)?$') AND "
+            "(actual_value IS NULL OR "
+            "actual_value ~ '^-?[0-9]+(\\.[0-9]+)?$') AND "
+            "(difference IS NULL OR "
+            "difference ~ '^-?[0-9]+(\\.[0-9]+)?$'))",
+            name="numeric_format",
+        ),
         CheckConstraint(
             "discrepancy_type IN ('under_receipt','over_receipt',"
             "'over_receipt_within_tolerance','contract_price_mismatch',"
@@ -935,6 +946,9 @@ class ReconciliationDiscrepancy(Base):
     actual_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     difference: Mapped[str | None] = mapped_column(Text, nullable=True)
     value_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    value_kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="text", server_default="text"
+    )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="open", server_default="open"
     )

@@ -2353,6 +2353,68 @@ def test_database_immutability_and_constraint_guards(
             {"new_id": uuid7(), "id": discrepancy_id},
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23505"
+    # Cross-table snapshot guards reject mismatched currency/amount/value text.
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO procurement.reconciliation_calculation "
+                "(id, organization_id, branch_id, reconciliation_id, version_no, "
+                " supplier_party_id, contract_id, purchase_order_id, currency, "
+                " source_fingerprint, gross_commercial_amount, "
+                " approved_adjustment_amount, proposed_payable_amount, "
+                " source_snapshot, calculated_at, calculated_by_id) "
+                "SELECT :new_id, organization_id, branch_id, reconciliation_id, 99, "
+                " supplier_party_id, contract_id, purchase_order_id, 'USD', "
+                " source_fingerprint, gross_commercial_amount, "
+                " approved_adjustment_amount, proposed_payable_amount, "
+                " source_snapshot, calculated_at, calculated_by_id "
+                "FROM procurement.reconciliation_calculation WHERE id = :id"
+            ),
+            {"new_id": uuid7(), "id": calc_id},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO procurement.reconciliation_discrepancy "
+                "(id, organization_id, branch_id, reconciliation_id, calculation_id, "
+                " calculation_line_id, source_receipt_id, discrepancy_key, "
+                " discrepancy_type, severity, description, expected_value, "
+                " actual_value, difference, value_unit, value_kind, status, version) "
+                "SELECT :new_id, organization_id, branch_id, reconciliation_id, "
+                " calculation_id, calculation_line_id, source_receipt_id, "
+                " :new_key, discrepancy_type, severity, description, '0', "
+                " 'not-a-number', '0', 'KG', 'numeric', 'open', 0 "
+                "FROM procurement.reconciliation_discrepancy WHERE id = :id"
+            ),
+            {"new_id": uuid7(), "new_key": f"bad-numeric-{uuid7()}", "id": discrepancy_id},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO procurement.settlement_preparation "
+                "(id, organization_id, branch_id, preparation_number, "
+                " reconciliation_id, calculation_id, supplier_party_id, contract_id, "
+                " purchase_order_id, currency, status, gross_commercial_amount, "
+                " approved_adjustment_amount, proposed_payable_amount, approved_at, "
+                " approved_by_id, supporting_snapshot, notes, prepared_at, "
+                " prepared_by_id, version) "
+                "SELECT :new_id, organization_id, branch_id, :new_number, "
+                " reconciliation_id, calculation_id, supplier_party_id, contract_id, "
+                " purchase_order_id, currency, 'prepared', gross_commercial_amount, "
+                " gross_commercial_amount - 1.00, 1.00, approved_at, "
+                " approved_by_id, supporting_snapshot, notes, prepared_at, "
+                " prepared_by_id, 0 "
+                "FROM procurement.settlement_preparation WHERE id = :id"
+            ),
+            {
+                "new_id": uuid7(),
+                "new_number": f"SP-BAD-{uuid7().hex[:12]}",
+                "id": prep_id,
+            },
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
 
 
 def test_rollback_boundaries_for_p3_5_operations(db_settings, db_engine, monkeypatch) -> None:

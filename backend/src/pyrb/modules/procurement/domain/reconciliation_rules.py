@@ -152,6 +152,7 @@ _MONEY_QUANTUM: Final = Decimal("0.01")
 _MAX_MONEY: Final = Decimal("10000000000000000")
 _KG_QUANTUM: Final = Decimal("0.000000000001")
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+_NUMERIC_VALUE_RE = re.compile(r"^-?[0-9]+(?:\.[0-9]+)?$")
 _ELIGIBLE_OUTCOMES: Final = frozenset({"accepted", "conditionally_accepted"})
 
 
@@ -440,6 +441,7 @@ class DiscrepancyDraft:
     actual_value: str | None
     difference: str | None
     value_unit: str | None
+    value_kind: str
 
 
 @dataclass(frozen=True)
@@ -624,6 +626,17 @@ def _discrepancy(
     difference: Any = None,
     unit: str | None = None,
 ) -> DiscrepancyDraft:
+    expected_text = None if expected is None else str(expected)
+    actual_text = None if actual is None else str(actual)
+    difference_text = None if difference is None else str(difference)
+    provided = [
+        value for value in (expected_text, actual_text, difference_text) if value is not None
+    ]
+    value_kind = (
+        "numeric"
+        if provided and all(_NUMERIC_VALUE_RE.match(value) for value in provided)
+        else "text"
+    )
     return DiscrepancyDraft(
         discrepancy_key=key,
         discrepancy_type=discrepancy_type,
@@ -631,10 +644,11 @@ def _discrepancy(
         description=description,
         line_id=line_id,
         source_receipt_id=receipt_id,
-        expected_value=None if expected is None else str(expected),
-        actual_value=None if actual is None else str(actual),
-        difference=None if difference is None else str(difference),
+        expected_value=expected_text,
+        actual_value=actual_text,
+        difference=difference_text,
         value_unit=unit,
+        value_kind=value_kind,
     )
 
 
@@ -958,6 +972,7 @@ def calculate_reconciliation(
                     receipt_id=receipt.receipt_id,
                     expected="1",
                     actual=str(rule_keys.count(duplicate_key)),
+                    unit="occurrences",
                 )
             )
         adjustment_sum = sum((item.deduction_quantity for item in parsed_adjustments), Decimal("0"))

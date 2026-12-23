@@ -277,6 +277,7 @@ def discrepancy_view(row: ReconciliationDiscrepancy) -> ReconciliationDiscrepanc
         actual_value=row.actual_value,
         difference=row.difference,
         value_unit=row.value_unit,
+        value_kind=row.value_kind,
         status=row.status,
         resolution_reason=row.resolution_reason,
         resolution_evidence_reference=row.resolution_evidence_reference,

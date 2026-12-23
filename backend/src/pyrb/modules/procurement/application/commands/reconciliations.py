@@ -245,6 +245,7 @@ def _audit_discrepancy(
         "discrepancy_key": discrepancy.discrepancy_key,
         "discrepancy_type": discrepancy.discrepancy_type,
         "severity": discrepancy.severity,
+        "value_kind": discrepancy.value_kind,
         "status": discrepancy.status,
         "branch_id": str(discrepancy.branch_id),
     }
@@ -1170,6 +1171,7 @@ def _persist_calculation(
                 actual_value=draft.actual_value,
                 difference=draft.difference,
                 value_unit=draft.value_unit,
+                value_kind=draft.value_kind,
                 status="open",
                 version=0,
             )
@@ -1929,6 +1931,7 @@ def _supporting_snapshot(
                 "actual_value": item.actual_value,
                 "difference": item.difference,
                 "value_unit": item.value_unit,
+                "value_kind": item.value_kind,
             }
             for item in discrepancies
         ],

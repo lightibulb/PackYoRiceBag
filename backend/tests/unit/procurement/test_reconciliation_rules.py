@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -593,3 +594,31 @@ def test_upstream_correction_discrepancy_classification() -> None:
     assert requires_upstream_correction(DISCREPANCY_UNDER_RECEIPT) is False
     assert requires_upstream_correction(DISCREPANCY_OVER_RECEIPT_WITHIN_TOLERANCE) is False
     assert requires_upstream_correction(DISCREPANCY_REVERSED_RECEIPT_EXCLUDED) is False
+
+
+def test_discrepancy_values_carry_typed_kind_and_canonical_numeric_format() -> None:
+    line = _line(quantity="15000")
+    supplier = uuid7()
+    receipt = _receipt(line, supplier_id=supplier)
+    result = _calc([line], [receipt], supplier_party_id=supplier)
+    assert result.discrepancies
+    for discrepancy in result.discrepancies:
+        assert discrepancy.value_kind in {"numeric", "text"}
+        if discrepancy.value_kind == "numeric":
+            assert discrepancy.value_unit is not None
+            for value in (
+                discrepancy.expected_value,
+                discrepancy.actual_value,
+                discrepancy.difference,
+            ):
+                if value is not None:
+                    assert re.match(r"^-?[0-9]+(?:\.[0-9]+)?$", value)
+    mismatch = _calc(
+        [line],
+        [_receipt(line, supplier_id=uuid7())],
+        supplier_party_id=supplier,
+    )
+    assert any(
+        item.discrepancy_type == "supplier_mismatch" and item.value_kind == "text"
+        for item in mismatch.discrepancies
+    )

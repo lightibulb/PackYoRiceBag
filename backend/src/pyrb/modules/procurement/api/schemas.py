@@ -1178,6 +1178,7 @@ class ReconciliationDiscrepancyResponse(BaseModel):
     actual_value: str | None
     difference: str | None
     value_unit: str | None
+    value_kind: str
     status: str
     resolution_reason: str | None
     resolution_evidence_reference: str | None
