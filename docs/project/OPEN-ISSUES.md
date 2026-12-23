@@ -1538,3 +1538,45 @@ with a clear error rather than silently inventing roles.
   duplicate/zero-deduction acceptance), authorization/isolation, audit, bounded
   queries, and PostgreSQL concurrency. PostgreSQL evidence is CI-authoritative;
   local Termux has no PostgreSQL.
+
+
+## P3.4 paddy receiving and purchase receipts (2026-12-23)
+
+- IMPLEMENTED locally; CI/PostgreSQL verification pending. Migration `0041`
+  (`0041_procurement_purchase_receiving.py`) creates schema `inventory`
+  (`lot`, `stock_transaction`, `stock_movement`, `stock_balance`) and
+  `procurement.purchase_receipt`, extends `document_sequence` with
+  `purchase_receipt`, seeds 6 organization-scoped capabilities (registry total
+  125), and adds database immutability/append-only guards. Migration head is
+  0041.
+- Scope delivered: draft/post/cancel/reverse purchase receipt lifecycle;
+  explicit destination warehouse/location validation; commitment/supplier/
+  material/branch/status/remaining-quantity/tolerance validation; finalized
+  ticket and authoritative accepted/conditionally-accepted quality decision
+  validation; one lot per receipt (`LOT-PR-...`); authoritative inventory
+  transaction/movement/balance posting through the inventory module facade in
+  the same transaction; compensating reversal with availability/reservation
+  protection; duplicate prevention via partial unique indexes, unique movement
+  source keys, row locks, and idempotency keys; received-quantity progress on
+  contract/PO line views; strict request schemas; permissions; same-transaction
+  audit events; and bounded receipt queries.
+- Quantity semantics: `physical_quantity = inventory_quantity` = canonical KG
+  ticket net load; `quality_adjusted_quantity` from the pinned P3.3 evaluation
+  is preserved separately in the receipt snapshot and never reduces physical
+  stock. No P3.3 deduction is recalculated at receiving.
+- Documented boundaries: inventory module is the minimal approved receiving/
+  reversal subset (no issues, transfers, reservations, counts, adjustments,
+  production, or valuation); partial receipt of one physical load is unsupported
+  (one active receipt per ticket/authoritative decision; multiple deliveries per
+  commitment are supported); PO line receipts are capped at strict ordered
+  quantity converted by snapshot factor while contract-line tolerance uses the
+  approved P3.1 field (both enforced when both lines exist); `stage_code='paddy'`
+  and `condition_code='unrestricted'` are used; branch-level grant provisioning
+  remains deferred (ADR-029 / D12 B3); pre-handler auth denials remain platform
+  access-control events; no P3.5 settlement/payment/AP/GL/tax/sales/production
+  implemented.
+- Required next evidence: run full CI on the P3.4 commit(s) (Python 3.12/3.14,
+  PostgreSQL 17) covering migration 0041 fresh/downgrade/upgrade/populated
+  paths, least-privilege role provisioning, schema parity, integration,
+  concurrency, and marker-union gate; record exact run/commit/evidence here and
+  in `REMEDIATION.md`; independent owner review/acceptance remains pending.

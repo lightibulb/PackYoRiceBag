@@ -929,3 +929,216 @@ Example delivery: loaded 18,000 kg, empty 8,000 kg -> **physical net load
 These quantities are distinct: physical net load (P3.2), commercial deduction,
 quality-adjusted commercial quantity (P3.3), future accepted/receipt quantity
 (P3.4), and future final payable quantity (P3.5) are not interchangeable.
+
+
+---
+
+# P3.4 — Paddy Receiving & Purchase Receipts (migration 0041)
+
+## Central invariant
+
+- P3.2 finalized ticket = physical net load (canonical KG).
+- P3.3 finalized authoritative decision = quality acceptance eligibility plus a
+  pinned quality-adjusted commercial quantity.
+- P3.4 receipt posting = authoritative acceptance into inventory. It posts the
+  physical net load to the inventory movement ledger/balance and preserves the
+  P3.3 quality-adjusted commercial quantity separately. A commercial moisture or
+  impurity deduction never reduces physical stock.
+- P3.5 settlement/payables/accounting remain out of scope; no supplier payable
+  or journal posting is created.
+
+## Domain model and schema ownership
+
+- `procurement.purchase_receipt` — receipt header: org/branch, unique
+  `receipt_number` (`PR-YYYY-NNNNNN`), status (`draft`/`posted`/`cancelled`/
+  `reversed`), receipt date, supplier/product/variant, optional contract /
+  purchase order / PO line / contract line, gate entry, weighbridge ticket,
+  quality inspection/decision/evaluation/specification ids, explicit destination
+  warehouse/location, lot/inventory transaction/inventory movement links,
+  physical/inventory/quality-adjusted quantities (canonical KG), immutable
+  `quality_snapshot` JSONB, notes, optimistic version, posting/cancellation/
+  reversal metadata and reversal movement links.
+- `inventory.lot` — one immutable provenance lot per posted receipt
+  (`LOT-<receipt_number>`), mill-owned, custody `owned`, stage `paddy`,
+  condition `unrestricted`, origin module/document/number. Different receipts
+  never merge lots even for the same material.
+- `inventory.stock_transaction` — immutable movement header
+  (`purchase_receipt` or `purchase_receipt_reversal`) with source receipt refs,
+  posting timestamp/actor, and reversal linkage.
+- `inventory.stock_movement` — append-only signed canonical KG ledger line with
+  full location/product/variant/lot/owner/custody/stage/condition dimensions,
+  source module/document/line/kind, posting timestamp/actor. Unique source key
+  prevents duplicate movements for the same receipt line/kind.
+- `inventory.stock_balance` — transactional derived aggregate keyed by
+  organization/branch/location/product/variant/lot/owner/custody/stage/
+  condition (`NULLS NOT DISTINCT` uniqueness), with non-negative `on_hand_qty`,
+  `reserved_qty`, and `reserved_qty <= on_hand_qty`.
+- Migration 0041 also adds database triggers: inventory lot/transaction/movement
+  are immutable/append-only, stock balance key dimensions are immutable, and
+  posted/cancelled/reversed purchase receipts reject arbitrary edits/deletes
+  while permitting only documented draft/post/cancel/reverse transitions.
+
+## Receipt lifecycle
+
+```
+draft -> posted
+draft -> cancelled
+posted -> reversed
+cancelled -> (terminal)
+reversed  -> (terminal)
+```
+
+- **Draft:** created from a finalized authoritative quality inspection plus
+  explicit active warehouse and storage location. Validates eligibility,
+  destination, commitment, and remaining quantity, but does not create
+  inventory, consume commitment quantity, mark the order received, or post
+  anything. Editable fields are limited to `warehouse_id`, `location_id`,
+  `receipt_date`, and `notes`.
+- **Posted:** authoritative receiving operation. Locks receipt (when existing)
+  then gate entry, ticket, inspection, decision, PO, contract allocation
+  advisory lock, contract, and inventory balance; revalidates all upstream
+  evidence and remaining quantity/tolerance; creates lot + stock transaction +
+  movement + balance via the inventory facade in the same transaction; sets
+  status/lot/movement metadata; audits and commits atomically. Any failure rolls
+  back everything.
+- **Cancelled:** draft-only cancellation with reason; no inventory effect;
+  releases the source for a corrected receipt.
+- **Reversed:** posted-only reversal with reason; creates a compensating
+  negative inventory movement and reduces `on_hand_qty` in the same transaction;
+  preserves original lot/transaction/movement rows; refuses reversal when
+  available unreserved inventory is insufficient (downstream consumption
+  protection); duplicate reversal rejected. Reversed receipts are excluded from
+  procurement received-quantity progress.
+- One active (`draft`/`posted`) receipt per weighbridge ticket and per
+  authoritative quality decision is enforced by partial unique indexes. A
+  cancelled or reversed receipt permits a later corrected receipt for the same
+  source if upstream evidence is still eligible. Partial receipt of one physical
+  truckload is not supported (one physical load/decision = one receipt); a
+  procurement commitment may have multiple receipts from different deliveries.
+
+## Eligibility and quantity rules
+
+- **Ticket/gate:** finalized non-voided ticket with active authoritative
+  loaded/empty measurement pair and positive canonical KG net load
+  (`quality_common.assert_ticket_eligible`); gate not cancelled and in
+  `weighment_completed` or `departed`; gate/ticket/inspection branch and source
+  ids agree.
+- **Quality:** inspection `finalized`; authoritative decision not superseded;
+  outcome `accepted` or `conditionally_accepted` (conditional requires
+  approver/timestamp and documented reason); decision evaluation equals
+  `inspection.current_evaluation_id`; evaluation physical net load equals ticket
+  net load and unit is KG; specification/evaluation/deduction snapshot pinned.
+  Rejected, pending, superseded, voided, non-authoritative, or stale decisions
+  are rejected.
+- **Commitment:** at least one contract or purchase order required; contract
+  must be `approved` and receipt date within effective/expiry window; PO must be
+  `approved` or `issued`; supplier, branch, and product must agree. PO line is
+  pinned on the visit or resolved as the unique product-matching line (contract
+  line resolved similarly when contract-scoped); ambiguity is rejected.
+- **Quantity:** receipt quantity is the authoritative ticket net load; client
+  cannot supply or override it. PO line allowed quantity = ordered quantity ×
+  snapshotted mass factor (no invented PO tolerance). Contract line allowed
+  quantity = contracted quantity × snapshotted mass factor ×
+  `(1 + quantity_tolerance_percent/100)` using the approved P3.1 tolerance.
+  When both lines exist, both limits are enforced. Posted receipts are summed
+  live; drafts do not reserve quantity. Exact Decimal comparison prevents
+  rounding from creating extra receivable quantity. `physical_quantity =
+  inventory_quantity`; `quality_adjusted_quantity` is preserved from P3.3.
+- **Destination:** warehouse must be active and in the delivery branch;
+  storage location must exist in the same org/warehouse with derived
+  `effective_status=active`, be a material-holding leaf type (`bin` or
+  `floor_location`), and have purpose `receiving`, `storage`, `staging`, or
+  `other`. No default warehouse/location is assigned.
+- **Lot:** one lot per posted receipt; no merging across supplier/quality/
+  procurement evidence.
+
+## Locking, concurrency, and idempotency
+
+- Lock order: receipt (existing) → gate entry → weighbridge ticket → quality
+  inspection → quality decision → purchase order → contract allocation advisory
+  → contract → inventory balance. P3.2 ticket void and P3.3 inspection/decision
+  mutations serialize on gate/ticket/inspection; P3.1 PO/contract mutations
+  serialize on PO/contract rows/advisory lock.
+- Database partial unique indexes enforce one active receipt per ticket/decision;
+  inventory unique source keys enforce one receipt/reversal movement per source;
+  lot origin/code unique keys prevent duplicate lots; stock balance key unique
+  index prevents duplicate balance rows.
+- Idempotency keys supported for create, post, cancel, and reverse using
+  `procurement.idempotency_record`; same key/payload returns the existing
+  receipt; same key/different payload returns `409
+  procurement.idempotency_conflict`; concurrent identical posting returns one
+  result and one movement.
+- Concurrent posting of the same draft yields one success and one
+  `procurement.receipt_not_draft` (or same-key idempotent replay); concurrent
+  last-quantity posting yields one success and one
+  `procurement.receipt_exceeds_remaining`; concurrent reversal yields one
+  success and one `procurement.receipt_not_posted`.
+- Posting racing ticket void: gate/ticket locks serialize. If void wins, posting
+  rejects `procurement.ticket_not_eligible`; if posting wins, the posted receipt
+  remains immutable historical evidence and later void deactivates the quality
+  decision as invalidation evidence without rewriting the receipt. Explicit
+  reversal is required to undo posted inventory.
+
+## Permissions (6 new, org-scoped; registry total 125)
+
+- `procurement:purchase_receipts.read`
+- `procurement:purchase_receipts.create`
+- `procurement:purchase_receipts.update`
+- `procurement:purchase_receipts.post`
+- `procurement:purchase_receipts.cancel`
+- `procurement:purchase_receipts.reverse`
+
+Branch-level grant provisioning remains deferred (ADR-029 / D12 B3); all
+references validate branch consistency.
+
+## API (prefix `/api/v1/procurement`, `org_id`, session + CSRF)
+
+- `POST /purchase-receipts` — create draft from `quality_inspection_id`,
+  explicit `warehouse_id`/`location_id`, optional `receipt_date`/`notes`;
+  optional `Idempotency-Key`.
+- `GET /purchase-receipts` — bounded list (`limit` ≤ 200) with filters
+  branch/supplier/contract/PO/PO line/gate/ticket/inspection/product/warehouse/
+  location/status/statuses/receipt_number/date range.
+- `GET /purchase-receipts/{id}` — receipt detail with source ids, snapshot,
+  lot/inventory transaction/movement/reversal links.
+- `PATCH /purchase-receipts/{id}` — draft-only destination/date/notes update
+  with optional `expected_version`.
+- `POST /purchase-receipts/{id}/post` — post draft; optional `Idempotency-Key`
+  and `expected_version`.
+- `POST /purchase-receipts/{id}/cancel` — cancel draft with required `reason`;
+  optional `Idempotency-Key`/`expected_version`.
+- `POST /purchase-receipts/{id}/reverse` — reverse posted receipt with required
+  `reason`; optional `Idempotency-Key`/`expected_version`.
+- Procurement contract/PO line responses add additive
+  `received_quantity_kg` and `remaining_receivable_quantity_kg` computed from
+  posted receipts. Strict request schemas reject unknown/protected fields.
+
+## Audit and traceability
+
+- Audit actions: `procurement.purchase_receipt.created`, `.updated`, `.posted`,
+  `.cancelled`, `.reversed`, in the same transaction as receipt/inventory
+  changes, with org/branch, actor, receipt number/id, source ids, previous/
+  resulting status, quantities/unit, lot/transaction/movement ids, and
+  cancellation/reversal reason.
+- Forward trace: PO/contract line → gate entry → ticket → quality decision →
+  purchase receipt → inventory movement/transaction → lot → balance.
+- Reverse trace: inventory lot origin document / movement source document id
+  points back to the receipt, whose source ids point to the full chain.
+
+## Deliberate P3.4 boundaries
+
+- Inventory module implements only the minimal approved receiving/reversal
+  subset; issues, transfers, reservations, counts, adjustments, production
+  conversions, sales, and valuation remain later phases. `stage_code='paddy'`
+  and `condition_code='unrestricted'` are used for P3.4 purchase receipts.
+- Partial receiving of a single physical load is not supported; multiple
+  deliveries against a procurement commitment are supported and tracked live.
+- PO line receipts are capped at ordered quantity converted by snapshot factor;
+  contract-line tolerance is applied only where that approved field exists.
+  No tolerance is invented for standalone PO lines.
+- No P3.5 supplier settlement, payment, AP/GL, tax, or financial reconciliation
+  is implemented. Quality-adjusted quantity is preserved for P3.5 but is not a
+  final payable amount.
+- Branch-level grant provisioning remains deferred (ADR-029 / D12 B3).
+- Pre-handler authentication/permission denials remain platform access-control
+  events, not P3.4 business-audit events.

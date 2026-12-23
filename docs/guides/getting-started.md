@@ -473,3 +473,47 @@ Exit 1 = failure; `purge_failed http_status=...` is written to stderr. Re-runnin
 is always safe. A successful run emits `mdm.import.payloads_purged` when rows
 were purged and one `mdm.import.expired` audit event per expired job in the same
 transaction; a zero-mutation run emits none.
+
+
+## Paddy receiving and purchase receipts (P3.4)
+
+Migration 0041 adds the minimal approved inventory receiving subset
+(`inventory.lot`, `inventory.stock_transaction`, `inventory.stock_movement`,
+`inventory.stock_balance`) and `procurement.purchase_receipt`, extends
+`document_sequence` with `purchase_receipt` (`PR-YYYY-NNNNNN`), and seeds 6
+organization-scoped capabilities (`procurement:purchase_receipts.{read,create,
+update,post,cancel,reverse}`; registry total 125). After
+`python -m alembic upgrade head`, re-run the least-privilege role provisioning
+and org-admin bootstrap so the runtime role and org_admin attach the new
+inventory/receipt capabilities.
+
+1. Create an active warehouse and an active leaf storage location (purpose
+   `receiving`, `storage`, `staging`, or `other`) for the delivery branch.
+2. Complete the P3.1 contract/PO commitment, P3.2 gate/ticket/weighbridge
+   finalization, and P3.3 quality inspection/finalized accepted (or explicitly
+   approved conditionally accepted) decision.
+3. `POST /api/v1/procurement/purchase-receipts` with `quality_inspection_id`,
+   explicit `warehouse_id` and `location_id` (plus optional `receipt_date` and
+   `notes`) creates a draft (`PR-...`). Drafts do not create inventory or consume
+   procurement quantity.
+4. `PATCH /api/v1/procurement/purchase-receipts/{id}` updates only draft
+   destination/date/notes; `POST .../{id}/cancel` cancels a draft with a reason.
+5. `POST /api/v1/procurement/purchase-receipts/{id}/post` revalidates all
+   upstream evidence and quantities, creates one lot (`LOT-PR-...`), stock
+   transaction/movement, and balance atomically, and posts the physical net load
+   in canonical KG. `quality_adjusted_quantity` and the pinned P3.3
+   policy/deduction snapshot are preserved separately; commercial deductions do
+   not reduce physical inventory.
+6. `POST /api/v1/procurement/purchase-receipts/{id}/reverse` creates a
+   compensating negative inventory movement with a required reason and preserves
+   the original receipt/lot/movement history. Reversal is refused if stock is
+   unavailable or reserved.
+7. `GET /api/v1/procurement/purchase-receipts` and `.../{id}` provide bounded
+   filtered receipt queries and traceability links. Contract/PO line responses
+   expose `received_quantity_kg` and `remaining_receivable_quantity_kg` computed
+   from posted receipts.
+
+P3.4 stops at receiving: no P3.5 settlement, supplier payment, AP/GL, tax,
+inventory issue/transfer/reservation, production, or sales is implemented.
+See `backend/src/pyrb/modules/procurement/README.md` and
+`backend/src/pyrb/modules/inventory/README.md` for full contracts.

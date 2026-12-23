@@ -167,3 +167,50 @@ and an acceptance decision, without creating receipts, inventory, or payables.
   settlement/inventory/accounting.
 - See `backend/src/pyrb/modules/procurement/README.md` for full model,
   policy formulas, lifecycles, concurrency, API, audit, and P3.4/P3.5 handoff.
+
+
+## P3.4 paddy receiving and purchase receipts (2026-12-23)
+
+P3.4 is implemented on top of P3.1/P3.2/P3.3 with migration **0041**
+(`0041_procurement_purchase_receiving.py`). It converts eligible procurement
+commitments, finalized weighbridge evidence, and authoritative accepted quality
+decisions into an immutable purchase receipt and authoritative physical
+inventory movement, preserving quality-adjusted commercial quantity separately.
+
+- **Migration 0041** creates schema `inventory` with `lot`,
+  `stock_transaction`, `stock_movement`, and `stock_balance` (minimal approved
+  ADR-007/P0.3 D6 receiving subset), creates
+  `procurement.purchase_receipt`, extends `document_sequence` with
+  `purchase_receipt` (`PR-YYYY-NNNNNN`), seeds 6 organization-scoped
+  capabilities (registry total 125), and adds immutability/append-only triggers,
+  composite tenant/branch FKs, quantity/status checks, active-source partial
+  unique indexes, inventory source-movement uniqueness, and `NULLS NOT DISTINCT`
+  stock-balance key uniqueness.
+- **Lifecycle:** `draft -> posted`, `draft -> cancelled`, `posted -> reversed`.
+  Posting revalidates finalized/non-voided ticket, finalized authoritative
+  accepted/conditionally-accepted quality decision, commitment
+  status/supplier/product/branch, explicit active destination warehouse/location,
+  and remaining commitment quantity/tolerance under locks. One lot per posted
+  receipt; physical net load posts to inventory; quality-adjusted commercial
+  quantity and policy/deduction snapshot remain distinct. Reversal creates a
+  compensating movement and refuses insufficient/reserved inventory. One active
+  receipt per ticket/decision prevents duplicate receiving; multiple deliveries
+  against a commitment are tracked live.
+- **Concurrency/idempotency:** lock order receipt → gate → ticket → inspection
+  → decision → PO → contract allocation advisory → contract → inventory
+  balance; idempotency keys for create/post/cancel/reverse; PostgreSQL
+  concurrency tests cover concurrent post, idempotent retry, concurrent create,
+  last-remaining commitment consumption, concurrent reversal, and post-vs-ticket
+  void. Rollback tests cover post-audit and reverse-audit failure boundaries.
+- **Verification status:** IMPLEMENTED locally; PostgreSQL integration,
+  concurrency, migration, least-privilege, and CI evidence pending. Do not treat
+  as CI-green or independently accepted until CI runs and evidence is recorded.
+- Documented boundaries: inventory is the minimal receiving/reversal subset only
+  (no issues/transfers/reservations/counts/adjustments/production/valuation);
+  partial receipt of one physical load is unsupported; PO line limit is strict
+  ordered quantity converted by snapshot factor while contract line uses the
+  approved P3.1 tolerance; P3.4 uses `stage_code='paddy'` and
+  `condition_code='unrestricted'`; branch grant provisioning deferred (ADR-029);
+  no P3.5 settlement/payment/AP/GL/tax.
+- See `backend/src/pyrb/modules/procurement/README.md` and
+  `backend/src/pyrb/modules/inventory/README.md` for full contracts.

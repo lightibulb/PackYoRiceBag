@@ -1,6 +1,6 @@
 # Project Status
 
-## Current snapshot (2026-12-22)
+## Current snapshot (2026-12-23)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
@@ -8,14 +8,19 @@
   weighbridge operations implemented (migration 0037) and CI-green on real
   PostgreSQL, independent review pending; P3.3 quality inspection and
   procurement deductions implemented (migrations 0038-0040, verification
-  remediated) and CI-green on real PostgreSQL, independent review pending; D11
-  deployment artifacts complete,
+  remediated) and CI-green on real PostgreSQL, independent review pending;
+  P3.4 paddy receiving and purchase receipts implemented (migration 0041,
+  inventory receiving subset + purchase receipts) with local static/unit checks
+  passing, PostgreSQL/CI evidence pending; D11 deployment artifacts complete,
   live HTTPS verification pending deployment.**
-- **Migration head:** **0040** (`0040_procurement_quality_reinspection_index.py`; 0039 adds quality integrity triggers/designation reason, 0040 narrows reinspection active-inspection index).
-- **Permission registry:** **119** capabilities: 112 organization-scoped, 7
-  platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities and
-  migration 0038 seeds 12 P3.3 quality capabilities (specifications, inspections,
-  evaluation, decisions, operations read).
+- **Migration head:** **0041** (`0041_procurement_purchase_receiving.py`;
+  0039 adds quality integrity triggers/designation reason, 0040 narrows the
+  reinspection active-inspection index, 0041 creates the inventory receiving
+  subset and purchase receipts).
+- **Permission registry:** **125** capabilities: 118 organization-scoped, 7
+  platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities,
+  migration 0038 seeds 12 P3.3 quality capabilities, and migration 0041 seeds 6
+  P3.4 purchase-receipt capabilities (read/create/update/post/cancel/reverse).
 - **Latest full-suite CI evidence:** run `51163424450` on commit `92baaae` —
   success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.3 verification
   remediation): 567 unit/architecture, 519 integration/db, 90 concurrency, 5
@@ -719,3 +724,53 @@ platform-scoped; migration 0036 seeds 15 procurement capabilities).
   PostgreSQL 17 (527 unit/architecture, 446 integration/db, 63 concurrency,
   5 legacy-upgrade, 1031/1031 marker-union, 0 skipped). READY FOR INDEPENDENT
   REVIEW; owner acceptance not claimed.
+
+
+## P3.4 paddy receiving and purchase receipts (2026-12-23)
+
+- IMPLEMENTED locally (static/unit/architecture checks); PostgreSQL integration,
+  concurrency, migration, least-privilege and CI evidence pending. Do not treat
+  P3.4 as independently accepted or CI-verified until the full CI run executes
+  and is recorded here.
+- Scope delivered: migration `0041` creates the minimal approved inventory
+  receiving subset (`inventory.lot`, `inventory.stock_transaction`,
+  `inventory.stock_movement`, `inventory.stock_balance`) and
+  `procurement.purchase_receipt`, extends `document_sequence` with
+  `purchase_receipt` (`PR-YYYY-NNNNNN`), seeds 6 organization-scoped
+  capabilities (registry total 125), and adds append-only/immutability triggers,
+  composite tenant/branch FKs, quantity/status checks, active-source uniqueness,
+  and inventory source-movement uniqueness.
+- Receipt lifecycle: `draft -> posted`, `draft -> cancelled`, `posted ->
+  reversed`. Draft creation/update/cancel do not affect inventory or
+  procurement progress. Posting revalidates finalized/non-voided weighbridge
+  evidence, finalized authoritative accepted/conditionally-accepted quality
+  decision, commitment status/supplier/material/branch agreement, remaining
+  quantity/tolerance, and explicit destination warehouse/location under locks;
+  creates one lot per receipt plus receipt transaction/movement/balance in the
+  same transaction; updates receipt status and audits atomically. Reversal
+  creates a compensating negative movement and refuses insufficient/reserved
+  inventory.
+- Quantity semantics: `physical_quantity = inventory_quantity` = P3.2 canonical
+  KG net load; `quality_adjusted_quantity` and the pinned P3.3 policy/deduction
+  snapshot are preserved separately. Physical inventory never shrinks because of
+  a commercial quality deduction. One active (`draft`/`posted`) receipt per
+  ticket/authoritative decision; partial receipt of one physical load is not
+  supported; multiple deliveries against a commitment are tracked live from
+  posted receipts (reversed receipts excluded).
+- API: `POST/GET /api/v1/procurement/purchase-receipts`,
+  `GET/PATCH /purchase-receipts/{id}`, `POST .../{id}/post`,
+  `POST .../{id}/cancel`, `POST .../{id}/reverse`; bounded list filters; strict
+  request schemas reject unknown/protected fields; create/post/cancel/reverse
+  support `Idempotency-Key`; audit events
+  `procurement.purchase_receipt.{created,updated,posted,cancelled,reversed}`.
+- Documented boundaries: inventory module is the minimal receiving/reversal
+  subset only (no issues, transfers, reservations, counts, adjustments,
+  production, or valuation); P3.4 scope is paddy receiving with one lot per
+  posted receipt (`stage_code='paddy'`, `condition_code='unrestricted'`);
+  contract-line tolerance applies to contract-line quantity, PO-line receipt
+  limit is strict ordered quantity converted by snapshot mass factor (both
+  enforced when both exist); branch-level grant provisioning remains deferred
+  (ADR-029 / D12 B3); no P3.5 settlement/payments/AP/GL/tax implemented.
+- See `backend/src/pyrb/modules/procurement/README.md` and
+  `backend/src/pyrb/modules/inventory/README.md` for full model, lifecycle,
+  concurrency, API, and handoff details.

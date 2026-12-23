@@ -1137,10 +1137,213 @@ Implementation sequence status:
 
 | Step | Scope | Status |
 |---|---|---|
-| P3.4-01 | Reconnaissance + design record | IN_PROGRESS |
-| P3.4-02 | Inventory domain/persistence/migration + unit tests | PENDING |
-| P3.4-03 | Purchase receipt domain/persistence/migration + unit tests | PENDING |
-| P3.4-04 | Receipt commands (create/update/cancel/post/reverse) + inventory facade | PENDING |
-| P3.4-05 | Receipt queries/API/schemas + received-quantity tracking | PENDING |
-| P3.4-06 | Integration/PostgreSQL concurrency/idempotency/rollback/auth tests | PENDING |
-| P3.4-07 | Least-privilege provisioning, architecture/schema parity, docs/handoff | PENDING |
+| P3.4-01 | Reconnaissance + design record | FIXED `c90548b` |
+| P3.4-02 | Inventory domain/persistence/migration + unit tests | IMPLEMENTED `848d9b0` |
+| P3.4-03 | Purchase receipt domain/persistence/migration + unit tests | IMPLEMENTED `48c310b` |
+| P3.4-04 | Receipt commands (create/update/cancel/post/reverse) + inventory facade | IMPLEMENTED `48c310b` |
+| P3.4-05 | Receipt queries/API/schemas + received-quantity tracking | IMPLEMENTED `48c310b` |
+| P3.4-06 | Integration/PostgreSQL concurrency/idempotency/rollback/auth tests | IMPLEMENTED `48c310b` (authored; PostgreSQL execution pending) |
+| P3.4-07 | Least-privilege provisioning, architecture/schema parity, docs/handoff | IMPLEMENTED (this docs commit; CI pending) |
+
+
+### P3.4 implementation handoff (2026-12-23)
+
+#### Implementation summary
+
+- **What was implemented:** P3.4 paddy receiving and purchase receipts. A
+  finalized, non-voided P3.2 weighbridge ticket plus a finalized authoritative
+  P3.3 quality decision (`accepted` or explicitly approved
+  `conditionally_accepted`) and an approved/issued procurement commitment can
+  produce a draft purchase receipt. Posting creates one traceable inventory lot
+  (`LOT-<receipt_number>`), stock transaction, stock movement, and balance
+  through the new minimal `inventory` module facade in the same transaction,
+  posts the physical canonical KG net load, preserves the P3.3 quality-adjusted
+  commercial quantity and policy/deduction snapshot separately, updates receipt
+  status, and audits atomically. Draft cancellation has no inventory effect;
+  posted reversal creates a compensating negative movement, preserves original
+  rows, and fails closed when inventory is unavailable/reserved.
+- **Main files/modules changed:** new `backend/src/pyrb/modules/inventory/`
+  (facade, domain rules/errors, infrastructure models/repositories, application
+  receiving/queries/DTOs, README); procurement additions
+  `domain/receipt_rules.py`, `infrastructure/receipt_models.py`,
+  `infrastructure/receipt_repositories.py`,
+  `application/commands/receipts.py`, `application/receipt_queries.py`, DTO/
+  query/API schema/route/facade/permission/error/audit additions, org facade
+  `get_warehouse`, migration `0041_procurement_purchase_receiving.py`, least-
+  privilege provisioning, architecture/schema-parity/test updates.
+- **Receipt lifecycle:** `draft -> posted`, `draft -> cancelled`,
+  `posted -> reversed`; cancelled/reversed terminal. Draft edits limited to
+  destination warehouse/location, receipt date, notes. One active
+  (`draft`/`posted`) receipt per ticket and per authoritative decision via
+  partial unique indexes + handler checks; cancelled/reversed releases the
+  source for a corrected receipt. Partial receipt of one physical load is not
+  supported; multiple deliveries against a commitment are supported.
+- **Quantity semantics:** `physical_quantity = inventory_quantity` = P3.2
+  canonical KG net load (scale 12); `quality_adjusted_quantity` = pinned P3.3
+  evaluation result. Quality deductions are never recalculated at receiving and
+  never reduce physical inventory. PO line receipt limit = ordered quantity ×
+  snapshot mass factor (strict, no invented PO tolerance); contract line limit
+  = contracted quantity × snapshot mass factor × approved
+  `(1 + quantity_tolerance_percent/100)`; both enforced when both lines exist.
+  Comparisons are exact Decimal context 28; display quantization is half-even
+  scale 12. Drafts do not reserve commitment quantity.
+- **Inventory posting behavior:** one new lot per posted receipt with immutable
+  supplier/product/origin/ownership/custody/stage/condition; stock transaction
+  type `purchase_receipt`; positive movement line quantity in canonical KG;
+  stock balance created/updated in same transaction; append-only/immutability
+  triggers; unique movement source key and `NULLS NOT DISTINCT` balance key.
+- **Procurement progress:** live sum of posted receipt `physical_quantity` per
+  PO line and contract line (reversed/cancelled excluded); additive
+  `received_quantity_kg` and `remaining_receivable_quantity_kg` on contract/PO
+  line read views and responses.
+
+#### Database changes
+
+- **Migration:** `0041` (`0041_procurement_purchase_receiving.py`, revises
+  `0040`). Creates schema `inventory` and tables `inventory.lot`,
+  `inventory.stock_transaction`, `inventory.stock_movement`,
+  `inventory.stock_balance`; creates `procurement.purchase_receipt`; extends
+  `procurement.document_sequence` with `purchase_receipt`; seeds 6 frozen
+  permission literals (`procurement:purchase_receipts.{read,create,update,post,
+  cancel,reverse}`; registry total 125); creates immutability/append-only
+  triggers and `purchase_receipt_guard`.
+- **Constraints/indexes:** composite org/branch FKs across procurement, mdm,
+  org, iam, and inventory; receipt quantity/status/snapshot/commitment/terminal
+  checks; unique receipt number, active ticket/decision partial unique indexes;
+  inventory lot origin/code uniqueness; movement transaction sequence and
+  source/kind uniqueness; balance key uniqueness with NULLS NOT DISTINCT;
+  lookup/progress indexes; stock balance non-negative/reserved checks.
+- **Upgrade verification:** migration shape check passed locally
+  (`scripts/assert_migration_shape.py`, lines <=100, no implicit concatenation,
+  frozen literals). ORM constraint/index names for new and existing quality
+  tables were checked against 0038-0041 SQL. Fresh/downgrade/upgrade and
+  populated legacy upgrade execution remain pending real PostgreSQL/CI; not
+  claimed as verified.
+
+#### Transaction and concurrency evidence
+
+- **Transaction boundary:** one command handler = one transaction; procurement
+  receipt handler owns commit. Inventory facade services (`receive_purchase_lot`,
+  `reverse_purchase_lot`) never commit/begin/roll back; lot, transaction,
+  movement, balance, receipt status, source revalidation, idempotency record,
+  and audit event commit or roll back together.
+- **Lock acquisition order:** receipt (existing) → gate entry → weighbridge
+  ticket → quality inspection → quality decision → purchase order → contract
+  allocation advisory lock → contract → inventory balance. Draft creation locks
+  gate/ticket/inspection/decision/commitment but no receipt; draft update/cancel
+  lock receipt; posting locks receipt then upstream; reversal locks receipt then
+  inventory balance.
+- **Duplicate prevention:** partial unique indexes on active receipt per ticket
+  and decision; unique receipt number; inventory lot origin/code unique keys;
+  stock transaction source unique key; stock movement source/kind unique key;
+  stock balance key unique index; handler pre-checks for clear domain errors.
+- **Idempotency:** create/post/cancel/reverse accept optional `Idempotency-Key`
+  using `procurement.idempotency_record`; same key/payload returns existing
+  receipt; different payload returns `409 procurement.idempotency_conflict`;
+  retry after commit and concurrent identical post return same receipt and one
+  movement.
+- **Concurrency tests authored (real PostgreSQL, barrier-synchronized):**
+  concurrent post same draft (one success/one `receipt_not_draft`); concurrent
+  identical-key post (both return same receipt, one movement); concurrent
+  receipt creation same source (one success/one `receipt_duplicate`);
+  concurrent last-remaining commitment consumption (one success/one
+  `receipt_exceeds_remaining`, one movement); concurrent reversal (one
+  success/one `receipt_not_posted`, two movements net zero); posting racing
+  ticket void (void succeeds; post either succeeds atomically or rejects
+  `ticket_not_eligible`, with no partial state). **Execution status: pending
+  PostgreSQL/CI; not locally runnable in Termux.**
+- **Rollback tests authored:** post fails after inventory staging (audit
+  failure) → receipt remains draft, no lot/movement/balance/posted audit; create
+  fails after receipt staging → no receipt; reverse fails after reversal staging
+  → receipt remains posted, balance unchanged, no reversal movement/transaction.
+  Also database immutability/append-only trigger and duplicate-movement unique
+  key probes authored. **Execution status: pending PostgreSQL/CI.**
+
+#### Authorization and isolation
+
+- **Permissions added (6):** `procurement:purchase_receipts.read`,
+  `.create`, `.update`, `.post`, `.cancel`, `.reverse` (organization-scoped,
+  seeded by 0041, registry total 125). Route dependencies and service handlers
+  both enforce capabilities.
+- **Tenant-scoping approach:** every query/mutation org-scoped; foreign receipt
+  lookup 404; foreign quality inspection 404; foreign/inactive warehouse/location
+  rejected with non-leaking 422; cross-tenant list filtering scoped to caller
+  org; composite org/branch FKs at database level. Posting/reversal use
+  authenticated `context.user_id`; client-supplied protected fields rejected by
+  strict request schemas.
+- **Cross-tenant test coverage authored:** unauthorized read-only post/patch/
+  cancel/reverse; poster lacking create/reverse; foreign receipt GET 404;
+  foreign source inspection 404; foreign warehouse/location rejection; own-org
+  list exclusion; spoofed `organization_id`/`status`/`physical_quantity` rejected
+  422. **Execution status: pending PostgreSQL/CI.**
+
+#### Testing
+
+- Local commands executed and results:
+  - `ruff check backend/src backend/tests scripts/provision_ci_roles.py` — pass.
+  - `ruff format --check backend/src backend/tests scripts/provision_ci_roles.py` — 426 files formatted.
+  - `python scripts/assert_migration_shape.py .../0041_...py ...` — pass.
+  - `python -m mypy` — 5 pre-existing local errors only (missing `argon2` in
+    `iam/application/auth_service.py`); no P3.4 errors.
+  - `python -m pytest tests/unit tests/architecture -q -m 'not db'` — **584
+    passed** (includes 17 new P3.4 unit tests).
+  - `python -m bandit -r src -lll` — no issues.
+  - OpenAPI smoke (`create_app().openapi()` with local argon2 stub) — 5
+    purchase-receipt paths exposed; line progress fields present.
+- New tests authored (not locally executable without PostgreSQL):
+  - `backend/tests/integration/procurement/test_receipts.py` — happy path +
+    lot/movement/balance/progress/audit; commercial-vs-physical distinction;
+    maund conversion and remaining quantity; contract tolerance; eligibility
+    failures (pending/rejected/voided/superseded quality, cancelled commitment,
+    missing commitment, invalid/cross-tenant warehouse/location, tampered
+    supplier/material, draft revalidation); lifecycle/update/cancel/repost/
+    reversal/idempotency/conditional acceptance; authorization/isolation/
+    spoofing; DB immutability/append-only/duplicate movement; rollback
+    boundaries.
+  - `backend/tests/concurrency/test_procurement_receiving_concurrency.py` — six
+    PostgreSQL barrier races listed above.
+  - `backend/tests/unit/inventory/test_inventory_rules.py`,
+    `backend/tests/unit/procurement/test_receipt_rules.py` — pure rule tests.
+  - Updated `test_permission_registry.py`, `test_provision_ci_roles.py`,
+    `test_migration_history.py`, `test_import_expiration_migration.py`,
+    `test_schema_parity.py` (now includes quality + receipt + inventory tables).
+- **CI status:** NOT RUN for P3.4; PROMPT.md section 20 prohibits pushing
+  changes without explicit authorization, and local Termux has no PostgreSQL.
+  Therefore integration, concurrency, migration, least-privilege provisioning,
+  schema-parity, and full CI evidence are **pending**, not claimed green.
+- **Tests not executed locally and why:** all `db`/`integration`/`concurrency`/
+  `legacy_upgrade` tests require PostgreSQL 17 (unavailable in Termux); CI must
+  run them before P3.4 can be marked FIXED/complete.
+
+#### Remaining limitations
+
+- **Deferred by approved scope:** P3.5 settlement/payments/AP/GL/tax,
+  inventory issues/transfers/reservations/counts/adjustments/production/sales/
+  valuation, workflow engines, hardware integration, branch-level grant
+  provisioning (ADR-029 / D12 B3).
+- **Architectural decision recorded:** minimal `inventory` module/schema was
+  implemented because ADR-007/P0.3 D6 approve it but no implementation existed;
+  it is bounded to the P3.4 receiving/reversal subset. `stage_code='paddy'` and
+  `condition_code='unrestricted'` are P3.4 purchase-receipt defaults.
+- **Known scope limitations (not defects):** partial receipt of a single
+  physical load is unsupported; one active receipt per ticket/decision; PO line
+  receipts strict ordered quantity while contract line uses approved P3.1
+  tolerance; one lot per receipt; destination purpose limited to
+  receiving/storage/staging/other leaf locations; later upstream ticket void
+  after posting does not rewrite posted receipt (explicit reversal required).
+- **Verification blockers:** PostgreSQL/CI evidence, least-privilege role
+  provisioning execution, fresh/downgrade/upgrade/populated migration runs,
+  schema parity, integration/concurrency suites, and independent owner review
+  are pending. P3.4 is **IMPLEMENTED locally, NOT FIXED/COMPLETE**.
+
+#### Git evidence
+
+- `c90548b` — docs(remediation): record P3.4 reconnaissance and proposed implementation
+- `848d9b0` — feat(inventory): add minimal P3.4 receiving inventory schema and services
+- `48c310b` — feat(procurement): add P3.4 purchase receipts, posting, reversal, and tests
+- Docs commit containing this handoff will follow; no push was performed
+  (PROMPT.md section 20 prohibits pushing without explicit authorization).
+- Current branch `main`; unrelated pre-existing working-tree changes remain
+  preserved and uncommitted (`.gate-logs/*`, `.gitignore`, 0030/0031
+  migrations, unrelated `scripts/*`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`,
+  `PROMPT.md`).
