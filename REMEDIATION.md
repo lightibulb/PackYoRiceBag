@@ -1138,11 +1138,11 @@ Implementation sequence status:
 | Step | Scope | Status |
 |---|---|---|
 | P3.4-01 | Reconnaissance + design record | FIXED `c90548b` |
-| P3.4-02 | Inventory domain/persistence/migration + unit tests | IMPLEMENTED `848d9b0` |
-| P3.4-03 | Purchase receipt domain/persistence/migration + unit tests | IMPLEMENTED `48c310b` |
-| P3.4-04 | Receipt commands (create/update/cancel/post/reverse) + inventory facade | IMPLEMENTED `48c310b` |
-| P3.4-05 | Receipt queries/API/schemas + received-quantity tracking | IMPLEMENTED `48c310b` |
-| P3.4-06 | Integration/PostgreSQL concurrency/idempotency/rollback/auth tests | IMPLEMENTED `48c310b` (authored; PostgreSQL execution pending) |
+| P3.4-02 | Inventory domain/persistence/migration + unit tests | FIXED `848d9b0` |
+| P3.4-03 | Purchase receipt domain/persistence/migration + unit tests | FIXED `48c310b` |
+| P3.4-04 | Receipt commands (create/update/cancel/post/reverse) + inventory facade | FIXED `48c310b` |
+| P3.4-05 | Receipt queries/API/schemas + received-quantity tracking | FIXED `48c310b` |
+| P3.4-06 | Integration/PostgreSQL concurrency/idempotency/rollback/auth tests | FIXED `48c310b`, `032eb5f` (CI PostgreSQL verified) |
 | P3.4-07 | Least-privilege provisioning, architecture/schema parity, docs/handoff | IMPLEMENTED (this docs commit; CI pending) |
 
 
@@ -1369,4 +1369,32 @@ authorized.
 | P3.4-V7 | Later ticket void/decision supersession not surfaced on posted receipt | Receipt views/responses expose computed source_ticket_status, quality_decision_authoritative, source_evidence_valid; regression test confirms posted history remains immutable | FIXED `6b15b3b` |
 | P3.4-V8 | Inventory rebuild/reconciliation gap from approved architecture | Inventory facade adds verify_stock_balances drift check and rebuild_stock_balances from append-only ledger; integration test | FIXED `a3fc840` |
 | P3.4-V9 | Test coverage gaps (concurrency, eligibility, quantity boundaries, idempotency conflicts, auth/lifecycle assertions) | Added concurrency tests for post-vs-reinspection, post-vs-PO-cancel, identical-key reversal; integration tests for pending review/invalid gate/incomplete ticket/inactive warehouse, exact tolerance boundary, idempotency conflicts, spoof/lot/quantity rejection, draft-cancel inventory, rollback progress, unrelated tenant, duplicate lot constraint | FIXED `17feb83` |
-| P3.4-V10 | Docs/evidence + CI verification | Update docs/handoff, push authorized commits, run CI on Python 3.12/3.14 + PostgreSQL 17, fix any CI failures, record exact evidence | PENDING |
+| P3.4-V10 | Docs/evidence + CI verification | Docs/handoff updated; CI run `51273931076` on `032eb5f` green on Python 3.12/3.14 + PostgreSQL 17; intermediate CI failures fixed in `f06407d`, `032eb5f` | FIXED `032eb5f` |
+
+
+### P3.4 verification remediation CI evidence (2026-12-23)
+
+- **Final code/verification CI run:** `51273931076` on commit `032eb5f` —
+  **SUCCESS** on both Python 3.12 and 3.14 / PostgreSQL 17:
+  - 584 unit/architecture
+  - 547 integration/db
+  - 99 concurrency
+  - 5 legacy-upgrade (populated 0010 + data -> head)
+  - marker-union gate **1225/1225** executed, 0 skipped/xfailed
+  - format, lint, mypy, import-linter, bandit, dependency audit,
+    least-privilege role probe, fresh migration upgrade/downgrade/upgrade,
+    mid-revision upgrade, populated legacy upgrade, OpenAPI export all passed.
+- Intermediate CI failures during remediation were investigated and fixed
+  transparently:
+  - Run `51270663317` on `43e3015`: integration tests hit PostgreSQL connection
+    slot exhaustion from unclosed TestClient engines in the new receipt tests,
+    plus four test/code corrections (gate duplicate error precedence, scoped
+    rollback assertions, nested receipt movement schema conversion, updated
+    supplier/material tamper expectation). Fixed in `f06407d`.
+  - Run `51272358301` on `f06407d`: one remaining unscoped rollback assertion
+    still counted other tests' inventory lots; scoped to the receipt
+    organization in `032eb5f`.
+- P3.4 verification findings P3.4-V1..V10 are FIXED with separate commits
+  recorded in the remediation matrix above. P3.4 is CI-GREEN after verification
+  remediation; independent owner review/acceptance remains pending (not
+  self-claimed).

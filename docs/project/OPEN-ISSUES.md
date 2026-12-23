@@ -1542,11 +1542,14 @@ with a clear error rather than silently inventing roles.
 
 ## P3.4 paddy receiving and purchase receipts (2026-12-23)
 
-- Verification remediation implemented; CI/PostgreSQL verification pending this
-  remediation run. Migrations `0041` (inventory receiving subset + purchase
-  receipts + permissions/immutability guards), `0042` (one active receipt per
-  gate entry), and `0043` (destination/branch and owner/custody DB guards).
-  Migration head is 0043.
+- CI-GREEN after verification remediation, independent owner review/acceptance
+  pending. CI run `51273931076` on commit `032eb5f` passed Python 3.12 and 3.14 /
+  PostgreSQL 17: 584 unit/architecture, 547 integration/db, 99 concurrency, 5
+  legacy-upgrade, marker-union gate 1225/1225 executed, 0 skipped/xfailed.
+  Migrations `0041` (inventory receiving subset + purchase receipts +
+  permissions/immutability guards), `0042` (one active receipt per gate entry),
+  and `0043` (destination/branch and owner/custody DB guards). Migration head is
+  0043.
 - Scope delivered: draft/post/cancel/reverse purchase receipt lifecycle;
   explicit destination warehouse/location validation; commitment/supplier/
   material/branch/status/remaining-quantity/tolerance validation; finalized
@@ -1579,8 +1582,8 @@ with a clear error rather than silently inventing roles.
   owner/custody guards; receipt lot/movement trace + reverse filters; commitment
   cancellation guards; computed source-evidence invalidity fields; inventory
   ledger verify/rebuild; expanded integration/concurrency coverage.
-- Required next evidence: full CI on the P3.4 remediation commits (Python
-  3.12/3.14, PostgreSQL 17) covering migration 0043 fresh/downgrade/upgrade/
-  populated paths, least-privilege provisioning, schema parity, integration,
-  concurrency, and marker-union gate; record exact run/commit/evidence here and
-  in `REMEDIATION.md`; independent owner review/acceptance remains pending.
+- Required next evidence: independent owner review/acceptance remains pending;
+  CI evidence for head 032eb5f is recorded above and in `REMEDIATION.md`
+  (migration 0043 fresh/downgrade/upgrade/populated paths, least-privilege
+  provisioning, schema parity, integration, concurrency, and marker-union gate
+  all passed in run 51273931076).

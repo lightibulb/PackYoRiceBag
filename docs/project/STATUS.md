@@ -10,11 +10,10 @@
   procurement deductions implemented (migrations 0038-0040, verification
   remediated) and CI-green on real PostgreSQL, independent review pending;
   P3.4 paddy receiving and purchase receipts implemented and verification
-  remediation complete locally (migrations 0041-0043: inventory receiving subset
-  + purchase receipts, gate-level receipt uniqueness, destination/branch and
-  owner/custody DB guards) with local static/unit checks passing,
-  PostgreSQL/CI evidence pending; D11 deployment artifacts complete,
-  live HTTPS verification pending deployment.**
+  remediated (migrations 0041-0043: inventory receiving subset + purchase
+  receipts, gate-level receipt uniqueness, destination/branch and owner/custody
+  DB guards) and CI-green on real PostgreSQL, independent review pending; D11
+  deployment artifacts complete, live HTTPS verification pending deployment.**
 - **Migration head:** **0043** (`0043_procurement_inventory_consistency_guards.py`; 0041 purchase receiving, 0042 gate receipt uniqueness;
   0039 adds quality integrity triggers/designation reason, 0040 narrows the
   reinspection active-inspection index, 0041 creates the inventory receiving
@@ -23,18 +22,20 @@
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities,
   migration 0038 seeds 12 P3.3 quality capabilities, and migration 0041 seeds 6
   P3.4 purchase-receipt capabilities (read/create/update/post/cancel/reverse).
-- **Latest full-suite CI evidence:** run `51163424450` on commit `92baaae` —
-  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.3 verification
-  remediation): 567 unit/architecture, 519 integration/db, 90 concurrency, 5
-  legacy-upgrade, marker-union gate 1171/1171 executed, 0 skipped/xfailed
+- **Latest full-suite CI evidence:** run `51273931076` on commit `032eb5f` —
+  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.4 verification
+  remediation): 584 unit/architecture, 547 integration/db, 99 concurrency, 5
+  legacy-upgrade, marker-union gate 1225/1225 executed, 0 skipped/xfailed
   (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
   role probe, fresh/mid-revision/populated migrations, OpenAPI export all
-  passed). Prior P3.3 green: run `51070538914` on `681fe2f` (566/506/86/5,
-  marker-union 1153/1153). Prior P3.2 full-suite green: run `51025806405` on
-  `4746ef7` (542/478/75/5, marker-union 1090/1090); prior green `50985119130` on
-  `cbf579b` (537/466/72/5). Prior P3.1 full-suite green: run `50853866212` on
-  `dfb510e` (and P3.1 evidence run `50855631573` on `4c1d333`). These runs are
-  CI-authoritative; DB tests remain not runnable in this Termux environment.
+  passed). Prior P3.3 green: run `51163424450` on `92baaae` (567/519/90/5,
+  marker-union 1171/1171); prior P3.3 green `51070538914` on `681fe2f`
+  (566/506/86/5, marker-union 1153/1153). Prior P3.2 full-suite green: run
+  `51025806405` on `4746ef7` (542/478/75/5, marker-union 1090/1090); prior green
+  `50985119130` on `cbf579b` (537/466/72/5). Prior P3.1 full-suite green: run
+  `50853866212` on `dfb510e` (and P3.1 evidence run `50855631573` on `4c1d333`).
+  These runs are CI-authoritative; DB tests remain not runnable in this Termux
+  environment.
 - **Deployment status:** **deployment artifacts complete; live HTTPS verification
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
   `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,

@@ -209,8 +209,11 @@ inventory movement, preserving quality-adjusted commercial quantity separately.
   revalidation, draft date contract-window validation, commitment cancellation
   guards, receipt lot/movement trace + reverse filters, computed source-evidence
   validity, inventory ledger verify/rebuild services, and expanded
-  integration/concurrency tests added. **CI status: pending this remediation
-  run; record exact run/commit evidence before marking verified.**
+  integration/concurrency tests added. **CI status: GREEN** — run `51273931076`
+  on commit `032eb5f` passed Python 3.12 and 3.14 / PostgreSQL 17: 584
+  unit/architecture, 547 integration/db, 99 concurrency, 5 legacy-upgrade,
+  marker-union gate 1225/1225 executed, 0 skipped/xfailed. Independent owner
+  review/acceptance remains pending.
 - Documented boundaries: inventory is the minimal receiving/reversal subset only
   (no issues/transfers/reservations/counts/adjustments/production/valuation);
   partial receipt of one physical load is unsupported; PO line limit is strict
