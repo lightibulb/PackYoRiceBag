@@ -683,6 +683,7 @@ def test_concurrent_contract_amendment_vs_calculation(db_engine) -> None:
                 seed["context"],
                 contract_id=ctx["contract_id"],
                 reason="Concurrent price amendment",
+                changes={},
                 line_changes=[{"line_id": ctx["contract_line_id"], "unit_price": "110"}],
             ).id
         finally:
