@@ -257,4 +257,7 @@ prepares idempotent proposed settlement obligations without payment execution.
   ledger, GL/journal, tax/withholding execution, supplier balance settlement,
   inventory valuation/production/sales, or Phase 4. No invented tax or
   additional adjustment rules; only pinned P3.3 deduction snapshots apply.
-  Branch-level grant provisioning deferred (ADR-029 / D12 B3).
+  Tax handling (data snapshots, withholding classification/rates, filing, and
+  remittance) is recorded as a future accounting/tax integration requirement;
+  no tax amount is inferred or subtracted from supplier payable. Branch-level
+  grant provisioning deferred (ADR-029 / D12 B3).

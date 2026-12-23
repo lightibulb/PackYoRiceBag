@@ -1613,5 +1613,8 @@ with a clear error rather than silently inventing roles.
   tenant/concurrency tests all passed. Evidence recorded in `REMEDIATION.md`
   and project docs.
 - Documented boundaries: no payment execution/AP/GL/tax/valuation/sales/Phase 4;
-  no invented commercial adjustments or tax rates; branch-level grant
-  provisioning deferred (ADR-029 / D12 B3); no separation-of-duties rule in P1.2.
+  no invented commercial adjustments or tax rates; tax handling (tax data
+  snapshots, withholding classification/rates, filing/remittance) is recorded
+  as a future accounting/tax integration requirement with no tax inferred or
+  subtracted from supplier payable; branch-level grant provisioning deferred
+  (ADR-029 / D12 B3); no separation-of-duties rule in P1.2.

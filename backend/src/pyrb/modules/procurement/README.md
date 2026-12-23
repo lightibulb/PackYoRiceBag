@@ -1364,4 +1364,8 @@ separation-of-duties rule; no new SoD policy is invented.
   supplier account settlement, inventory valuation/production, sales, Phase 4.
   Contract free-text terms are not parsed as executable adjustments; only
   approved P3.3 deduction snapshots are applied. Supplier summary is not an
-  accounts-payable ledger. Branch grant provisioning deferred (ADR-029).
+  accounts-payable ledger. Tax handling — tax data snapshots, withholding
+  classifications/rates, tax filing, and tax remittance — is not approved or
+  implemented in this repository and is explicitly recorded as a future
+  accounting/tax integration requirement; P3.5 neither infers nor subtracts any
+  tax amount from supplier payable. Branch grant provisioning deferred (ADR-029).
