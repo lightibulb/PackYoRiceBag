@@ -123,6 +123,15 @@ def get_lot(session: SASession, lot_id: uuid.UUID, org_id: uuid.UUID) -> Invento
     return lot_view(row)
 
 
+def get_lots_by_ids(
+    session: SASession,
+    org_id: uuid.UUID,
+    lot_ids: list[uuid.UUID] | set[uuid.UUID],
+) -> dict[uuid.UUID, InventoryLotView]:
+    rows = InventoryLotRepository(session).get_by_ids(org_id, lot_ids)
+    return {lot_id: lot_view(row) for lot_id, row in rows.items()}
+
+
 def get_lot_by_origin(
     session: SASession,
     org_id: uuid.UUID,

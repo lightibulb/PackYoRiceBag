@@ -917,6 +917,22 @@ class PurchaseReceiptUpdateRequest(_StrictRequest):
     notes: str | None = Field(default=None, max_length=2000)
 
 
+class PurchaseReceiptMovementResponse(BaseModel):
+    id: uuid.UUID
+    transaction_id: uuid.UUID
+    movement_kind: str
+    location_id: uuid.UUID
+    lot_id: uuid.UUID
+    quantity_delta: Decimal
+    unit_code: str
+    source_module: str
+    source_document_id: uuid.UUID
+    source_line_no: int
+    source_document_number: str
+    posted_at: datetime
+    posted_by_id: uuid.UUID
+
+
 class PurchaseReceiptResponse(BaseModel):
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -963,3 +979,5 @@ class PurchaseReceiptResponse(BaseModel):
     updated_at: datetime
     created_by_id: uuid.UUID
     updated_by_id: uuid.UUID
+    lot_code: str | None = None
+    inventory_movements: list[PurchaseReceiptMovementResponse] = []

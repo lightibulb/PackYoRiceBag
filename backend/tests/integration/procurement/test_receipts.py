@@ -2281,3 +2281,73 @@ def test_database_destination_branch_and_owner_custody_guards(
             },
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+
+
+def test_receipt_detail_exposes_lot_movement_trace_and_reverse_filters(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-TRACE",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    receipt_id = draft["id"]
+    posted = _post_receipt(admin, seed, UUID(receipt_id))
+    assert posted.status_code == 200, posted.text
+    body = posted.json()
+    detail = admin.get(f"/api/v1/procurement/purchase-receipts/{receipt_id}", params=_params(seed))
+    assert detail.status_code == 200, detail.text
+    detail_body = detail.json()
+    assert detail_body["lot_code"] == f"LOT-{draft['receipt_number']}"
+    movements = detail_body["inventory_movements"]
+    assert len(movements) == 1
+    assert movements[0]["movement_kind"] == "receipt"
+    assert Decimal(movements[0]["quantity_delta"]) == Decimal("10000")
+    assert movements[0]["source_document_id"] == receipt_id
+    by_lot = admin.get(
+        "/api/v1/procurement/purchase-receipts",
+        params={**_params(seed), "lot_id": body["lot_id"]},
+    )
+    assert by_lot.status_code == 200, by_lot.text
+    assert [row["id"] for row in by_lot.json()] == [receipt_id]
+    by_movement = admin.get(
+        "/api/v1/procurement/purchase-receipts",
+        params={
+            **_params(seed),
+            "inventory_movement_id": body["inventory_movement_id"],
+        },
+    )
+    assert by_movement.status_code == 200, by_movement.text
+    assert [row["id"] for row in by_movement.json()] == [receipt_id]
+    rev = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{receipt_id}/reverse",
+        params=_params(seed),
+        json={"reason": "Trace reversal"},
+        headers={"Idempotency-Key": f"rev-{uuid7()}"},
+    )
+    assert rev.status_code == 200, rev.text
+    rev_body = rev.json()
+    detail2 = admin.get(f"/api/v1/procurement/purchase-receipts/{receipt_id}", params=_params(seed))
+    assert detail2.status_code == 200, detail2.text
+    movements2 = detail2.json()["inventory_movements"]
+    assert len(movements2) == 2
+    assert {m["movement_kind"] for m in movements2} == {"receipt", "reversal"}
+    by_reversal = admin.get(
+        "/api/v1/procurement/purchase-receipts",
+        params={
+            **_params(seed),
+            "inventory_movement_id": rev_body["reversal_movement_id"],
+        },
+    )
+    assert by_reversal.status_code == 200, by_reversal.text
+    assert [row["id"] for row in by_reversal.json()] == [receipt_id]

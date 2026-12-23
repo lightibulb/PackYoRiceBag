@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.procurement.domain.receipt_rules import (
@@ -86,6 +86,9 @@ class PurchaseReceiptRepository:
         product_id: uuid.UUID | None = None,
         warehouse_id: uuid.UUID | None = None,
         location_id: uuid.UUID | None = None,
+        lot_id: uuid.UUID | None = None,
+        inventory_transaction_id: uuid.UUID | None = None,
+        inventory_movement_id: uuid.UUID | None = None,
         status: str | None = None,
         statuses: tuple[str, ...] | None = None,
         receipt_number: str | None = None,
@@ -117,6 +120,22 @@ class PurchaseReceiptRepository:
             stmt = stmt.where(PurchaseReceipt.warehouse_id == warehouse_id)
         if location_id is not None:
             stmt = stmt.where(PurchaseReceipt.location_id == location_id)
+        if lot_id is not None:
+            stmt = stmt.where(PurchaseReceipt.lot_id == lot_id)
+        if inventory_transaction_id is not None:
+            stmt = stmt.where(
+                or_(
+                    PurchaseReceipt.inventory_transaction_id == inventory_transaction_id,
+                    PurchaseReceipt.reversal_transaction_id == inventory_transaction_id,
+                )
+            )
+        if inventory_movement_id is not None:
+            stmt = stmt.where(
+                or_(
+                    PurchaseReceipt.inventory_movement_id == inventory_movement_id,
+                    PurchaseReceipt.reversal_movement_id == inventory_movement_id,
+                )
+            )
         if status is not None:
             stmt = stmt.where(PurchaseReceipt.status == status)
         if statuses is not None:

@@ -8,7 +8,15 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session as SASession
 
-from pyrb.modules.procurement.application.dto import PurchaseReceiptView
+from pyrb.modules.inventory import (
+    StockMovementView,
+    get_lots_by_ids,
+    list_movements_for_source,
+)
+from pyrb.modules.procurement.application.dto import (
+    PurchaseReceiptMovementView,
+    PurchaseReceiptView,
+)
 from pyrb.modules.procurement.domain.errors import (
     ProcurementInvalidError,
     PurchaseReceiptNotFoundError,
@@ -20,7 +28,30 @@ from pyrb.modules.procurement.infrastructure.receipt_repositories import (
 )
 
 
-def receipt_view(row: PurchaseReceipt) -> PurchaseReceiptView:
+def _movement_view(row: StockMovementView) -> PurchaseReceiptMovementView:
+    return PurchaseReceiptMovementView(
+        id=row.id,
+        transaction_id=row.transaction_id,
+        movement_kind=row.movement_kind,
+        location_id=row.location_id,
+        lot_id=row.lot_id,
+        quantity_delta=Decimal(row.quantity_delta),
+        unit_code=row.unit_code,
+        source_module=row.source_module,
+        source_document_id=row.source_document_id,
+        source_line_no=row.source_line_no,
+        source_document_number=row.source_document_number,
+        posted_at=row.posted_at,
+        posted_by_id=row.posted_by_id,
+    )
+
+
+def receipt_view(
+    row: PurchaseReceipt,
+    *,
+    lot_code: str | None = None,
+    movements: tuple[PurchaseReceiptMovementView, ...] = (),
+) -> PurchaseReceiptView:
     return PurchaseReceiptView(
         id=row.id,
         organization_id=row.organization_id,
@@ -67,7 +98,42 @@ def receipt_view(row: PurchaseReceipt) -> PurchaseReceiptView:
         updated_at=row.updated_at,
         created_by_id=row.created_by_id,
         updated_by_id=row.updated_by_id,
+        lot_code=lot_code,
+        inventory_movements=movements,
     )
+
+
+def _with_inventory(
+    session: SASession,
+    org_id: uuid.UUID,
+    rows: list[PurchaseReceipt],
+    *,
+    include_movements: bool,
+) -> list[PurchaseReceiptView]:
+    lot_ids = {row.lot_id for row in rows if row.lot_id is not None}
+    lots = get_lots_by_ids(session, org_id, lot_ids) if lot_ids else {}
+    views: list[PurchaseReceiptView] = []
+    for row in rows:
+        lot = None if row.lot_id is None else lots.get(row.lot_id)
+        movements: tuple[PurchaseReceiptMovementView, ...] = ()
+        if include_movements:
+            movements = tuple(
+                _movement_view(movement)
+                for movement in list_movements_for_source(
+                    session,
+                    org_id,
+                    source_module="procurement",
+                    source_document_id=row.id,
+                )
+            )
+        views.append(
+            receipt_view(
+                row,
+                lot_code=None if lot is None else lot.lot_code,
+                movements=movements,
+            )
+        )
+    return views
 
 
 def get_receipt(
@@ -76,7 +142,7 @@ def get_receipt(
     row = PurchaseReceiptRepository(session).get_in_org(receipt_id, org_id)
     if row is None:
         raise PurchaseReceiptNotFoundError()
-    return receipt_view(row)
+    return _with_inventory(session, org_id, [row], include_movements=True)[0]
 
 
 def list_receipts(
@@ -94,6 +160,9 @@ def list_receipts(
     product_id: uuid.UUID | None = None,
     warehouse_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
+    lot_id: uuid.UUID | None = None,
+    inventory_transaction_id: uuid.UUID | None = None,
+    inventory_movement_id: uuid.UUID | None = None,
     status: str | None = None,
     statuses: tuple[str, ...] | None = None,
     receipt_number: str | None = None,
@@ -119,6 +188,9 @@ def list_receipts(
         product_id=product_id,
         warehouse_id=warehouse_id,
         location_id=location_id,
+        lot_id=lot_id,
+        inventory_transaction_id=inventory_transaction_id,
+        inventory_movement_id=inventory_movement_id,
         status=status,
         statuses=statuses,
         receipt_number=receipt_number,
@@ -127,4 +199,4 @@ def list_receipts(
         limit=limit,
         offset=offset,
     )
-    return [receipt_view(row) for row in rows]
+    return _with_inventory(session, org_id, rows, include_movements=False)

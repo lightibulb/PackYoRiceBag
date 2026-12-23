@@ -46,6 +46,18 @@ class InventoryLotRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def get_by_ids(
+        self, org_id: uuid.UUID, lot_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> dict[uuid.UUID, InventoryLot]:
+        ordered = sorted(set(lot_ids))
+        if not ordered:
+            return {}
+        stmt = select(InventoryLot).where(
+            InventoryLot.organization_id == org_id,
+            InventoryLot.id.in_(ordered),
+        )
+        return {row.id: row for row in self._session.execute(stmt).scalars().all()}
+
     def get_by_code(self, org_id: uuid.UUID, lot_code: str) -> InventoryLot | None:
         stmt = select(InventoryLot).where(
             InventoryLot.organization_id == org_id,

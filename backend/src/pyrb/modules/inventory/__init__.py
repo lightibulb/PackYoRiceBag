@@ -24,6 +24,7 @@ if TYPE_CHECKING:
         get_balance_for_lot,
         get_lot,
         get_lot_by_origin,
+        get_lots_by_ids,
         get_transaction,
         list_movements_for_source,
         list_movements_for_transaction,
@@ -85,6 +86,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.inventory.application.queries",
         "get_lot_by_origin",
     ),
+    "get_lots_by_ids": (
+        "pyrb.modules.inventory.application.queries",
+        "get_lots_by_ids",
+    ),
     "get_transaction": ("pyrb.modules.inventory.application.queries", "get_transaction"),
     "list_movements_for_source": (
         "pyrb.modules.inventory.application.queries",
@@ -119,6 +124,7 @@ __all__ = [
     "get_balance_for_lot",
     "get_lot",
     "get_lot_by_origin",
+    "get_lots_by_ids",
     "get_transaction",
     "list_movements_for_source",
     "list_movements_for_transaction",

@@ -530,6 +530,23 @@ class QualityInspectionDetailView:
 
 
 @dataclass(frozen=True)
+class PurchaseReceiptMovementView:
+    id: uuid.UUID
+    transaction_id: uuid.UUID
+    movement_kind: str
+    location_id: uuid.UUID
+    lot_id: uuid.UUID
+    quantity_delta: Decimal
+    unit_code: str
+    source_module: str
+    source_document_id: uuid.UUID
+    source_line_no: int
+    source_document_number: str
+    posted_at: datetime
+    posted_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
 class PurchaseReceiptView:
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -576,3 +593,5 @@ class PurchaseReceiptView:
     updated_at: datetime
     created_by_id: uuid.UUID
     updated_by_id: uuid.UUID
+    lot_code: str | None
+    inventory_movements: tuple[PurchaseReceiptMovementView, ...]
