@@ -712,7 +712,7 @@ def handle_create_receipt(
             "quality_inspection_id": str(quality_inspection_id),
             "warehouse_id": str(warehouse_id),
             "location_id": str(location_id),
-            "receipt_date": business_date.isoformat(),
+            "receipt_date": None if receipt_date is None else business_date.isoformat(),
             "notes": cleaned_notes,
         }
     )
