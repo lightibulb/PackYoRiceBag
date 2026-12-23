@@ -964,6 +964,8 @@ def _persist_calculation(
         )
         line_repo.add(line_row)
         line_id_map[item.line_id] = line_row.id
+    # Dependent adjustment/discrepancy rows reference the new line IDs.
+    session.flush()
     receipt_repo = ReconciliationReceiptRepository(session)
     for snap in result.receipts:
         original = receipts_by_id.get(snap.receipt_id)
