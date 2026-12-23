@@ -1364,7 +1364,7 @@ authorized.
 | P3.4-V2 | Gate expected product/variant not revalidated at receipt time | Gate expected product/variant compared with inspection product/variant; tamper regression test | FIXED `aa9b928` |
 | P3.4-V3 | Draft receipt_date update does not revalidate contract window | Changed draft receipt_date revalidated against contract status/branch/effective-expiry window; regression test | FIXED `054b57b` |
 | P3.4-V4 | DB constraints missing destination/branch and owner/custody consistency | Migration 0043 adds destination/location-warehouse-branch triggers, inventory location-branch triggers, and owner/custody CHECK constraints; regression tests | FIXED `42acf77` |
-| P3.4-V5 | API traceability read surface incomplete for lot/movement reverse trace | Add lot_code + inventory movement details to receipt detail, add lot/movement filters for reverse lookup, regression tests | PENDING |
+| P3.4-V5 | API traceability read surface incomplete for lot/movement reverse trace | Receipt detail now includes lot_code and inventory movement rows; list filters by lot/transaction/movement id enable reverse trace; regression test | FIXED `e0959d6` |
 | P3.4-V6 | Commitment cancellation after posted receipts not guarded | Block PO/contract cancellation while posted receipts exist (reversal required), regression tests, document close semantics | PENDING |
 | P3.4-V7 | Later ticket void/decision supersession not surfaced on posted receipt | Add computed source-evidence validity fields to receipt views/responses (no history rewrite), regression tests | PENDING |
 | P3.4-V8 | Inventory rebuild/reconciliation gap from approved architecture | Add read-only drift verification and rebuild service from movement ledger + tests/docs | PENDING |
