@@ -1639,3 +1639,22 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
     required `changes={}`. Fixed in `9055886`.
 - P3.5 is **CI-GREEN** after verification/test remediation; independent owner
   review/acceptance remains pending (not self-claimed).
+
+---
+
+## P3.5 Verification Findings Resolution (2026-12-23)
+
+Verification against `PROMPT.md` found the following gaps. Proposed fixes are
+recorded before implementation; each finding is implemented, tested, committed,
+and recorded separately.
+
+| ID | Finding | Proposed fix | Status |
+|---|---|---|---|
+| P3.5-V1 | Blocking upstream-evidence discrepancies can be resolved as exceptions and approved without source correction/recalculation | Classify upstream-correction discrepancy types as non-waivable by exception resolution; reject resolution with coded error and DB guard; require upstream correction + recalculation; retain authorized exception resolution for over-receipt; regression tests | PENDING |
+| P3.5-V2 | Audit metadata missing source/quality references, previous/resulting states, material quantity/money deltas, and per-discrepancy supersession audit | Enrich calculation/approval/settlement/discrepancy audit payloads with reconciliation/source/quality/line refs and previous/resulting summaries; audit each superseded discrepancy; regression tests | PENDING |
+| P3.5-V3 | Per-line reconciliation breakdown lacks required discrepancy summary | Add per-line discrepancy summary DTO/response fields (counts by status/severity and discrepancy IDs) derived in breakdown query; tests | PENDING |
+| P3.5-V4 | DB missing cross-table currency/supplier/scope/amount/unit consistency guards; discrepancy numeric values untyped/unvalidated TEXT | Forward migration guards for reconciliation scope, calculation/line/receipt/adjustment/discrepancy/settlement consistency, unit-snapshot checks; add typed `value_kind` and canonical numeric format constraint; ORM/DTO/tests | PENDING |
+| P3.5-V5 | Contract-level reconciliation summary lacks contract-line quantity/discrepancy/drill-down summary | Add contract reconciliation summary query/DTO/schema/route aggregating contract lines, deliveries, amounts, discrepancy summary and reconciliation refs while avoiding duplicate contracted quantities; tests/docs | PENDING |
+| P3.5-V6 | Supplier summary drill-down indirect and permission-coupled | Add direct contract-line/PO-line/receipt/quality/discrepancy references to supplier summary items; allow approved-reconciliation breakdown for settlement-read consumers without leaking draft data; tests | PENDING |
+| P3.5-V7 | Test coverage gaps and unused `currency_mismatch` category | Add missing-source/calculation-inconsistency/receipt-line tests, post-approval contract-edit snapshot/settlement immutability test; remove unused unsupported `currency_mismatch` category with forward migration/ORM/domain update | PENDING |
+| P3.5-V8 | Tax future-integration requirement not explicitly documented | Document tax handling as future accounting/tax integration requirement in module/project docs | PENDING |
