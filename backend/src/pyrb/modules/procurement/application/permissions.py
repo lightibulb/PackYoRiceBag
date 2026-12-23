@@ -48,6 +48,12 @@ QUALITY_INSPECTIONS_OVERRIDE: Final = "procurement:quality_inspections.override"
 QUALITY_INSPECTIONS_REINSPECT: Final = "procurement:quality_inspections.reinspect"
 QUALITY_INSPECTIONS_VOID: Final = "procurement:quality_inspections.void"
 QUALITY_OPERATIONS_READ: Final = "procurement:quality_operations.read"
+PURCHASE_RECEIPTS_READ: Final = "procurement:purchase_receipts.read"
+PURCHASE_RECEIPTS_CREATE: Final = "procurement:purchase_receipts.create"
+PURCHASE_RECEIPTS_UPDATE: Final = "procurement:purchase_receipts.update"
+PURCHASE_RECEIPTS_POST: Final = "procurement:purchase_receipts.post"
+PURCHASE_RECEIPTS_CANCEL: Final = "procurement:purchase_receipts.cancel"
+PURCHASE_RECEIPTS_REVERSE: Final = "procurement:purchase_receipts.reverse"
 
 PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     (CONTRACTS_READ, "List and view procurement contracts and their lines."),
@@ -122,4 +128,19 @@ PERMISSIONS: Final[tuple[tuple[str, str], ...]] = (
     ),
     (QUALITY_INSPECTIONS_VOID, "Void quality inspections with a reason."),
     (QUALITY_OPERATIONS_READ, "View bounded quality operational queries."),
+    (PURCHASE_RECEIPTS_READ, "List and view purchase receipts and their receiving evidence."),
+    (
+        PURCHASE_RECEIPTS_CREATE,
+        "Create draft purchase receipts from eligible quality decisions.",
+    ),
+    (PURCHASE_RECEIPTS_UPDATE, "Update permitted draft purchase receipt fields."),
+    (
+        PURCHASE_RECEIPTS_POST,
+        "Post purchase receipts and create authoritative inventory movements.",
+    ),
+    (PURCHASE_RECEIPTS_CANCEL, "Cancel draft purchase receipts with a reason."),
+    (
+        PURCHASE_RECEIPTS_REVERSE,
+        "Reverse posted purchase receipts with a compensating movement.",
+    ),
 )

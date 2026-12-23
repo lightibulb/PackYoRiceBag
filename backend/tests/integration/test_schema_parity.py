@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from pyrb.modules.config.infrastructure import models as config_models
 from pyrb.modules.fiscal.infrastructure import models as fiscal_models
 from pyrb.modules.iam.infrastructure import models as iam_models
+from pyrb.modules.inventory.infrastructure import models as inventory_models
 from pyrb.modules.mdm.infrastructure import import_models as mdm_import_models
 from pyrb.modules.mdm.infrastructure import models as mdm_models
 from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models
@@ -24,6 +25,12 @@ from pyrb.modules.mdm.infrastructure import uom_models as mdm_uom_models
 from pyrb.modules.org.infrastructure import location_models as org_loc_models
 from pyrb.modules.org.infrastructure import models as org_models
 from pyrb.modules.procurement.infrastructure import models as procurement_models
+from pyrb.modules.procurement.infrastructure import (
+    quality_models as procurement_quality_models,
+)
+from pyrb.modules.procurement.infrastructure import (
+    receipt_models as procurement_receipt_models,
+)
 from pyrb.modules.procurement.infrastructure import (
     weighbridge_models as procurement_weighbridge_models,
 )
@@ -73,6 +80,21 @@ _TABLES = (
     procurement_weighbridge_models.GateEntry.__table__,
     procurement_weighbridge_models.WeighbridgeTicket.__table__,
     procurement_weighbridge_models.WeighmentEvent.__table__,
+    procurement_quality_models.QualityParameter.__table__,
+    procurement_quality_models.DeductionPolicy.__table__,
+    procurement_quality_models.QualitySpecification.__table__,
+    procurement_quality_models.QualitySpecificationRequirement.__table__,
+    procurement_quality_models.QualityInspection.__table__,
+    procurement_quality_models.QualitySample.__table__,
+    procurement_quality_models.QualityObservation.__table__,
+    procurement_quality_models.QualityEvaluation.__table__,
+    procurement_quality_models.QualityEvaluationDeduction.__table__,
+    procurement_quality_models.QualityDecision.__table__,
+    procurement_receipt_models.PurchaseReceipt.__table__,
+    inventory_models.InventoryLot.__table__,
+    inventory_models.StockTransaction.__table__,
+    inventory_models.StockMovement.__table__,
+    inventory_models.StockBalance.__table__,
 )
 
 _CONSTRAINT_SQL = text(

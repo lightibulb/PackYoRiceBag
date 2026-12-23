@@ -227,3 +227,10 @@ PROCUREMENT_QUALITY_EVALUATION_GENERATED: Final = "procurement.quality_evaluatio
 PROCUREMENT_QUALITY_DECISION_FINALIZED: Final = "procurement.quality_decision.finalized"
 PROCUREMENT_QUALITY_DECISION_REJECTED: Final = "procurement.quality_decision.rejected"
 PROCUREMENT_QUALITY_OVERRIDE_AUTHORIZED: Final = "procurement.quality_override.authorized"
+
+# --- P3.4: paddy receiving and purchase receipts ---
+PROCUREMENT_PURCHASE_RECEIPT_CREATED: Final = "procurement.purchase_receipt.created"
+PROCUREMENT_PURCHASE_RECEIPT_UPDATED: Final = "procurement.purchase_receipt.updated"
+PROCUREMENT_PURCHASE_RECEIPT_POSTED: Final = "procurement.purchase_receipt.posted"
+PROCUREMENT_PURCHASE_RECEIPT_CANCELLED: Final = "procurement.purchase_receipt.cancelled"
+PROCUREMENT_PURCHASE_RECEIPT_REVERSED: Final = "procurement.purchase_receipt.reversed"

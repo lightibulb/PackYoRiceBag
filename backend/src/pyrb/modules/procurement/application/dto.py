@@ -33,6 +33,8 @@ class ContractLineView:
     calculation_trace: dict[str, str]
     allocated_quantity: Decimal
     remaining_quantity: Decimal
+    received_quantity_kg: Decimal
+    remaining_receivable_quantity_kg: Decimal
     created_at: datetime
     updated_at: datetime
 
@@ -101,6 +103,8 @@ class PurchaseOrderLineView:
     calculation_trace: dict[str, str]
     expected_delivery_date: date | None
     commercial_terms: str | None
+    received_quantity_kg: Decimal
+    remaining_receivable_quantity_kg: Decimal
     created_at: datetime
     updated_at: datetime
 
@@ -520,3 +524,55 @@ class QualityInspectionDetailView:
     observations: tuple[QualityObservationView, ...]
     current_evaluation: QualityEvaluationView | None
     decision: QualityDecisionView | None
+
+
+# --- P3.4: purchase receipt views ---
+
+
+@dataclass(frozen=True)
+class PurchaseReceiptView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    receipt_number: str
+    status: str
+    receipt_date: date
+    supplier_party_id: uuid.UUID
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    contract_line_id: uuid.UUID | None
+    gate_entry_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    quality_inspection_id: uuid.UUID
+    quality_decision_id: uuid.UUID
+    quality_evaluation_id: uuid.UUID
+    specification_id: uuid.UUID
+    warehouse_id: uuid.UUID
+    location_id: uuid.UUID
+    lot_id: uuid.UUID | None
+    inventory_transaction_id: uuid.UUID | None
+    inventory_movement_id: uuid.UUID | None
+    physical_quantity: Decimal
+    inventory_quantity: Decimal
+    quality_adjusted_quantity: Decimal
+    unit_code: str
+    quality_snapshot: dict[str, object]
+    notes: str | None
+    version: int
+    posted_at: datetime | None
+    posted_by_id: uuid.UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_id: uuid.UUID | None
+    cancel_reason: str | None
+    reversed_at: datetime | None
+    reversed_by_id: uuid.UUID | None
+    reverse_reason: str | None
+    reversal_transaction_id: uuid.UUID | None
+    reversal_movement_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID

@@ -20,13 +20,18 @@ from pyrb.modules.iam import AuthorizationContext
 from pyrb.modules.iam.api import require_permission
 from pyrb.modules.procurement.api import schemas
 from pyrb.modules.procurement.application import permissions as perms
-from pyrb.modules.procurement.application import quality_queries, queries
+from pyrb.modules.procurement.application import (
+    quality_queries,
+    queries,
+    receipt_queries,
+)
 from pyrb.modules.procurement.application.commands import (
     contracts,
     gate_entries,
     purchase_orders,
     quality_inspections,
     quality_specifications,
+    receipts,
     stations,
     tickets,
 )
@@ -73,6 +78,10 @@ def _po_detail_response(
         purchase_order=_po_response(view.purchase_order),
         lines=[_po_line_response(line) for line in view.lines],
     )
+
+
+def _receipt_response(view: receipt_queries.PurchaseReceiptView) -> schemas.PurchaseReceiptResponse:
+    return schemas.PurchaseReceiptResponse(**view.__dict__)
 
 
 # --- Contracts -------------------------------------------------------------
@@ -2447,3 +2456,203 @@ def list_quality_operational_decisions(
         offset=offset,
     )
     return [_qdecision_response(item) for item in views]
+
+
+# --- P3.4: purchase receipts ------------------------------------------------
+
+
+@router.post(
+    "/purchase-receipts",
+    response_model=schemas.PurchaseReceiptResponse,
+    status_code=201,
+)
+def create_purchase_receipt(
+    body: schemas.PurchaseReceiptCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_CREATE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.PurchaseReceiptResponse:
+    row = receipts.handle_create_receipt(
+        session,
+        context,
+        quality_inspection_id=body.quality_inspection_id,
+        warehouse_id=body.warehouse_id,
+        location_id=body.location_id,
+        receipt_date=body.receipt_date,
+        notes=body.notes,
+        idempotency_key=idempotency_key,
+    )
+    return _receipt_response(receipt_queries.receipt_view(row))
+
+
+@router.get(
+    "/purchase-receipts",
+    response_model=list[schemas.PurchaseReceiptResponse],
+)
+def list_purchase_receipts(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_READ)),
+    ],
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    purchase_order_line_id: uuid.UUID | None = None,
+    gate_entry_id: uuid.UUID | None = None,
+    weighbridge_ticket_id: uuid.UUID | None = None,
+    quality_inspection_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    status: str | None = None,
+    statuses: Statuses = None,
+    receipt_number: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.PurchaseReceiptResponse]:
+    views = receipt_queries.list_receipts(
+        session,
+        context.org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        purchase_order_line_id=purchase_order_line_id,
+        gate_entry_id=gate_entry_id,
+        weighbridge_ticket_id=weighbridge_ticket_id,
+        quality_inspection_id=quality_inspection_id,
+        product_id=product_id,
+        warehouse_id=warehouse_id,
+        location_id=location_id,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        receipt_number=receipt_number,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_receipt_response(view) for view in views]
+
+
+@router.get(
+    "/purchase-receipts/{receipt_id}",
+    response_model=schemas.PurchaseReceiptResponse,
+)
+def get_purchase_receipt(
+    receipt_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_READ)),
+    ],
+) -> schemas.PurchaseReceiptResponse:
+    return _receipt_response(receipt_queries.get_receipt(session, receipt_id, context.org_id))
+
+
+@router.patch(
+    "/purchase-receipts/{receipt_id}",
+    response_model=schemas.PurchaseReceiptResponse,
+)
+def update_purchase_receipt(
+    receipt_id: uuid.UUID,
+    body: schemas.PurchaseReceiptUpdateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_UPDATE)),
+    ],
+    expected_version: int | None = None,
+) -> schemas.PurchaseReceiptResponse:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    row = receipts.handle_update_receipt(
+        session,
+        context,
+        receipt_id=receipt_id,
+        changes=changes,
+        expected_version=expected_version,
+    )
+    return _receipt_response(receipt_queries.receipt_view(row))
+
+
+@router.post(
+    "/purchase-receipts/{receipt_id}/post",
+    response_model=schemas.PurchaseReceiptResponse,
+)
+def post_purchase_receipt(
+    receipt_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_POST)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.PurchaseReceiptResponse:
+    row = receipts.handle_post_receipt(
+        session,
+        context,
+        receipt_id=receipt_id,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _receipt_response(receipt_queries.receipt_view(row))
+
+
+@router.post(
+    "/purchase-receipts/{receipt_id}/cancel",
+    response_model=schemas.PurchaseReceiptResponse,
+)
+def cancel_purchase_receipt(
+    receipt_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_CANCEL)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.PurchaseReceiptResponse:
+    row = receipts.handle_cancel_receipt(
+        session,
+        context,
+        receipt_id=receipt_id,
+        reason=body.reason,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _receipt_response(receipt_queries.receipt_view(row))
+
+
+@router.post(
+    "/purchase-receipts/{receipt_id}/reverse",
+    response_model=schemas.PurchaseReceiptResponse,
+)
+def reverse_purchase_receipt(
+    receipt_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.PURCHASE_RECEIPTS_REVERSE)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.PurchaseReceiptResponse:
+    row = receipts.handle_reverse_receipt(
+        session,
+        context,
+        receipt_id=receipt_id,
+        reason=body.reason,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _receipt_response(receipt_queries.receipt_view(row))

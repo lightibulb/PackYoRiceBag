@@ -41,6 +41,7 @@ SCHEMAS: tuple[str, ...] = (
     "audit",
     "mdm",
     "procurement",
+    "inventory",
 )
 
 # Explicit runtime DML. audit.event is append-only; permission catalogue is
@@ -99,6 +100,11 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "procurement.quality_evaluation": "SELECT, INSERT",
     "procurement.quality_evaluation_deduction": "SELECT, INSERT",
     "procurement.quality_decision": "SELECT, INSERT, UPDATE",
+    "procurement.purchase_receipt": "SELECT, INSERT, UPDATE",
+    "inventory.lot": "SELECT, INSERT",
+    "inventory.stock_transaction": "SELECT, INSERT",
+    "inventory.stock_movement": "SELECT, INSERT",
+    "inventory.stock_balance": "SELECT, INSERT, UPDATE",
     "audit.event": "SELECT, INSERT",
 }
 
@@ -297,8 +303,8 @@ def build_statements() -> tuple[str, ...]:
     for schema in SCHEMAS:
         statements.append(f"REVOKE ALL ON SCHEMA {schema} FROM pyrb_app, pyrb_report")
     statements.append(
-        "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit, mdm, procurement "
-        "TO pyrb_app, pyrb_report"
+        "GRANT USAGE ON SCHEMA public, iam, org, fiscal, config, audit, mdm, "
+        "procurement, inventory TO pyrb_app, pyrb_report"
     )
     statements.append(
         "REVOKE ALL PRIVILEGES ON TABLE public.alembic_version FROM pyrb_app, pyrb_report"
@@ -323,7 +329,7 @@ def build_statements() -> tuple[str, ...]:
         statements.append(
             f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report"
         )
-    for schema in ("iam", "org", "fiscal", "config", "mdm", "procurement"):
+    for schema in ("iam", "org", "fiscal", "config", "mdm", "procurement", "inventory"):
         statements.append(
             f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} "
             "GRANT SELECT, INSERT, UPDATE ON TABLES TO pyrb_app"

@@ -642,3 +642,139 @@ class UnsupportedProductAllocationError(AppError):
         "The visit references multiple products without an explicit allocation basis; "
         "quality evaluation cannot apply the truckload independently to each product."
     )
+
+
+# --- P3.4: paddy receiving and purchase receipts ---
+
+
+class PurchaseReceiptNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.purchase_receipt_not_found"
+    title = "Purchase Receipt Not Found"
+    safe_detail = "The purchase receipt does not exist in this organization."
+
+
+class PurchaseReceiptInvalidError(AppError):
+    status_code = 422
+    code = "procurement.purchase_receipt_invalid"
+    title = "Invalid Purchase Receipt"
+    safe_detail = "The purchase receipt fields do not satisfy validation rules."
+
+
+class ReceiptCommitmentRequiredError(AppError):
+    status_code = 422
+    code = "procurement.receipt_commitment_required"
+    title = "Procurement Commitment Required"
+    safe_detail = (
+        "A purchase receipt requires a contract or an approved/issued purchase order commitment."
+    )
+
+
+class ReceiptCommitmentNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.receipt_commitment_not_eligible"
+    title = "Procurement Commitment Not Eligible"
+    safe_detail = (
+        "The receipt's procurement commitment is not approved/issued, has been "
+        "cancelled, or does not match the delivery references."
+    )
+
+
+class ReceiptSourceNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.receipt_source_not_eligible"
+    title = "Receiving Source Not Eligible"
+    safe_detail = "The gate entry or weighbridge evidence is not eligible for receiving."
+
+
+class ReceiptQualityNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.receipt_quality_not_eligible"
+    title = "Quality Decision Not Eligible"
+    safe_detail = (
+        "Receiving requires a finalized inspection with an authoritative accepted "
+        "or explicitly approved conditionally accepted decision."
+    )
+
+
+class ReceiptDuplicateError(AppError):
+    status_code = 409
+    code = "procurement.receipt_duplicate"
+    title = "Duplicate Purchase Receipt"
+    safe_detail = (
+        "An active purchase receipt already exists for this weighbridge ticket or quality decision."
+    )
+
+
+class ReceiptOverQuantityError(AppError):
+    status_code = 409
+    code = "procurement.receipt_exceeds_remaining"
+    title = "Receipt Exceeds Remaining Receivable Quantity"
+    safe_detail = (
+        "The received physical quantity exceeds the remaining quantity allowed by "
+        "the procurement commitment or approved tolerance."
+    )
+
+
+class ReceiptWarehouseInvalidError(AppError):
+    status_code = 422
+    code = "procurement.receipt_warehouse_invalid"
+    title = "Invalid Receipt Warehouse"
+    safe_detail = (
+        "The destination warehouse must be active and belong to the delivery branch "
+        "and organization."
+    )
+
+
+class ReceiptLocationInvalidError(AppError):
+    status_code = 422
+    code = "procurement.receipt_location_invalid"
+    title = "Invalid Receipt Location"
+    safe_detail = (
+        "The destination storage location must be active, effective-active, belong "
+        "to the selected warehouse, hold material, and accept receiving."
+    )
+
+
+class ReceiptLineAmbiguousError(AppError):
+    status_code = 409
+    code = "procurement.receipt_line_ambiguous"
+    title = "Ambiguous Procurement Line"
+    safe_detail = (
+        "Multiple procurement lines match the delivery product; a single line cannot "
+        "be resolved deterministically."
+    )
+
+
+class ReceiptUnitIncompatibleError(AppError):
+    status_code = 422
+    code = "procurement.receipt_unit_incompatible"
+    title = "Incompatible Receipt Unit"
+    safe_detail = (
+        "The procurement line unit must be an active mass-dimension unit compatible "
+        "with canonical KG weighing."
+    )
+
+
+class ReceiptNotDraftError(AppError):
+    status_code = 409
+    code = "procurement.receipt_not_draft"
+    title = "Purchase Receipt Not Draft"
+    safe_detail = "Only a draft purchase receipt can be edited, posted, or cancelled."
+
+
+class ReceiptNotPostedError(AppError):
+    status_code = 409
+    code = "procurement.receipt_not_posted"
+    title = "Purchase Receipt Not Posted"
+    safe_detail = "Only a posted purchase receipt can be reversed."
+
+
+class ReceiptReversalNotAllowedError(AppError):
+    status_code = 409
+    code = "procurement.receipt_reversal_not_allowed"
+    title = "Receipt Reversal Not Allowed"
+    safe_detail = (
+        "The posted receipt cannot be reversed because its inventory is no longer "
+        "available or is reserved by downstream stock activity."
+    )

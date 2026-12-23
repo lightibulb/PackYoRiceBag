@@ -115,6 +115,12 @@ EXPECTED_ORG_CODES = frozenset(
         "procurement:quality_inspections.reinspect",
         "procurement:quality_inspections.void",
         "procurement:quality_operations.read",
+        "procurement:purchase_receipts.read",
+        "procurement:purchase_receipts.create",
+        "procurement:purchase_receipts.update",
+        "procurement:purchase_receipts.post",
+        "procurement:purchase_receipts.cancel",
+        "procurement:purchase_receipts.reverse",
     }
 )
 

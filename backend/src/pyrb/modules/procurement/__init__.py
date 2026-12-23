@@ -83,6 +83,11 @@ if TYPE_CHECKING:
         purchase_order_view,
         station_view,
     )
+    from pyrb.modules.procurement.application.receipt_queries import (
+        get_receipt,
+        list_receipts,
+        receipt_view,
+    )
     from pyrb.modules.procurement.domain.errors import (
         ActiveInspectionConflictError,
         ActiveObservationConflictError,
@@ -126,6 +131,8 @@ if TYPE_CHECKING:
         ProcurementReferenceInvalidError,
         ProductNotEligibleError,
         PurchaseOrderNotFoundError,
+        PurchaseReceiptInvalidError,
+        PurchaseReceiptNotFoundError,
         QualityDecisionNotFoundError,
         QualityDocumentNotDraftError,
         QualityEvaluationMissingError,
@@ -144,6 +151,19 @@ if TYPE_CHECKING:
         QualitySpecificationNotEligibleError,
         QualitySpecificationNotFoundError,
         QuantityInvalidError,
+        ReceiptCommitmentNotEligibleError,
+        ReceiptCommitmentRequiredError,
+        ReceiptDuplicateError,
+        ReceiptLineAmbiguousError,
+        ReceiptLocationInvalidError,
+        ReceiptNotDraftError,
+        ReceiptNotPostedError,
+        ReceiptOverQuantityError,
+        ReceiptQualityNotEligibleError,
+        ReceiptReversalNotAllowedError,
+        ReceiptSourceNotEligibleError,
+        ReceiptUnitIncompatibleError,
+        ReceiptWarehouseInvalidError,
         StationBranchMismatchError,
         StationUnavailableError,
         SupplierNotEligibleError,
@@ -182,6 +202,82 @@ if TYPE_CHECKING:
     )
 
 _LAZY: dict[str, tuple[str, str]] = {
+    "PurchaseReceiptInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "PurchaseReceiptInvalidError",
+    ),
+    "PurchaseReceiptNotFoundError": (
+        "pyrb.modules.procurement.domain.errors",
+        "PurchaseReceiptNotFoundError",
+    ),
+    "PurchaseReceiptView": (
+        "pyrb.modules.procurement.application.dto",
+        "PurchaseReceiptView",
+    ),
+    "ReceiptCommitmentNotEligibleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptCommitmentNotEligibleError",
+    ),
+    "ReceiptCommitmentRequiredError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptCommitmentRequiredError",
+    ),
+    "ReceiptDuplicateError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptDuplicateError",
+    ),
+    "ReceiptLineAmbiguousError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptLineAmbiguousError",
+    ),
+    "ReceiptLocationInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptLocationInvalidError",
+    ),
+    "ReceiptNotDraftError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptNotDraftError",
+    ),
+    "ReceiptNotPostedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptNotPostedError",
+    ),
+    "ReceiptOverQuantityError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptOverQuantityError",
+    ),
+    "ReceiptQualityNotEligibleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptQualityNotEligibleError",
+    ),
+    "ReceiptReversalNotAllowedError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptReversalNotAllowedError",
+    ),
+    "ReceiptSourceNotEligibleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptSourceNotEligibleError",
+    ),
+    "ReceiptUnitIncompatibleError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptUnitIncompatibleError",
+    ),
+    "ReceiptWarehouseInvalidError": (
+        "pyrb.modules.procurement.domain.errors",
+        "ReceiptWarehouseInvalidError",
+    ),
+    "get_receipt": (
+        "pyrb.modules.procurement.application.receipt_queries",
+        "get_receipt",
+    ),
+    "list_receipts": (
+        "pyrb.modules.procurement.application.receipt_queries",
+        "list_receipts",
+    ),
+    "receipt_view": (
+        "pyrb.modules.procurement.application.receipt_queries",
+        "receipt_view",
+    ),
     "CONSUMING_PO_STATUSES": (
         "pyrb.modules.procurement.domain.rules",
         "CONSUMING_PO_STATUSES",
@@ -824,6 +920,9 @@ __all__ = [
     "PurchaseOrderLineView",
     "PurchaseOrderNotFoundError",
     "PurchaseOrderView",
+    "PurchaseReceiptInvalidError",
+    "PurchaseReceiptNotFoundError",
+    "PurchaseReceiptView",
     "QualityDecisionNotFoundError",
     "QualityDecisionView",
     "QualityDocumentNotDraftError",
@@ -854,6 +953,19 @@ __all__ = [
     "QualitySpecificationRequirementView",
     "QualitySpecificationView",
     "QuantityInvalidError",
+    "ReceiptCommitmentNotEligibleError",
+    "ReceiptCommitmentRequiredError",
+    "ReceiptDuplicateError",
+    "ReceiptLineAmbiguousError",
+    "ReceiptLocationInvalidError",
+    "ReceiptNotDraftError",
+    "ReceiptNotPostedError",
+    "ReceiptOverQuantityError",
+    "ReceiptQualityNotEligibleError",
+    "ReceiptReversalNotAllowedError",
+    "ReceiptSourceNotEligibleError",
+    "ReceiptUnitIncompatibleError",
+    "ReceiptWarehouseInvalidError",
     "StationBranchMismatchError",
     "StationUnavailableError",
     "SupplierNotEligibleError",
@@ -887,6 +999,7 @@ __all__ = [
     "get_policy",
     "get_purchase_order",
     "get_purchase_order_detail",
+    "get_receipt",
     "get_replacement_ticket",
     "get_specification",
     "get_specification_detail",
@@ -905,6 +1018,7 @@ __all__ = [
     "list_parameters",
     "list_policies",
     "list_purchase_orders",
+    "list_receipts",
     "list_samples",
     "list_specifications",
     "list_stations",
@@ -912,6 +1026,7 @@ __all__ = [
     "permissions",
     "purchase_order_detail_view",
     "purchase_order_view",
+    "receipt_view",
     "station_view",
 ]
 

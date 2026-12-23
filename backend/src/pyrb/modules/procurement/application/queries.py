@@ -39,6 +39,11 @@ from pyrb.modules.procurement.domain.errors import (
     WeighbridgeStationNotFoundError,
     WeighbridgeTicketNotFoundError,
 )
+from pyrb.modules.procurement.domain.receipt_rules import (
+    allowed_commitment_kg,
+    quantize_kg,
+    remaining_receivable_kg,
+)
 from pyrb.modules.procurement.domain.rules import CONTRACT_STATUSES, PO_STATUSES
 from pyrb.modules.procurement.domain.weighbridge_rules import (
     GATE_ENTRY_STATUSES,
@@ -49,6 +54,9 @@ from pyrb.modules.procurement.infrastructure.models import (
     ContractLine,
     PurchaseOrder,
     PurchaseOrderLine,
+)
+from pyrb.modules.procurement.infrastructure.receipt_repositories import (
+    PurchaseReceiptRepository,
 )
 from pyrb.modules.procurement.infrastructure.repositories import (
     ContractLineRepository,
@@ -105,12 +113,39 @@ def contract_view(row: Contract) -> ContractView:
     )
 
 
+def _received_progress_kg(
+    *,
+    dimension_code: str,
+    quantity: Decimal,
+    unit_factor: Decimal,
+    tolerance_percent: Decimal | None,
+    received_kg: Decimal,
+) -> tuple[Decimal, Decimal]:
+    if dimension_code != "mass":
+        return Decimal("0"), Decimal("0")
+    allowed = allowed_commitment_kg(quantity, unit_factor, tolerance_percent=tolerance_percent)
+    remaining = remaining_receivable_kg(allowed, received_kg)
+    if remaining < 0:
+        remaining = Decimal("0")
+    return quantize_kg(received_kg), quantize_kg(remaining)
+
+
 def contract_line_view(
     row: ContractLine,
     *,
     allocated_quantity: Decimal,
+    received_quantity_kg: Decimal = Decimal("0"),
 ) -> ContractLineView:
     remaining = remaining_for_contract_line(row, allocated_quantity)
+    received_display, remaining_receivable = _received_progress_kg(
+        dimension_code=row.dimension_code,
+        quantity=Decimal(row.contracted_quantity),
+        unit_factor=Decimal(row.unit_factor_snapshot),
+        tolerance_percent=None
+        if row.quantity_tolerance_percent is None
+        else Decimal(row.quantity_tolerance_percent),
+        received_kg=received_quantity_kg,
+    )
     return ContractLineView(
         id=row.id,
         contract_id=row.contract_id,
@@ -137,6 +172,8 @@ def contract_line_view(
         calculation_trace=dict(row.calculation_trace),
         allocated_quantity=allocated_quantity,
         remaining_quantity=remaining,
+        received_quantity_kg=received_display,
+        remaining_receivable_quantity_kg=remaining_receivable,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -145,10 +182,17 @@ def contract_line_view(
 def contract_detail_view(session: SASession, row: Contract) -> ContractDetailView:
     lines = ContractLineRepository(session).list_for_contract(row.id, row.organization_id)
     allocated = allocated_by_contract_line(session, row.organization_id, row.id, lines)
+    received = PurchaseReceiptRepository(session).received_kg_by_contract_lines(
+        row.organization_id, [line.id for line in lines]
+    )
     return ContractDetailView(
         contract=contract_view(row),
         lines=tuple(
-            contract_line_view(line, allocated_quantity=allocated.get(line.id, Decimal("0")))
+            contract_line_view(
+                line,
+                allocated_quantity=allocated.get(line.id, Decimal("0")),
+                received_quantity_kg=received.get(line.id, Decimal("0")),
+            )
             for line in lines
         ),
     )
@@ -189,7 +233,18 @@ def purchase_order_view(row: PurchaseOrder) -> PurchaseOrderView:
     )
 
 
-def purchase_order_line_view(row: PurchaseOrderLine) -> PurchaseOrderLineView:
+def purchase_order_line_view(
+    row: PurchaseOrderLine,
+    *,
+    received_quantity_kg: Decimal = Decimal("0"),
+) -> PurchaseOrderLineView:
+    received_display, remaining_receivable = _received_progress_kg(
+        dimension_code=row.dimension_code,
+        quantity=Decimal(row.ordered_quantity),
+        unit_factor=Decimal(row.unit_factor_snapshot),
+        tolerance_percent=None,
+        received_kg=received_quantity_kg,
+    )
     return PurchaseOrderLineView(
         id=row.id,
         purchase_order_id=row.purchase_order_id,
@@ -211,6 +266,8 @@ def purchase_order_line_view(row: PurchaseOrderLine) -> PurchaseOrderLineView:
         calculation_trace=dict(row.calculation_trace),
         expected_delivery_date=row.expected_delivery_date,
         commercial_terms=row.commercial_terms,
+        received_quantity_kg=received_display,
+        remaining_receivable_quantity_kg=remaining_receivable,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -218,9 +275,18 @@ def purchase_order_line_view(row: PurchaseOrderLine) -> PurchaseOrderLineView:
 
 def purchase_order_detail_view(session: SASession, row: PurchaseOrder) -> PurchaseOrderDetailView:
     lines = PurchaseOrderLineRepository(session).list_for_order(row.id, row.organization_id)
+    received = PurchaseReceiptRepository(session).received_kg_by_po_lines(
+        row.organization_id, [line.id for line in lines]
+    )
     return PurchaseOrderDetailView(
         purchase_order=purchase_order_view(row),
-        lines=tuple(purchase_order_line_view(line) for line in lines),
+        lines=tuple(
+            purchase_order_line_view(
+                line,
+                received_quantity_kg=received.get(line.id, Decimal("0")),
+            )
+            for line in lines
+        ),
     )
 
 

@@ -136,6 +136,12 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
     assert runtime["procurement.weighment_event"] == "SELECT, INSERT, UPDATE"
     assert runtime["procurement.document_sequence"] == "SELECT, INSERT, UPDATE"
     assert runtime["procurement.idempotency_record"] == "SELECT, INSERT"
+    assert runtime["procurement.purchase_receipt"] == "SELECT, INSERT, UPDATE"
+    assert runtime["inventory.lot"] == "SELECT, INSERT"
+    assert runtime["inventory.stock_transaction"] == "SELECT, INSERT"
+    assert runtime["inventory.stock_movement"] == "SELECT, INSERT"
+    assert runtime["inventory.stock_balance"] == "SELECT, INSERT, UPDATE"
+    assert "inventory" in provision_script.SCHEMAS
     assert "DELETE" in runtime["config.setting_value"]
     assert "DELETE" in runtime["iam.role_permission"]
     for table in report_columns:

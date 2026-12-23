@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from pyrb.modules.org.application.queries import (
         branch_view,
         get_branch,
+        get_warehouse,
         list_branches,
         list_warehouses,
         lock_organization_for_share,
@@ -105,6 +106,7 @@ _LAZY: dict[str, tuple[str, str]] = {
         "find_organization_id_by_code",
     ),
     "get_branch": ("pyrb.modules.org.application.queries", "get_branch"),
+    "get_warehouse": ("pyrb.modules.org.application.queries", "get_warehouse"),
     "handle_activate_branch": (
         "pyrb.modules.org.application.commands.branches",
         "handle_activate_branch",
@@ -165,6 +167,7 @@ __all__ = [
     "get_branch",
     "get_location",
     "get_subtree",
+    "get_warehouse",
     "handle_activate_branch",
     "handle_activate_warehouse",
     "handle_create_branch",

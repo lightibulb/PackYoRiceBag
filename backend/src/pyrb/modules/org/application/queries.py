@@ -41,6 +41,14 @@ def warehouse_view(warehouse: Warehouse) -> WarehouseView:
     )
 
 
+def get_warehouse(
+    session: SASession, warehouse_id: uuid.UUID, org_id: uuid.UUID
+) -> WarehouseView | None:
+    """Public read facade for foreign modules (P3.4 receiving). DTO only."""
+    warehouse = WarehouseRepository(session).get_in_org(warehouse_id, org_id)
+    return None if warehouse is None else warehouse_view(warehouse)
+
+
 def list_branches(session: SASession, org_id: uuid.UUID) -> list[BranchView]:
     return [branch_view(b) for b in BranchRepository(session).list_in_org(org_id)]
 
