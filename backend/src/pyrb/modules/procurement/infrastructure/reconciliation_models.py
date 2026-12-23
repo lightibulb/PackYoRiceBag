@@ -815,7 +815,7 @@ class ReconciliationDiscrepancy(Base):
             "discrepancy_type IN ('under_receipt','over_receipt',"
             "'over_receipt_within_tolerance','contract_price_mismatch',"
             "'quality_receipt_mismatch','source_evidence_invalid',"
-            "'supplier_mismatch','product_mismatch','currency_mismatch',"
+            "'supplier_mismatch','product_mismatch',"
             "'receipt_inventory_mismatch','unit_conversion_invalid',"
             "'missing_source_evidence','reversed_receipt_excluded',"
             "'duplicate_deduction','calculation_inconsistency',"

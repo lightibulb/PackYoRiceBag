@@ -1807,6 +1807,94 @@ def test_supersession_preserves_settlement_and_blocks_duplicate_scope_obligation
     assert prepared_old.status_code == 409, prepared_old.text
 
 
+def test_contract_edit_after_approval_preserves_snapshot_and_settlement(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    ids = _create_commitment(seed, unit_price="100", create_po=False)
+    parameter_ids, spec_id = _create_spec(admin, seed, contract_id=ids["contract_id"])
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-HIST",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "14"},
+        contract_id=ids["contract_id"],
+    )
+    _posted_receipt(admin, seed, delivery["inspection_id"])
+    rec = _create_reconciliation(
+        admin,
+        seed,
+        scope_type="contract",
+        contract_id=ids["contract_id"],
+    ).json()
+    rec_id = rec["id"]
+    assert _calculate(admin, seed, rec_id).status_code == 200
+    assert _approve(admin, seed, rec_id).status_code == 200
+    prep = _prepare(admin, seed, rec_id)
+    assert prep.status_code == 201, prep.text
+    prep_id = prep.json()["id"]
+
+    session = seed["factory"]()
+    try:
+        contracts.handle_amend_contract(
+            session,
+            seed["context"],
+            contract_id=ids["contract_id"],
+            reason="Later price amendment",
+            changes={},
+            line_changes=[{"line_id": ids["contract_line_id"], "unit_price": "120"}],
+        )
+    finally:
+        session.close()
+    old_breakdown = _breakdown(admin, seed, rec_id)
+    assert old_breakdown.status_code == 200, old_breakdown.text
+    old_body = old_breakdown.json()
+    assert Decimal(old_body["lines"][0]["unit_price"]) == Decimal("100")
+    assert Decimal(old_body["calculation"]["proposed_payable_amount"]) == Decimal("1000000.00")
+    old_prep = admin.get(
+        f"/api/v1/procurement/settlement-preparations/{prep_id}",
+        params=_params(seed),
+    )
+    assert old_prep.status_code == 200, old_prep.text
+    assert Decimal(old_prep.json()["proposed_payable_amount"]) == Decimal("1000000.00")
+    assert Decimal(old_prep.json()["supporting_snapshot"]["lines"][0]["unit_price"]) == Decimal(
+        "100"
+    )
+    old_summary = admin.get(
+        f"/api/v1/procurement/contracts/{ids['contract_id']}/reconciliation-summary",
+        params=_params(seed),
+    )
+    assert old_summary.status_code == 200, old_summary.text
+    assert Decimal(old_summary.json()["approved_reconciliation_amount"]) == Decimal("1000000.00")
+
+    superseded = admin.post(
+        f"/api/v1/procurement/reconciliations/{rec_id}/supersede",
+        params=_params(seed),
+        json={"reason": "Recalculate with amended price"},
+        headers={"Idempotency-Key": f"sup-{uuid7()}"},
+    )
+    assert superseded.status_code == 201, superseded.text
+    new_rec_id = superseded.json()["id"]
+    assert _calculate(admin, seed, new_rec_id).status_code == 200
+    new_body = _breakdown(admin, seed, new_rec_id).json()
+    assert Decimal(new_body["lines"][0]["unit_price"]) == Decimal("120")
+    assert Decimal(new_body["calculation"]["proposed_payable_amount"]) == Decimal("1200000.00")
+    # Prior approved evidence and preparation remain immutable.
+    assert (
+        _breakdown(admin, seed, rec_id).json()["calculation"]["proposed_payable_amount"]
+        == "1000000.00"
+    )
+    assert Decimal(
+        admin.get(
+            f"/api/v1/procurement/settlement-preparations/{prep_id}",
+            params=_params(seed),
+        ).json()["proposed_payable_amount"]
+    ) == Decimal("1000000.00")
+
+
 def test_supplier_summary_separates_currencies_and_retains_drilldown(
     db_settings, db_engine
 ) -> None:

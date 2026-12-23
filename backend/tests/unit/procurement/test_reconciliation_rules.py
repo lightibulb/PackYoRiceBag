@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -585,7 +586,6 @@ def test_upstream_correction_discrepancy_classification() -> None:
         "receipt_line_mismatch",
         "supplier_mismatch",
         "product_mismatch",
-        "currency_mismatch",
         "unit_conversion_invalid",
     ):
         assert requires_upstream_correction(discrepancy_type) is True
@@ -622,3 +622,54 @@ def test_discrepancy_values_carry_typed_kind_and_canonical_numeric_format() -> N
         item.discrepancy_type == "supplier_mismatch" and item.value_kind == "text"
         for item in mismatch.discrepancies
     )
+
+
+def test_missing_source_evidence_is_blocking() -> None:
+    line = _line()
+    supplier = uuid7()
+    receipt = _receipt(line, supplier_id=supplier)
+    broken = replace(
+        receipt,
+        ticket_physical_quantity=None,
+        evaluation_physical_net_load=None,
+    )
+    result = _calc([line], [broken], supplier_party_id=supplier)
+    missing = [
+        item for item in result.discrepancies if item.discrepancy_type == "missing_source_evidence"
+    ]
+    assert len(missing) == 1
+    assert missing[0].severity == SEVERITY_BLOCKING
+    assert missing[0].value_kind == "text"
+
+
+def test_calculation_inconsistency_is_blocking() -> None:
+    line = _line()
+    supplier = uuid7()
+    receipt = _receipt(
+        line,
+        supplier_id=supplier,
+        adjusted="12000",
+        snapshot=_snapshot(physical="10000", adjusted="12000", deduction="-2000"),
+    )
+    result = _calc([line], [receipt], supplier_party_id=supplier)
+    inconsistency = [
+        item
+        for item in result.discrepancies
+        if item.discrepancy_type == "calculation_inconsistency"
+    ]
+    assert inconsistency
+    assert all(item.severity == SEVERITY_BLOCKING for item in inconsistency)
+
+
+def test_unmatched_receipt_line_is_blocking() -> None:
+    line = _line()
+    supplier = uuid7()
+    receipt = _receipt(line, supplier_id=supplier)
+    other_line = replace(receipt, purchase_order_line_id=uuid7())
+    result = _calc([line], [other_line], supplier_party_id=supplier)
+    mismatched = [
+        item for item in result.discrepancies if item.discrepancy_type == "receipt_line_mismatch"
+    ]
+    assert len(mismatched) == 1
+    assert mismatched[0].severity == SEVERITY_BLOCKING
+    assert result.proposed_payable_amount == Decimal("0.00")
