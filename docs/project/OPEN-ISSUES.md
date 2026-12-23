@@ -1604,11 +1604,11 @@ with a clear error rather than silently inventing roles.
   evidence and open blocking discrepancies; settlement preparation is idempotent,
   proposed-only, cancellable, and linked to the approved snapshot; supplier
   summary groups by currency and reports actual payments as not implemented.
-- CI-GREEN after verification/test remediation; independent owner
-  review/acceptance pending. CI run `51340488960` on commit `f23064a` passed
-  Python 3.12 and 3.14 / PostgreSQL 17: 603 unit/architecture, 564
-  integration/db, 108 concurrency, 5 legacy-upgrade, marker-union gate 1270/1270
-  executed, 0 skipped/xfailed; migration 0044/0045 fresh/downgrade/upgrade/
+- CI-GREEN after P3.5-V1..V8 verification remediation; independent owner
+  review/acceptance pending. CI run `51382650400` on commit `82ddbe6` passed
+  Python 3.12 and 3.14 / PostgreSQL 17: 608 unit/architecture, 565
+  integration/db, 108 concurrency, 5 legacy-upgrade, marker-union gate 1276/1276
+  executed, 0 skipped/xfailed; migrations 0044-0048 fresh/downgrade/upgrade/
   populated paths, least-privilege provisioning, schema parity, rollback/auth/
   tenant/concurrency tests all passed. Evidence recorded in `REMEDIATION.md`
   and project docs.

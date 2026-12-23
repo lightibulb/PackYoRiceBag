@@ -227,9 +227,12 @@ inventory movement, preserving quality-adjusted commercial quantity separately.
 
 ## P3.5 procurement reconciliation and settlement preparation (2026-12-23)
 
-P3.5 is implemented on top of P3.1-P3.4 with migrations **0044** and **0045**
+P3.5 is implemented on top of P3.1-P3.4 with migrations **0044-0048**
 (`0044_procurement_reconciliation_settlement.py`,
-`0045_procurement_reconciliation_scope_uniqueness.py`). It reconciles one
+`0045_procurement_reconciliation_scope_uniqueness.py`,
+`0046_procurement_discrepancy_resolution_guard.py`,
+`0047_procurement_reconciliation_integrity_guards.py`,
+`0048_procurement_remove_currency_mismatch_category.py`). It reconciles one
 commitment scope (purchase order, or direct contract receipts) against posted
 P3.4 receipts, preserves physical/inventory/commercial quantities separately,
 applies P3.1 pricing snapshots and P3.3 quality-adjusted quantities exactly once,
@@ -245,14 +248,18 @@ prepares idempotent proposed settlement obligations without payment execution.
   lifecycle guards. **Migration 0045** splits per-scope live and approved
   uniqueness so an approved reconciliation can be superseded by a new draft
   while preserving the prior approved snapshot.
-- **Verification status:** **CI-GREEN; independent owner review pending.** CI
-  run `51340488960` on commit `f23064a` passed Python 3.12 and 3.14 /
-  PostgreSQL 17: 603 unit/architecture, 564 integration/db, 108 concurrency, 5
-  legacy-upgrade, marker-union gate 1270/1270 executed, 0 skipped/xfailed
+- **Verification status:** **CI-GREEN after verification remediation;
+  independent owner review pending.** Eight verification findings P3.5-V1..V8
+  fixed separately (upstream-correction guard, audit enrichment, line
+  discrepancy summary, DB consistency guards + typed discrepancy values,
+  contract summary, supplier drill-down refs/approved breakdown, coverage +
+  unsupported category removal, tax future-requirement docs). CI run
+  `51382650400` on commit `82ddbe6` passed Python 3.12 and 3.14 / PostgreSQL
+  17: 608 unit/architecture, 565 integration/db, 108 concurrency, 5
+  legacy-upgrade, marker-union gate 1276/1276 executed, 0 skipped/xfailed
   (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
   role probe, fresh/downgrade/upgrade/mid-revision/populated migrations, schema
-  parity, and OpenAPI export all passed). See `REMEDIATION.md` for intermediate
-  CI fixes (`8ccd5c9`, `0e5a8c7`, `de9f4f8`, `9055886`).
+  parity, and OpenAPI export all passed).
 - **Boundaries:** no payment execution, bank/cash disbursement, vouchers, AP
   ledger, GL/journal, tax/withholding execution, supplier balance settlement,
   inventory valuation/production/sales, or Phase 4. No invented tax or

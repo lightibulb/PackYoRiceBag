@@ -1176,7 +1176,7 @@ is exposed yet.
 
 ---
 
-# P3.5 — Procurement Reconciliation & Settlement Preparation (migrations 0044-0045)
+# P3.5 — Procurement Reconciliation & Settlement Preparation (migrations 0044-0048)
 
 ## Central invariant
 
@@ -1189,7 +1189,7 @@ is exposed yet.
   quality decisions, posted receipts, contract terms, or historical snapshots;
   it never executes payments or creates AP/GL/tax entries.
 
-## Granularity and schema (migration 0044; 0045 scope-index split)
+## Granularity and schema (migrations 0044-0048)
 
 - One reconciliation targets exactly one commitment scope:
   `scope_type='purchase_order'` (linked PO receipts) or `scope_type='contract'`
@@ -1283,9 +1283,17 @@ is exposed yet.
   prevent approval/settlement. Resolution requires permission, reason, actor,
   timestamp, optional evidence reference; severity/content cannot be altered;
   resolved/superseded discrepancies are terminal and preserved. A discrepancy
-  never disappears by status change alone; source corrections require upstream
-  correction and recalculation (or an explicit authorized resolution for
-  exception acceptance). Recalculation supersedes prior open discrepancies.
+  never disappears by status change alone. Upstream-correction discrepancy
+  types (`source_evidence_invalid`, `quality_receipt_mismatch`,
+  `receipt_inventory_mismatch`, `missing_source_evidence`,
+  `duplicate_deduction`, `calculation_inconsistency`, `receipt_line_mismatch`,
+  `supplier_mismatch`, `product_mismatch`, `unit_conversion_invalid`,
+  `contract_price_mismatch`) cannot be exception-resolved: resolution returns
+  `409 procurement.discrepancy_requires_upstream_correction` and migration 0046
+  enforces the same DB guard; the owning module must correct source evidence and
+  the reconciliation recalculated. Authorized exception resolution remains for
+  `over_receipt` and warning/informational review discrepancies. Recalculation
+  supersedes prior open discrepancies (each supersession audited).
 - Settlement preparation is a proposed obligation only: statuses `prepared` and
   `cancelled`; no paid/settled state, no payment record, no supplier balance or
   AP ledger. Supporting snapshot includes line breakdown, receipt references,
@@ -1347,8 +1355,15 @@ separation-of-duties rule; no new SoD policy is invented.
   (reason).
 - `GET /suppliers/{supplier_party_id}/reconciliation-summary` — read-only
   supplier summary grouped by currency with contract/PO/reconciliation/
-  settlement drill-down; explicitly reports actual payments as
-  `not_implemented` (`null` amount), never as a fake supplier balance.
+  settlement drill-down and direct contract-line/PO-line/receipt/gate/ticket/
+  inspection/decision/evaluation/specification/discrepancy references;
+  explicitly reports actual payments as `not_implemented` (`null` amount),
+  never as a fake supplier balance.
+- `GET /contracts/{contract_id}/reconciliation-summary` — read-only
+  contract-versus-delivery summary with contract-line contracted/received/
+  accepted/inventory/commercial/remaining/outstanding quantities, discrepancy
+  summary, draft/approved/prepared amounts, and reconciliation/settlement
+  drill-down without double-counting contracted quantities across POs.
 
 ## Audit and boundaries
 
@@ -1357,8 +1372,9 @@ separation-of-duties rule; no new SoD policy is invented.
   `procurement.reconciliation_discrepancy.resolved`,
   `procurement.settlement_preparation.prepared`, `.cancelled`, in the same
   transaction as state changes, with actor/org/branch, references, versions,
-  statuses, amounts, discrepancy resolution data, and
-  `payment_executed=false` on preparation.
+  statuses, amounts, source/quality references, previous/resulting calculation
+  summaries, quantity/monetary totals, per-discrepancy supersession/resolution
+  audit, and `payment_executed=false` on preparation.
 - Deliberate boundaries: no payment execution, cash/bank disbursement, payment
   voucher, bank integration, AP ledger, GL/journal, tax/withholding execution,
   supplier account settlement, inventory valuation/production, sales, Phase 4.
@@ -1369,3 +1385,17 @@ separation-of-duties rule; no new SoD policy is invented.
   implemented in this repository and is explicitly recorded as a future
   accounting/tax integration requirement; P3.5 neither infers nor subtracts any
   tax amount from supplier payable. Branch grant provisioning deferred (ADR-029).
+
+
+## P3.5 verification remediation (2026-12-23)
+
+Eight verification findings (P3.5-V1..V8) against `PROMPT.md` were resolved in
+separate commits: upstream-correction discrepancy resolution guard (0046),
+enriched audit trail and per-discrepancy supersession audit, per-line
+discrepancy summary, DB consistency guards + typed discrepancy values (0047),
+contract-level reconciliation summary, supplier drill-down refs/approved
+breakdown access, additional coverage plus removal of unsupported
+`currency_mismatch` category (0048), and explicit future accounting/tax
+integration documentation. CI run `51382650400` on `82ddbe6` passed Python
+3.12/3.14 + PostgreSQL 17: 608 unit/architecture, 565 integration/db, 108
+concurrency, 5 legacy-upgrade, marker-union 1276/1276, 0 skipped.

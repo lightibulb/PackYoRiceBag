@@ -1654,7 +1654,31 @@ and recorded separately.
 | P3.5-V2 | Audit metadata missing source/quality references, previous/resulting states, material quantity/money deltas, and per-discrepancy supersession audit | Calculation/approval/settlement/discrepancy audit payloads enriched with source/quality references, previous/resulting calculation summaries, quantity/monetary totals; each superseded discrepancy audited; tests | FIXED `9171438` |
 | P3.5-V3 | Per-line reconciliation breakdown lacks required discrepancy summary | Added per-line discrepancy summary DTO/response (total/open/resolved/superseded/severity counts + IDs) in breakdown; regression assertions | FIXED `7da08da` |
 | P3.5-V4 | DB missing cross-table currency/supplier/scope/amount/unit consistency guards; discrepancy numeric values untyped/unvalidated TEXT | Migration 0047 adds scope/calculation/line/receipt/adjustment/discrepancy/settlement triggers, unit snapshot guards, typed `value_kind` and canonical numeric check; tests | FIXED `6e14707` |
-| P3.5-V5 | Contract-level reconciliation summary lacks contract-line quantity/discrepancy/drill-down summary | Added `GET /contracts/<built-in function id>/reconciliation-summary` with contract-line quantities, draft/approved/prepared amounts, discrepancies and reconciliation/settlement drill-down; tests | FIXED `d3cb723` |
+| P3.5-V5 | Contract-level reconciliation summary lacks contract-line quantity/discrepancy/drill-down summary | Added `GET /contracts/{id}/reconciliation-summary` with contract-line quantities, draft/approved/prepared amounts, discrepancies and reconciliation/settlement drill-down; tests | FIXED `d3cb723` |
 | P3.5-V6 | Supplier summary drill-down indirect and permission-coupled | Summary items expose contract-line/PO-line/receipt/gate/ticket/inspection/decision/evaluation/spec/discrepancy refs; settlement-read users can open approved-reconciliation breakdown only; tests | FIXED `928a449` |
 | P3.5-V7 | Test coverage gaps and unused `currency_mismatch` category | Added missing-source/calculation-inconsistency/receipt-line unit tests and post-approval contract-edit snapshot/settlement immutability integration test; removed unsupported category via migration 0048/ORM/domain | FIXED `be52a50` |
-| P3.5-V8 | Tax future-integration requirement not explicitly documented | Recorded tax handling (snapshots, withholding classification/rates, filing/remittance) as future accounting/tax integration requirement; no tax inferred/subtracted; module/project docs updated | FIXED `d043ad9` |
+| P3.5-V8 | Tax future-integration requirement not explicitly documented | Recorded tax handling (snapshots, withholding classification/rates, filing/remittance) as future accounting/tax integration requirement; no tax inferred/subtracted; module/project docs updated | FIXED `9d56952` |
+
+
+### P3.5 verification remediation CI evidence (2026-12-23)
+
+- **Final remediation CI run:** `51382650400` on commit `82ddbe6` — **SUCCESS**
+  on both Python 3.12 and 3.14 / PostgreSQL 17:
+  - 608 unit/architecture
+  - 565 integration/db
+  - 108 concurrency
+  - 5 legacy-upgrade (populated 0010 + data -> head)
+  - marker-union gate **1276/1276** executed, 0 skipped/xfailed
+  - format, lint, mypy, import-linter, bandit, dependency audit,
+    least-privilege role probe, fresh/downgrade/upgrade/mid-revision/populated
+    migrations, schema parity, and OpenAPI export all passed.
+- Intermediate P3.5 remediation CI failures were investigated and fixed:
+  - Run `51375452975` on `9d56952`: new adjustment DB guard saw receipt snapshot
+    rows before they were flushed in the same transaction. Fixed by flushing
+    receipt rows before dependent adjustment/discrepancy rows in `2f88f7c`.
+  - Run `51378129198` on `2f88f7c`: one contract-summary test expected 1,000,000
+    prepared for a full-contract preparation that was 2,000,000. Fixed in
+    `82ddbe6`.
+- All P3.5-V1..V8 findings are FIXED with separate commits and CI evidence on
+  head `82ddbe6`; independent owner review/acceptance remains pending (not
+  self-claimed).

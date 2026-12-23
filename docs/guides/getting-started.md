@@ -526,11 +526,13 @@ See `backend/src/pyrb/modules/procurement/README.md` and
 
 ## Procurement reconciliation and settlement preparation (P3.5)
 
-Migration 0044 adds `procurement.reconciliation` (one scope per PO or direct
-contract), immutable `reconciliation_calculation`/`line`/`receipt`/
+Migrations 0044-0048 add `procurement.reconciliation` (one scope per PO or
+direct contract), immutable `reconciliation_calculation`/`line`/`receipt`/
 `adjustment` snapshots, `reconciliation_discrepancy` workflow, and
-`settlement_preparation` (`SP-YYYY-NNNNNN`); migration 0045 splits live and
-approved scope uniqueness. It seeds 10 organization-scoped capabilities
+`settlement_preparation` (`SP-YYYY-NNNNNN`); 0045 splits live/approved scope
+uniqueness; 0046 enforces upstream-correction resolution; 0047 adds DB
+consistency guards + typed discrepancy values; 0048 removes the unsupported
+currency-mismatch category. It seeds 10 organization-scoped capabilities
 (`procurement:reconciliations.{read,create,calculate,resolve_discrepancy,approve,
 cancel,supersede}`, `procurement:settlement_preparations.{read,prepare,cancel}`;
 registry total 135).
@@ -542,10 +544,13 @@ registry total 135).
    P3.1 price snapshots and the posted receipt's pinned P3.3 quality-adjusted
    quantity exactly once, preserves separate physical/inventory/commercial KG
    quantities, and records deterministic discrepancy rows.
-4. Resolve open blocking discrepancies with reason/evidence
+4. Resolve open over-receipt/review discrepancies with reason/evidence
    (`POST .../discrepancies/{discrepancy_id}/resolve`) or correct upstream source
-   evidence and recalculate. Recalculation and approval detect stale source
-   fingerprints; immutable prior calculations remain retrievable.
+   evidence and recalculate. Upstream-evidence discrepancy types cannot be
+   exception-resolved (`procurement.discrepancy_requires_upstream_correction`);
+   recalculation and approval detect stale source fingerprints; immutable prior
+   calculations remain retrievable and line breakdowns include discrepancy
+   summaries.
 5. Approve (`POST .../approve`) only when no blocking discrepancies are open and
    source evidence still matches the calculation.
 6. Prepare an idempotent proposed settlement record
@@ -553,4 +558,9 @@ registry total 135).
    payment; statuses are `prepared`/`cancelled`, and cancellation requires a
    reason. Supplier summary (`GET /api/v1/procurement/suppliers/{id}/
    reconciliation-summary`) separates draft/approved/prepared amounts by
-   currency and reports actual payments as not implemented.
+   currency, exposes direct source drill-down references, and reports actual
+   payments as not implemented; contract summary (`GET /api/v1/procurement/
+   contracts/{id}/reconciliation-summary`) provides contract-line quantity,
+   discrepancy, and amount summaries. Approved-reconciliation breakdown is also
+   readable with `settlement_preparations.read`. Tax handling is recorded as a
+   future accounting/tax integration requirement; no tax is inferred.
