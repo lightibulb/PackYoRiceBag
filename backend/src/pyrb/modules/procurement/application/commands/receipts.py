@@ -412,6 +412,14 @@ def _resolve_commitment(
         raise ReceiptSourceNotEligibleError()
     if gate.supplier_party_id != inspection.supplier_party_id:
         raise ReceiptSourceNotEligibleError()
+    if gate.expected_product_id is not None and (
+        gate.expected_product_id != product_id
+        or (
+            gate.expected_product_variant_id is not None
+            and gate.expected_product_variant_id != product_variant_id
+        )
+    ):
+        raise ReceiptSourceNotEligibleError()
     if (
         gate.contract_id != inspection.contract_id
         or gate.purchase_order_id != inspection.purchase_order_id

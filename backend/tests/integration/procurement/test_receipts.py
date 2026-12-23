@@ -2134,3 +2134,34 @@ def test_gate_level_active_receipt_guard_blocks_replacement_double_receiving(
     assert rev.status_code == 200, rev.text
     allowed = _create_receipt(admin, seed, inspection2)
     assert allowed.status_code == 201, allowed.text
+
+
+def test_receipt_revalidates_gate_expected_product_against_inspection(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-17",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
+
+    session = seed["factory"]()
+    try:
+        gate = session.get(GateEntry, delivery["gate_id"])
+        gate.expected_product_id = seed["other_product_id"]
+        session.commit()
+    finally:
+        session.close()
+    r = _create_receipt(admin, seed, delivery["inspection_id"])
+    assert r.status_code == 409, r.text
+    assert "procurement.receipt_source_not_eligible" in r.text
