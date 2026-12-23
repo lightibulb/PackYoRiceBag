@@ -598,3 +598,312 @@ class PurchaseReceiptView:
     source_ticket_status: str | None
     quality_decision_authoritative: bool | None
     source_evidence_valid: bool
+
+
+# --- P3.5: procurement reconciliation and settlement preparation views ---
+
+
+@dataclass(frozen=True)
+class ReconciliationView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    reconciliation_number: str
+    scope_type: str
+    supplier_party_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    currency: str
+    status: str
+    reconciliation_date: date
+    notes: str | None
+    version: int
+    approved_calculation_id: uuid.UUID | None
+    approved_at: datetime | None
+    approved_by_id: uuid.UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_id: uuid.UUID | None
+    cancel_reason: str | None
+    superseded_at: datetime | None
+    superseded_by_id: uuid.UUID | None
+    supersede_reason: str | None
+    superseded_by_reconciliation_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: uuid.UUID
+    updated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class ReconciliationCalculationView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    reconciliation_id: uuid.UUID
+    version_no: int
+    supplier_party_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    currency: str
+    source_fingerprint: str
+    gross_commercial_amount: Decimal
+    approved_adjustment_amount: Decimal
+    proposed_payable_amount: Decimal
+    source_snapshot: dict[str, object]
+    calculated_at: datetime
+    calculated_by_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class ReconciliationLineView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    calculation_id: uuid.UUID
+    line_sequence: int
+    line_type: str
+    line_number: int
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    contract_line_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    contracted_quantity: Decimal
+    unit_id: uuid.UUID
+    unit_code_snapshot: str
+    unit_factor_snapshot: Decimal
+    price_basis_quantity: Decimal
+    price_basis_unit_id: uuid.UUID
+    price_basis_unit_code_snapshot: str
+    price_basis_unit_factor_snapshot: Decimal
+    dimension_code: str
+    unit_price: Decimal
+    quantity_tolerance_percent: Decimal | None
+    currency: str
+    contracted_quantity_kg: Decimal
+    allowed_quantity_kg: Decimal
+    weighed_quantity_kg: Decimal
+    inspected_quantity_kg: Decimal
+    accepted_physical_quantity_kg: Decimal
+    posted_inventory_quantity_kg: Decimal
+    commercial_payable_quantity_kg: Decimal
+    quality_deduction_quantity_kg: Decimal
+    remaining_contractual_quantity_kg: Decimal
+    outstanding_quantity_kg: Decimal
+    over_received_quantity_kg: Decimal
+    reversed_quantity_kg: Decimal
+    gross_commercial_amount: Decimal
+    approved_adjustment_amount: Decimal
+    proposed_payable_amount: Decimal
+    pricing_snapshot: dict[str, object]
+    adjustment_snapshot: list[dict[str, object]]
+
+
+@dataclass(frozen=True)
+class ReconciliationReceiptView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    calculation_id: uuid.UUID
+    receipt_id: uuid.UUID
+    receipt_number: str
+    receipt_date: date
+    supplier_party_id: uuid.UUID
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    purchase_order_line_id: uuid.UUID | None
+    contract_line_id: uuid.UUID | None
+    gate_entry_id: uuid.UUID
+    weighbridge_ticket_id: uuid.UUID
+    quality_inspection_id: uuid.UUID
+    quality_decision_id: uuid.UUID
+    quality_evaluation_id: uuid.UUID
+    specification_id: uuid.UUID
+    weighed_quantity_kg: Decimal
+    accepted_physical_quantity_kg: Decimal
+    posted_inventory_quantity_kg: Decimal
+    commercial_payable_quantity_kg: Decimal
+    quality_deduction_quantity_kg: Decimal
+    source_evidence_valid: bool
+    source_snapshot: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ReconciliationAdjustmentView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    calculation_id: uuid.UUID
+    calculation_line_id: uuid.UUID
+    receipt_id: uuid.UUID
+    evaluation_id: uuid.UUID
+    sequence_no: int
+    rule_key: str
+    policy_id: uuid.UUID
+    policy_code: str
+    policy_version: int
+    policy_type: str
+    parameter_id: uuid.UUID | None
+    calculation_basis: str
+    basis_quantity: Decimal
+    deduction_quantity: Decimal
+    explanation: str
+    affects: str
+
+
+@dataclass(frozen=True)
+class ReconciliationDiscrepancyView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    reconciliation_id: uuid.UUID
+    calculation_id: uuid.UUID
+    calculation_line_id: uuid.UUID | None
+    source_receipt_id: uuid.UUID | None
+    discrepancy_key: str
+    discrepancy_type: str
+    severity: str
+    description: str
+    expected_value: str | None
+    actual_value: str | None
+    difference: str | None
+    value_unit: str | None
+    status: str
+    resolution_reason: str | None
+    resolution_evidence_reference: str | None
+    resolved_at: datetime | None
+    resolved_by_id: uuid.UUID | None
+    superseded_at: datetime | None
+    superseded_by_calculation_id: uuid.UUID | None
+    version: int
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class SettlementPreparationView:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID
+    preparation_number: str
+    reconciliation_id: uuid.UUID
+    calculation_id: uuid.UUID
+    supplier_party_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    currency: str
+    status: str
+    gross_commercial_amount: Decimal
+    approved_adjustment_amount: Decimal
+    proposed_payable_amount: Decimal
+    approved_at: datetime
+    approved_by_id: uuid.UUID
+    supporting_snapshot: dict[str, object]
+    notes: str | None
+    prepared_at: datetime
+    prepared_by_id: uuid.UUID
+    cancelled_at: datetime | None
+    cancelled_by_id: uuid.UUID | None
+    cancel_reason: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class ReconciliationBreakdownView:
+    reconciliation: ReconciliationView
+    calculation: ReconciliationCalculationView
+    lines: tuple[ReconciliationLineView, ...]
+    receipts: tuple[ReconciliationReceiptView, ...]
+    adjustments: tuple[ReconciliationAdjustmentView, ...]
+    discrepancies: tuple[ReconciliationDiscrepancyView, ...]
+    settlement_preparations: tuple[SettlementPreparationView, ...]
+
+
+@dataclass(frozen=True)
+class SupplierReconciliationCurrencySummaryView:
+    currency: str
+    draft_reconciliation_count: int
+    draft_reconciliation_amount: Decimal
+    approved_reconciliation_count: int
+    approved_reconciliation_amount: Decimal
+    prepared_settlement_count: int
+    prepared_settlement_amount: Decimal
+    actual_payments_amount: Decimal | None
+    actual_payments_status: str
+
+
+@dataclass(frozen=True)
+class SupplierContractSummaryView:
+    contract_id: uuid.UUID
+    branch_id: uuid.UUID
+    currency: str
+    draft_reconciliation_count: int
+    draft_reconciliation_amount: Decimal
+    approved_reconciliation_count: int
+    approved_reconciliation_amount: Decimal
+    prepared_settlement_count: int
+    prepared_settlement_amount: Decimal
+    reconciliation_ids: tuple[uuid.UUID, ...]
+    settlement_preparation_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True)
+class SupplierPurchaseOrderSummaryView:
+    purchase_order_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    branch_id: uuid.UUID
+    currency: str
+    draft_reconciliation_count: int
+    draft_reconciliation_amount: Decimal
+    approved_reconciliation_count: int
+    approved_reconciliation_amount: Decimal
+    prepared_settlement_count: int
+    prepared_settlement_amount: Decimal
+    reconciliation_ids: tuple[uuid.UUID, ...]
+    settlement_preparation_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True)
+class SupplierReconciliationItemView:
+    reconciliation_id: uuid.UUID
+    reconciliation_number: str
+    status: str
+    scope_type: str
+    branch_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    currency: str
+    calculation_id: uuid.UUID | None
+    calculation_version: int | None
+    proposed_payable_amount: Decimal
+    approved_at: datetime | None
+    settlement_preparation_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True)
+class SupplierSettlementPreparationItemView:
+    preparation_id: uuid.UUID
+    preparation_number: str
+    reconciliation_id: uuid.UUID
+    status: str
+    branch_id: uuid.UUID
+    contract_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    currency: str
+    proposed_payable_amount: Decimal
+    prepared_at: datetime
+
+
+@dataclass(frozen=True)
+class SupplierReconciliationSummaryView:
+    supplier_party_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    currencies: tuple[SupplierReconciliationCurrencySummaryView, ...]
+    contracts: tuple[SupplierContractSummaryView, ...]
+    purchase_orders: tuple[SupplierPurchaseOrderSummaryView, ...]
+    reconciliations: tuple[SupplierReconciliationItemView, ...]
+    settlement_preparations: tuple[SupplierSettlementPreparationItemView, ...]
+    actual_payments_amount: None
+    actual_payments_status: str

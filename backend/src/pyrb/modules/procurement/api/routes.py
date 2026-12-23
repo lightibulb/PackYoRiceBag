@@ -17,13 +17,14 @@ from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam import AuthorizationContext
-from pyrb.modules.iam.api import require_permission
+from pyrb.modules.iam.api import require_any_permission, require_permission
 from pyrb.modules.procurement.api import schemas
 from pyrb.modules.procurement.application import permissions as perms
 from pyrb.modules.procurement.application import (
     quality_queries,
     queries,
     receipt_queries,
+    reconciliation_queries,
 )
 from pyrb.modules.procurement.application.commands import (
     contracts,
@@ -32,6 +33,7 @@ from pyrb.modules.procurement.application.commands import (
     quality_inspections,
     quality_specifications,
     receipts,
+    reconciliations,
     stations,
     tickets,
 )
@@ -87,6 +89,112 @@ def _receipt_response(view: receipt_queries.PurchaseReceiptView) -> schemas.Purc
         for movement in view.inventory_movements
     ]
     return schemas.PurchaseReceiptResponse(**data)
+
+
+def _reconciliation_response(
+    view: reconciliation_queries.ReconciliationView,
+) -> schemas.ReconciliationResponse:
+    return schemas.ReconciliationResponse(**view.__dict__)
+
+
+def _reconciliation_calculation_response(
+    view: reconciliation_queries.ReconciliationCalculationView,
+) -> schemas.ReconciliationCalculationResponse:
+    return schemas.ReconciliationCalculationResponse(**view.__dict__)
+
+
+def _reconciliation_line_response(
+    view: reconciliation_queries.ReconciliationLineView,
+) -> schemas.ReconciliationLineResponse:
+    return schemas.ReconciliationLineResponse(**view.__dict__)
+
+
+def _reconciliation_receipt_response(
+    view: reconciliation_queries.ReconciliationReceiptView,
+) -> schemas.ReconciliationReceiptResponse:
+    return schemas.ReconciliationReceiptResponse(**view.__dict__)
+
+
+def _reconciliation_adjustment_response(
+    view: reconciliation_queries.ReconciliationAdjustmentView,
+) -> schemas.ReconciliationAdjustmentResponse:
+    return schemas.ReconciliationAdjustmentResponse(**view.__dict__)
+
+
+def _reconciliation_discrepancy_response(
+    view: reconciliation_queries.ReconciliationDiscrepancyView,
+) -> schemas.ReconciliationDiscrepancyResponse:
+    return schemas.ReconciliationDiscrepancyResponse(**view.__dict__)
+
+
+def _settlement_preparation_response(
+    view: reconciliation_queries.SettlementPreparationView,
+) -> schemas.SettlementPreparationResponse:
+    return schemas.SettlementPreparationResponse(**view.__dict__)
+
+
+def _reconciliation_breakdown_response(
+    view: reconciliation_queries.ReconciliationBreakdownView,
+) -> schemas.ReconciliationBreakdownResponse:
+    return schemas.ReconciliationBreakdownResponse(
+        reconciliation=_reconciliation_response(view.reconciliation),
+        calculation=_reconciliation_calculation_response(view.calculation),
+        lines=[_reconciliation_line_response(line) for line in view.lines],
+        receipts=[_reconciliation_receipt_response(item) for item in view.receipts],
+        adjustments=[_reconciliation_adjustment_response(item) for item in view.adjustments],
+        discrepancies=[_reconciliation_discrepancy_response(item) for item in view.discrepancies],
+        settlement_preparations=[
+            _settlement_preparation_response(item) for item in view.settlement_preparations
+        ],
+    )
+
+
+def _supplier_summary_response(
+    view: reconciliation_queries.SupplierReconciliationSummaryView,
+) -> schemas.SupplierReconciliationSummaryResponse:
+    return schemas.SupplierReconciliationSummaryResponse(
+        supplier_party_id=view.supplier_party_id,
+        branch_id=view.branch_id,
+        currencies=[
+            schemas.SupplierReconciliationCurrencySummaryResponse(**item.__dict__)
+            for item in view.currencies
+        ],
+        contracts=[
+            schemas.SupplierContractSummaryResponse(
+                **{
+                    **item.__dict__,
+                    "reconciliation_ids": list(item.reconciliation_ids),
+                    "settlement_preparation_ids": list(item.settlement_preparation_ids),
+                }
+            )
+            for item in view.contracts
+        ],
+        purchase_orders=[
+            schemas.SupplierPurchaseOrderSummaryResponse(
+                **{
+                    **item.__dict__,
+                    "reconciliation_ids": list(item.reconciliation_ids),
+                    "settlement_preparation_ids": list(item.settlement_preparation_ids),
+                }
+            )
+            for item in view.purchase_orders
+        ],
+        reconciliations=[
+            schemas.SupplierReconciliationItemResponse(
+                **{
+                    **item.__dict__,
+                    "settlement_preparation_ids": list(item.settlement_preparation_ids),
+                }
+            )
+            for item in view.reconciliations
+        ],
+        settlement_preparations=[
+            schemas.SupplierSettlementPreparationItemResponse(**item.__dict__)
+            for item in view.settlement_preparations
+        ],
+        actual_payments_amount=view.actual_payments_amount,
+        actual_payments_status=view.actual_payments_status,
+    )
 
 
 # --- Contracts -------------------------------------------------------------
@@ -2667,3 +2775,440 @@ def reverse_purchase_receipt(
         idempotency_key=idempotency_key,
     )
     return _receipt_response(receipt_queries.receipt_view(row))
+
+
+# --- P3.5: procurement reconciliations --------------------------------------
+
+
+@router.post(
+    "/reconciliations",
+    response_model=schemas.ReconciliationResponse,
+    status_code=201,
+)
+def create_reconciliation(
+    body: schemas.ReconciliationCreateRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_CREATE)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationResponse:
+    row = reconciliations.handle_create_reconciliation(
+        session,
+        context,
+        scope_type=body.scope_type,
+        purchase_order_id=body.purchase_order_id,
+        contract_id=body.contract_id,
+        reconciliation_date=body.reconciliation_date,
+        notes=body.notes,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_response(reconciliation_queries.reconciliation_view(row))
+
+
+@router.get(
+    "/reconciliations",
+    response_model=list[schemas.ReconciliationResponse],
+)
+def list_reconciliations(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+    ],
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    scope_type: str | None = None,
+    status: str | None = None,
+    statuses: Statuses = None,
+    reconciliation_number: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.ReconciliationResponse]:
+    views = reconciliation_queries.list_reconciliations(
+        session,
+        context.org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        scope_type=scope_type,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        reconciliation_number=reconciliation_number,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_reconciliation_response(view) for view in views]
+
+
+@router.get(
+    "/reconciliations/{reconciliation_id}",
+    response_model=schemas.ReconciliationResponse,
+)
+def get_reconciliation(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+    ],
+) -> schemas.ReconciliationResponse:
+    return _reconciliation_response(
+        reconciliation_queries.get_reconciliation(session, reconciliation_id, context.org_id)
+    )
+
+
+@router.get(
+    "/reconciliations/{reconciliation_id}/breakdown",
+    response_model=schemas.ReconciliationBreakdownResponse,
+)
+def get_reconciliation_breakdown(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+    ],
+    calculation_id: uuid.UUID | None = None,
+) -> schemas.ReconciliationBreakdownResponse:
+    view = reconciliation_queries.get_reconciliation_breakdown(
+        session,
+        reconciliation_id,
+        context.org_id,
+        calculation_id=calculation_id,
+    )
+    return _reconciliation_breakdown_response(view)
+
+
+@router.get(
+    "/reconciliations/{reconciliation_id}/calculations",
+    response_model=list[schemas.ReconciliationCalculationResponse],
+)
+def list_reconciliation_calculations(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+    ],
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.ReconciliationCalculationResponse]:
+    views = reconciliation_queries.list_reconciliation_calculations(
+        session,
+        reconciliation_id,
+        context.org_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [_reconciliation_calculation_response(view) for view in views]
+
+
+@router.get(
+    "/reconciliations/{reconciliation_id}/discrepancies",
+    response_model=list[schemas.ReconciliationDiscrepancyResponse],
+)
+def list_reconciliation_discrepancies(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+    ],
+    calculation_id: uuid.UUID | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.ReconciliationDiscrepancyResponse]:
+    views = reconciliation_queries.list_reconciliation_discrepancies(
+        session,
+        reconciliation_id,
+        context.org_id,
+        calculation_id=calculation_id,
+        status=status,
+        severity=severity,
+        limit=limit,
+        offset=offset,
+    )
+    return [_reconciliation_discrepancy_response(view) for view in views]
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/discrepancies/{discrepancy_id}/resolve",
+    response_model=schemas.ReconciliationDiscrepancyResponse,
+)
+def resolve_reconciliation_discrepancy(
+    reconciliation_id: uuid.UUID,
+    discrepancy_id: uuid.UUID,
+    body: schemas.ReconciliationDiscrepancyResolveRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_RESOLVE_DISCREPANCY)),
+    ],
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationDiscrepancyResponse:
+    row = reconciliations.handle_resolve_discrepancy(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        discrepancy_id=discrepancy_id,
+        reason=body.reason,
+        evidence_reference=body.evidence_reference,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_discrepancy_response(reconciliation_queries.discrepancy_view(row))
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/calculate",
+    response_model=schemas.ReconciliationResponse,
+)
+def calculate_reconciliation(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_CALCULATE)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationResponse:
+    row = reconciliations.handle_calculate_reconciliation(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_response(reconciliation_queries.reconciliation_view(row))
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/approve",
+    response_model=schemas.ReconciliationResponse,
+)
+def approve_reconciliation(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_APPROVE)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationResponse:
+    row = reconciliations.handle_approve_reconciliation(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_response(reconciliation_queries.reconciliation_view(row))
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/cancel",
+    response_model=schemas.ReconciliationResponse,
+)
+def cancel_reconciliation(
+    reconciliation_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_CANCEL)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationResponse:
+    row = reconciliations.handle_cancel_reconciliation(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        reason=body.reason,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_response(reconciliation_queries.reconciliation_view(row))
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/supersede",
+    response_model=schemas.ReconciliationResponse,
+    status_code=201,
+)
+def supersede_reconciliation(
+    reconciliation_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.RECONCILIATIONS_SUPERSEDE)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.ReconciliationResponse:
+    row = reconciliations.handle_supersede_reconciliation(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        reason=body.reason,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _reconciliation_response(reconciliation_queries.reconciliation_view(row))
+
+
+# --- P3.5: settlement preparation -------------------------------------------
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/settlement-preparations",
+    response_model=schemas.SettlementPreparationResponse,
+    status_code=201,
+)
+def prepare_settlement(
+    reconciliation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.SETTLEMENT_PREPARATIONS_PREPARE)),
+    ],
+    body: schemas.SettlementPreparationCreateRequest | None = None,
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.SettlementPreparationResponse:
+    row = reconciliations.handle_prepare_settlement(
+        session,
+        context,
+        reconciliation_id=reconciliation_id,
+        notes=None if body is None else body.notes,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _settlement_preparation_response(reconciliation_queries.settlement_view(row))
+
+
+@router.get(
+    "/settlement-preparations",
+    response_model=list[schemas.SettlementPreparationResponse],
+)
+def list_settlement_preparations(
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.SETTLEMENT_PREPARATIONS_READ)),
+    ],
+    branch_id: uuid.UUID | None = None,
+    reconciliation_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    currency: str | None = None,
+    status: str | None = None,
+    statuses: Statuses = None,
+    preparation_number: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> list[schemas.SettlementPreparationResponse]:
+    views = reconciliation_queries.list_settlement_preparations(
+        session,
+        context.org_id,
+        branch_id=branch_id,
+        reconciliation_id=reconciliation_id,
+        supplier_party_id=supplier_party_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        currency=currency,
+        status=status,
+        statuses=tuple(statuses) if statuses is not None else None,
+        preparation_number=preparation_number,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [_settlement_preparation_response(view) for view in views]
+
+
+@router.get(
+    "/settlement-preparations/{preparation_id}",
+    response_model=schemas.SettlementPreparationResponse,
+)
+def get_settlement_preparation(
+    preparation_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.SETTLEMENT_PREPARATIONS_READ)),
+    ],
+) -> schemas.SettlementPreparationResponse:
+    return _settlement_preparation_response(
+        reconciliation_queries.get_settlement_preparation(session, preparation_id, context.org_id)
+    )
+
+
+@router.post(
+    "/settlement-preparations/{preparation_id}/cancel",
+    response_model=schemas.SettlementPreparationResponse,
+)
+def cancel_settlement_preparation(
+    preparation_id: uuid.UUID,
+    body: schemas.RequiredReasonRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(perms.SETTLEMENT_PREPARATIONS_CANCEL)),
+    ],
+    expected_version: int | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> schemas.SettlementPreparationResponse:
+    row = reconciliations.handle_cancel_settlement(
+        session,
+        context,
+        preparation_id=preparation_id,
+        reason=body.reason,
+        expected_version=expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return _settlement_preparation_response(reconciliation_queries.settlement_view(row))
+
+
+@router.get(
+    "/suppliers/{supplier_party_id}/reconciliation-summary",
+    response_model=schemas.SupplierReconciliationSummaryResponse,
+)
+def get_supplier_reconciliation_summary(
+    supplier_party_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(
+            require_any_permission(
+                perms.RECONCILIATIONS_READ,
+                perms.SETTLEMENT_PREPARATIONS_READ,
+            )
+        ),
+    ],
+    branch_id: uuid.UUID | None = None,
+) -> schemas.SupplierReconciliationSummaryResponse:
+    view = reconciliation_queries.get_supplier_reconciliation_summary(
+        session,
+        supplier_party_id,
+        context.org_id,
+        branch_id=branch_id,
+    )
+    return _supplier_summary_response(view)

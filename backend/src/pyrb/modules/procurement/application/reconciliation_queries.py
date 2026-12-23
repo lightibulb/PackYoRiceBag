@@ -1,0 +1,758 @@
+"""P3.5 reconciliation and settlement read services. Read-only, org-scoped."""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy.orm import Session as SASession
+
+from pyrb.modules.mdm import get_party
+from pyrb.modules.procurement.application.dto import (
+    ReconciliationAdjustmentView,
+    ReconciliationBreakdownView,
+    ReconciliationCalculationView,
+    ReconciliationDiscrepancyView,
+    ReconciliationLineView,
+    ReconciliationReceiptView,
+    ReconciliationView,
+    SettlementPreparationView,
+    SupplierContractSummaryView,
+    SupplierPurchaseOrderSummaryView,
+    SupplierReconciliationCurrencySummaryView,
+    SupplierReconciliationItemView,
+    SupplierReconciliationSummaryView,
+    SupplierSettlementPreparationItemView,
+)
+from pyrb.modules.procurement.domain.errors import (
+    ProcurementInvalidError,
+    ReconciliationNotCalculatedError,
+    ReconciliationNotFoundError,
+    ReconciliationSupplierNotFoundError,
+    SettlementPreparationNotFoundError,
+)
+from pyrb.modules.procurement.domain.reconciliation_rules import (
+    DISCREPANCY_STATUSES,
+    RECONCILIATION_STATUS_APPROVED,
+    RECONCILIATION_STATUS_CALCULATED,
+    RECONCILIATION_STATUS_DRAFT,
+    RECONCILIATION_STATUS_SUPERSEDED,
+    RECONCILIATION_STATUSES,
+    SCOPES,
+    SETTLEMENT_STATUSES,
+    SEVERITY_LEVELS,
+)
+from pyrb.modules.procurement.infrastructure.reconciliation_models import (
+    Reconciliation,
+    ReconciliationAdjustment,
+    ReconciliationCalculation,
+    ReconciliationDiscrepancy,
+    ReconciliationLine,
+    ReconciliationReceipt,
+    SettlementPreparation,
+)
+from pyrb.modules.procurement.infrastructure.reconciliation_repositories import (
+    ReconciliationAdjustmentRepository,
+    ReconciliationCalculationRepository,
+    ReconciliationDiscrepancyRepository,
+    ReconciliationLineRepository,
+    ReconciliationReceiptRepository,
+    ReconciliationRepository,
+    SettlementPreparationRepository,
+)
+
+_ACTUAL_PAYMENTS_STATUS = "not_implemented"
+_SUMMARY_LIMIT = 100000
+
+
+def reconciliation_view(row: Reconciliation) -> ReconciliationView:
+    return ReconciliationView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        reconciliation_number=row.reconciliation_number,
+        scope_type=row.scope_type,
+        supplier_party_id=row.supplier_party_id,
+        contract_id=row.contract_id,
+        purchase_order_id=row.purchase_order_id,
+        currency=row.currency,
+        status=row.status,
+        reconciliation_date=row.reconciliation_date,
+        notes=row.notes,
+        version=row.version,
+        approved_calculation_id=row.approved_calculation_id,
+        approved_at=row.approved_at,
+        approved_by_id=row.approved_by_id,
+        cancelled_at=row.cancelled_at,
+        cancelled_by_id=row.cancelled_by_id,
+        cancel_reason=row.cancel_reason,
+        superseded_at=row.superseded_at,
+        superseded_by_id=row.superseded_by_id,
+        supersede_reason=row.supersede_reason,
+        superseded_by_reconciliation_id=row.superseded_by_reconciliation_id,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        created_by_id=row.created_by_id,
+        updated_by_id=row.updated_by_id,
+    )
+
+
+def calculation_view(row: ReconciliationCalculation) -> ReconciliationCalculationView:
+    return ReconciliationCalculationView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        reconciliation_id=row.reconciliation_id,
+        version_no=row.version_no,
+        supplier_party_id=row.supplier_party_id,
+        contract_id=row.contract_id,
+        purchase_order_id=row.purchase_order_id,
+        currency=row.currency,
+        source_fingerprint=row.source_fingerprint,
+        gross_commercial_amount=Decimal(row.gross_commercial_amount),
+        approved_adjustment_amount=Decimal(row.approved_adjustment_amount),
+        proposed_payable_amount=Decimal(row.proposed_payable_amount),
+        source_snapshot=dict(row.source_snapshot),
+        calculated_at=row.calculated_at,
+        calculated_by_id=row.calculated_by_id,
+    )
+
+
+def line_view(row: ReconciliationLine) -> ReconciliationLineView:
+    return ReconciliationLineView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        calculation_id=row.calculation_id,
+        line_sequence=row.line_sequence,
+        line_type=row.line_type,
+        line_number=row.line_number,
+        product_id=row.product_id,
+        product_variant_id=row.product_variant_id,
+        contract_line_id=row.contract_line_id,
+        purchase_order_line_id=row.purchase_order_line_id,
+        contracted_quantity=Decimal(row.contracted_quantity),
+        unit_id=row.unit_id,
+        unit_code_snapshot=row.unit_code_snapshot,
+        unit_factor_snapshot=Decimal(row.unit_factor_snapshot),
+        price_basis_quantity=Decimal(row.price_basis_quantity),
+        price_basis_unit_id=row.price_basis_unit_id,
+        price_basis_unit_code_snapshot=row.price_basis_unit_code_snapshot,
+        price_basis_unit_factor_snapshot=Decimal(row.price_basis_unit_factor_snapshot),
+        dimension_code=row.dimension_code,
+        unit_price=Decimal(row.unit_price),
+        quantity_tolerance_percent=None
+        if row.quantity_tolerance_percent is None
+        else Decimal(row.quantity_tolerance_percent),
+        currency=row.currency,
+        contracted_quantity_kg=Decimal(row.contracted_quantity_kg),
+        allowed_quantity_kg=Decimal(row.allowed_quantity_kg),
+        weighed_quantity_kg=Decimal(row.weighed_quantity_kg),
+        inspected_quantity_kg=Decimal(row.inspected_quantity_kg),
+        accepted_physical_quantity_kg=Decimal(row.accepted_physical_quantity_kg),
+        posted_inventory_quantity_kg=Decimal(row.posted_inventory_quantity_kg),
+        commercial_payable_quantity_kg=Decimal(row.commercial_payable_quantity_kg),
+        quality_deduction_quantity_kg=Decimal(row.quality_deduction_quantity_kg),
+        remaining_contractual_quantity_kg=Decimal(row.remaining_contractual_quantity_kg),
+        outstanding_quantity_kg=Decimal(row.outstanding_quantity_kg),
+        over_received_quantity_kg=Decimal(row.over_received_quantity_kg),
+        reversed_quantity_kg=Decimal(row.reversed_quantity_kg),
+        gross_commercial_amount=Decimal(row.gross_commercial_amount),
+        approved_adjustment_amount=Decimal(row.approved_adjustment_amount),
+        proposed_payable_amount=Decimal(row.proposed_payable_amount),
+        pricing_snapshot=dict(row.pricing_snapshot),
+        adjustment_snapshot=list(row.adjustment_snapshot),
+    )
+
+
+def receipt_view(row: ReconciliationReceipt) -> ReconciliationReceiptView:
+    return ReconciliationReceiptView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        calculation_id=row.calculation_id,
+        receipt_id=row.receipt_id,
+        receipt_number=row.receipt_number,
+        receipt_date=row.receipt_date,
+        supplier_party_id=row.supplier_party_id,
+        product_id=row.product_id,
+        product_variant_id=row.product_variant_id,
+        contract_id=row.contract_id,
+        purchase_order_id=row.purchase_order_id,
+        purchase_order_line_id=row.purchase_order_line_id,
+        contract_line_id=row.contract_line_id,
+        gate_entry_id=row.gate_entry_id,
+        weighbridge_ticket_id=row.weighbridge_ticket_id,
+        quality_inspection_id=row.quality_inspection_id,
+        quality_decision_id=row.quality_decision_id,
+        quality_evaluation_id=row.quality_evaluation_id,
+        specification_id=row.specification_id,
+        weighed_quantity_kg=Decimal(row.weighed_quantity_kg),
+        accepted_physical_quantity_kg=Decimal(row.accepted_physical_quantity_kg),
+        posted_inventory_quantity_kg=Decimal(row.posted_inventory_quantity_kg),
+        commercial_payable_quantity_kg=Decimal(row.commercial_payable_quantity_kg),
+        quality_deduction_quantity_kg=Decimal(row.quality_deduction_quantity_kg),
+        source_evidence_valid=row.source_evidence_valid,
+        source_snapshot=dict(row.source_snapshot),
+    )
+
+
+def adjustment_view(row: ReconciliationAdjustment) -> ReconciliationAdjustmentView:
+    return ReconciliationAdjustmentView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        calculation_id=row.calculation_id,
+        calculation_line_id=row.calculation_line_id,
+        receipt_id=row.receipt_id,
+        evaluation_id=row.evaluation_id,
+        sequence_no=row.sequence_no,
+        rule_key=row.rule_key,
+        policy_id=row.policy_id,
+        policy_code=row.policy_code,
+        policy_version=row.policy_version,
+        policy_type=row.policy_type,
+        parameter_id=row.parameter_id,
+        calculation_basis=row.calculation_basis,
+        basis_quantity=Decimal(row.basis_quantity),
+        deduction_quantity=Decimal(row.deduction_quantity),
+        explanation=row.explanation,
+        affects=row.affects,
+    )
+
+
+def discrepancy_view(row: ReconciliationDiscrepancy) -> ReconciliationDiscrepancyView:
+    return ReconciliationDiscrepancyView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        reconciliation_id=row.reconciliation_id,
+        calculation_id=row.calculation_id,
+        calculation_line_id=row.calculation_line_id,
+        source_receipt_id=row.source_receipt_id,
+        discrepancy_key=row.discrepancy_key,
+        discrepancy_type=row.discrepancy_type,
+        severity=row.severity,
+        description=row.description,
+        expected_value=row.expected_value,
+        actual_value=row.actual_value,
+        difference=row.difference,
+        value_unit=row.value_unit,
+        status=row.status,
+        resolution_reason=row.resolution_reason,
+        resolution_evidence_reference=row.resolution_evidence_reference,
+        resolved_at=row.resolved_at,
+        resolved_by_id=row.resolved_by_id,
+        superseded_at=row.superseded_at,
+        superseded_by_calculation_id=row.superseded_by_calculation_id,
+        version=row.version,
+        created_at=row.created_at,
+    )
+
+
+def settlement_view(row: SettlementPreparation) -> SettlementPreparationView:
+    return SettlementPreparationView(
+        id=row.id,
+        organization_id=row.organization_id,
+        branch_id=row.branch_id,
+        preparation_number=row.preparation_number,
+        reconciliation_id=row.reconciliation_id,
+        calculation_id=row.calculation_id,
+        supplier_party_id=row.supplier_party_id,
+        contract_id=row.contract_id,
+        purchase_order_id=row.purchase_order_id,
+        currency=row.currency,
+        status=row.status,
+        gross_commercial_amount=Decimal(row.gross_commercial_amount),
+        approved_adjustment_amount=Decimal(row.approved_adjustment_amount),
+        proposed_payable_amount=Decimal(row.proposed_payable_amount),
+        approved_at=row.approved_at,
+        approved_by_id=row.approved_by_id,
+        supporting_snapshot=dict(row.supporting_snapshot),
+        notes=row.notes,
+        prepared_at=row.prepared_at,
+        prepared_by_id=row.prepared_by_id,
+        cancelled_at=row.cancelled_at,
+        cancelled_by_id=row.cancelled_by_id,
+        cancel_reason=row.cancel_reason,
+        version=row.version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def get_reconciliation(
+    session: SASession, reconciliation_id: uuid.UUID, org_id: uuid.UUID
+) -> ReconciliationView:
+    row = ReconciliationRepository(session).get_in_org(reconciliation_id, org_id)
+    if row is None:
+        raise ReconciliationNotFoundError()
+    return reconciliation_view(row)
+
+
+def list_reconciliations(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    scope_type: str | None = None,
+    status: str | None = None,
+    statuses: tuple[str, ...] | None = None,
+    reconciliation_number: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[ReconciliationView]:
+    if scope_type is not None and scope_type not in SCOPES:
+        raise ProcurementInvalidError("Unknown reconciliation scope_type filter.")
+    if status is not None and status not in RECONCILIATION_STATUSES:
+        raise ProcurementInvalidError("Unknown reconciliation status filter.")
+    if statuses is not None and set(statuses) - RECONCILIATION_STATUSES:
+        raise ProcurementInvalidError("Unknown reconciliation status filter.")
+    rows = ReconciliationRepository(session).list_in_org(
+        org_id,
+        branch_id=branch_id,
+        supplier_party_id=supplier_party_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        scope_type=scope_type,
+        status=status,
+        statuses=statuses,
+        reconciliation_number=reconciliation_number,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [reconciliation_view(row) for row in rows]
+
+
+def _select_calculation(
+    session: SASession,
+    reconciliation: Reconciliation,
+    calculation_id: uuid.UUID | None,
+) -> ReconciliationCalculation:
+    repo = ReconciliationCalculationRepository(session)
+    if calculation_id is not None:
+        row = repo.get_in_org(calculation_id, reconciliation.organization_id)
+        if row is None or row.reconciliation_id != reconciliation.id:
+            raise ReconciliationNotCalculatedError()
+        return row
+    if (
+        reconciliation.status
+        in (
+            RECONCILIATION_STATUS_APPROVED,
+            RECONCILIATION_STATUS_SUPERSEDED,
+        )
+        and reconciliation.approved_calculation_id is not None
+    ):
+        row = repo.get_in_org(
+            reconciliation.approved_calculation_id, reconciliation.organization_id
+        )
+        if row is not None and row.reconciliation_id == reconciliation.id:
+            return row
+    latest = repo.latest_for_reconciliation(reconciliation.organization_id, reconciliation.id)
+    if latest is None:
+        raise ReconciliationNotCalculatedError()
+    return latest
+
+
+def get_reconciliation_breakdown(
+    session: SASession,
+    reconciliation_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    calculation_id: uuid.UUID | None = None,
+) -> ReconciliationBreakdownView:
+    reconciliation = ReconciliationRepository(session).get_in_org(reconciliation_id, org_id)
+    if reconciliation is None:
+        raise ReconciliationNotFoundError()
+    calculation = _select_calculation(session, reconciliation, calculation_id)
+    lines = ReconciliationLineRepository(session).list_for_calculation(org_id, calculation.id)
+    receipts = ReconciliationReceiptRepository(session).list_for_calculation(org_id, calculation.id)
+    adjustments = ReconciliationAdjustmentRepository(session).list_for_calculation(
+        org_id, calculation.id
+    )
+    discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
+        org_id, calculation.id, limit=10000, offset=0
+    )
+    preparations = SettlementPreparationRepository(session).list_in_org(
+        org_id,
+        reconciliation_id=reconciliation.id,
+        limit=200,
+        offset=0,
+    )
+    return ReconciliationBreakdownView(
+        reconciliation=reconciliation_view(reconciliation),
+        calculation=calculation_view(calculation),
+        lines=tuple(line_view(row) for row in lines),
+        receipts=tuple(receipt_view(row) for row in receipts),
+        adjustments=tuple(adjustment_view(row) for row in adjustments),
+        discrepancies=tuple(discrepancy_view(row) for row in discrepancies),
+        settlement_preparations=tuple(settlement_view(row) for row in preparations),
+    )
+
+
+def list_reconciliation_calculations(
+    session: SASession,
+    reconciliation_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[ReconciliationCalculationView]:
+    reconciliation = ReconciliationRepository(session).get_in_org(reconciliation_id, org_id)
+    if reconciliation is None:
+        raise ReconciliationNotFoundError()
+    rows = ReconciliationCalculationRepository(session).list_for_reconciliation(
+        org_id, reconciliation.id, limit=limit, offset=offset
+    )
+    return [calculation_view(row) for row in rows]
+
+
+def list_reconciliation_discrepancies(
+    session: SASession,
+    reconciliation_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    calculation_id: uuid.UUID | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[ReconciliationDiscrepancyView]:
+    if status is not None and status not in DISCREPANCY_STATUSES:
+        raise ProcurementInvalidError("Unknown discrepancy status filter.")
+    if severity is not None and severity not in SEVERITY_LEVELS:
+        raise ProcurementInvalidError("Unknown discrepancy severity filter.")
+    reconciliation = ReconciliationRepository(session).get_in_org(reconciliation_id, org_id)
+    if reconciliation is None:
+        raise ReconciliationNotFoundError()
+    calculation = _select_calculation(session, reconciliation, calculation_id)
+    rows = ReconciliationDiscrepancyRepository(session).list_for_calculation(
+        org_id,
+        calculation.id,
+        status=status,
+        severity=severity,
+        limit=limit,
+        offset=offset,
+    )
+    return [discrepancy_view(row) for row in rows]
+
+
+def get_settlement_preparation(
+    session: SASession, preparation_id: uuid.UUID, org_id: uuid.UUID
+) -> SettlementPreparationView:
+    row = SettlementPreparationRepository(session).get_in_org(preparation_id, org_id)
+    if row is None:
+        raise SettlementPreparationNotFoundError()
+    return settlement_view(row)
+
+
+def list_settlement_preparations(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+    reconciliation_id: uuid.UUID | None = None,
+    supplier_party_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
+    purchase_order_id: uuid.UUID | None = None,
+    currency: str | None = None,
+    status: str | None = None,
+    statuses: tuple[str, ...] | None = None,
+    preparation_number: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[SettlementPreparationView]:
+    if status is not None and status not in SETTLEMENT_STATUSES:
+        raise ProcurementInvalidError("Unknown settlement preparation status filter.")
+    if statuses is not None and set(statuses) - SETTLEMENT_STATUSES:
+        raise ProcurementInvalidError("Unknown settlement preparation status filter.")
+    rows = SettlementPreparationRepository(session).list_in_org(
+        org_id,
+        branch_id=branch_id,
+        reconciliation_id=reconciliation_id,
+        supplier_party_id=supplier_party_id,
+        contract_id=contract_id,
+        purchase_order_id=purchase_order_id,
+        currency=currency,
+        status=status,
+        statuses=statuses,
+        preparation_number=preparation_number,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+    return [settlement_view(row) for row in rows]
+
+
+def _reconciliation_calculation_amount(
+    session: SASession, reconciliation: Reconciliation
+) -> tuple[ReconciliationCalculation | None, Decimal]:
+    repo = ReconciliationCalculationRepository(session)
+    calculation = None
+    if (
+        reconciliation.status == RECONCILIATION_STATUS_APPROVED
+        and reconciliation.approved_calculation_id is not None
+    ):
+        calculation = repo.get_in_org(
+            reconciliation.approved_calculation_id, reconciliation.organization_id
+        )
+    if calculation is None:
+        calculation = repo.latest_for_reconciliation(
+            reconciliation.organization_id, reconciliation.id
+        )
+    amount = (
+        Decimal("0.00") if calculation is None else Decimal(calculation.proposed_payable_amount)
+    )
+    return calculation, amount
+
+
+@dataclass
+class _CurrencyBucket:
+    draft_count: int = 0
+    draft_amount: Decimal = Decimal("0.00")
+    approved_count: int = 0
+    approved_amount: Decimal = Decimal("0.00")
+    prepared_count: int = 0
+    prepared_amount: Decimal = Decimal("0.00")
+
+
+@dataclass
+class _ScopeBucket:
+    ref_id: uuid.UUID
+    branch_id: uuid.UUID
+    currency: str
+    contract_id: uuid.UUID | None = None
+    draft_count: int = 0
+    draft_amount: Decimal = Decimal("0.00")
+    approved_count: int = 0
+    approved_amount: Decimal = Decimal("0.00")
+    prepared_count: int = 0
+    prepared_amount: Decimal = Decimal("0.00")
+    reconciliation_ids: set[uuid.UUID] = field(default_factory=set)
+    preparation_ids: set[uuid.UUID] = field(default_factory=set)
+
+
+def get_supplier_reconciliation_summary(
+    session: SASession,
+    supplier_party_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    branch_id: uuid.UUID | None = None,
+) -> SupplierReconciliationSummaryView:
+    supplier = get_party(session, supplier_party_id, org_id)
+    if supplier is None:
+        raise ReconciliationSupplierNotFoundError()
+    reconciliations = ReconciliationRepository(session).list_in_org(
+        org_id,
+        supplier_party_id=supplier_party_id,
+        branch_id=branch_id,
+        statuses=(
+            RECONCILIATION_STATUS_DRAFT,
+            RECONCILIATION_STATUS_CALCULATED,
+            RECONCILIATION_STATUS_APPROVED,
+        ),
+        limit=_SUMMARY_LIMIT,
+        offset=0,
+    )
+    active_preparations = SettlementPreparationRepository(session).list_in_org(
+        org_id,
+        supplier_party_id=supplier_party_id,
+        branch_id=branch_id,
+        statuses=("prepared",),
+        limit=_SUMMARY_LIMIT,
+        offset=0,
+    )
+    preparations_by_reconciliation: dict[uuid.UUID, list[SettlementPreparation]] = defaultdict(list)
+    for prep in active_preparations:
+        preparations_by_reconciliation[prep.reconciliation_id].append(prep)
+
+    currencies_buckets: dict[str, _CurrencyBucket] = {}
+    contract_buckets: dict[uuid.UUID, _ScopeBucket] = {}
+    po_buckets: dict[uuid.UUID, _ScopeBucket] = {}
+    reconciliation_items: list[SupplierReconciliationItemView] = []
+
+    def currency_bucket(currency: str) -> _CurrencyBucket:
+        return currencies_buckets.setdefault(currency, _CurrencyBucket())
+
+    def contract_bucket(
+        contract_ref: uuid.UUID, branch_ref: uuid.UUID, currency: str
+    ) -> _ScopeBucket:
+        return contract_buckets.setdefault(
+            contract_ref, _ScopeBucket(contract_ref, branch_ref, currency)
+        )
+
+    def po_bucket(
+        po_ref: uuid.UUID,
+        contract_ref: uuid.UUID | None,
+        branch_ref: uuid.UUID,
+        currency: str,
+    ) -> _ScopeBucket:
+        return po_buckets.setdefault(
+            po_ref,
+            _ScopeBucket(po_ref, branch_ref, currency, contract_id=contract_ref),
+        )
+
+    for reconciliation in reconciliations:
+        calculation, amount = _reconciliation_calculation_amount(session, reconciliation)
+        bucket = currency_bucket(reconciliation.currency)
+        if reconciliation.status == RECONCILIATION_STATUS_APPROVED:
+            bucket.approved_count += 1
+            bucket.approved_amount += amount
+        else:
+            bucket.draft_count += 1
+            bucket.draft_amount += amount
+        if reconciliation.contract_id is not None:
+            c_bucket = contract_bucket(
+                reconciliation.contract_id,
+                reconciliation.branch_id,
+                reconciliation.currency,
+            )
+            c_bucket.reconciliation_ids.add(reconciliation.id)
+            if reconciliation.status == RECONCILIATION_STATUS_APPROVED:
+                c_bucket.approved_count += 1
+                c_bucket.approved_amount += amount
+            else:
+                c_bucket.draft_count += 1
+                c_bucket.draft_amount += amount
+        if reconciliation.purchase_order_id is not None:
+            p_bucket = po_bucket(
+                reconciliation.purchase_order_id,
+                reconciliation.contract_id,
+                reconciliation.branch_id,
+                reconciliation.currency,
+            )
+            p_bucket.reconciliation_ids.add(reconciliation.id)
+            if reconciliation.status == RECONCILIATION_STATUS_APPROVED:
+                p_bucket.approved_count += 1
+                p_bucket.approved_amount += amount
+            else:
+                p_bucket.draft_count += 1
+                p_bucket.draft_amount += amount
+        prep_ids = tuple(
+            sorted(prep.id for prep in preparations_by_reconciliation.get(reconciliation.id, []))
+        )
+        reconciliation_items.append(
+            SupplierReconciliationItemView(
+                reconciliation_id=reconciliation.id,
+                reconciliation_number=reconciliation.reconciliation_number,
+                status=reconciliation.status,
+                scope_type=reconciliation.scope_type,
+                branch_id=reconciliation.branch_id,
+                contract_id=reconciliation.contract_id,
+                purchase_order_id=reconciliation.purchase_order_id,
+                currency=reconciliation.currency,
+                calculation_id=None if calculation is None else calculation.id,
+                calculation_version=None if calculation is None else calculation.version_no,
+                proposed_payable_amount=amount,
+                approved_at=reconciliation.approved_at,
+                settlement_preparation_ids=prep_ids,
+            )
+        )
+
+    preparation_items: list[SupplierSettlementPreparationItemView] = []
+    for prep in active_preparations:
+        amount = Decimal(prep.proposed_payable_amount)
+        bucket = currency_bucket(prep.currency)
+        bucket.prepared_count += 1
+        bucket.prepared_amount += amount
+        if prep.contract_id is not None:
+            c_bucket = contract_bucket(prep.contract_id, prep.branch_id, prep.currency)
+            c_bucket.prepared_count += 1
+            c_bucket.prepared_amount += amount
+            c_bucket.preparation_ids.add(prep.id)
+        if prep.purchase_order_id is not None:
+            p_bucket = po_bucket(
+                prep.purchase_order_id,
+                prep.contract_id,
+                prep.branch_id,
+                prep.currency,
+            )
+            p_bucket.prepared_count += 1
+            p_bucket.prepared_amount += amount
+            p_bucket.preparation_ids.add(prep.id)
+        preparation_items.append(
+            SupplierSettlementPreparationItemView(
+                preparation_id=prep.id,
+                preparation_number=prep.preparation_number,
+                reconciliation_id=prep.reconciliation_id,
+                status=prep.status,
+                branch_id=prep.branch_id,
+                contract_id=prep.contract_id,
+                purchase_order_id=prep.purchase_order_id,
+                currency=prep.currency,
+                proposed_payable_amount=amount,
+                prepared_at=prep.prepared_at,
+            )
+        )
+
+    currencies = tuple(
+        SupplierReconciliationCurrencySummaryView(
+            currency=currency,
+            draft_reconciliation_count=bucket.draft_count,
+            draft_reconciliation_amount=bucket.draft_amount,
+            approved_reconciliation_count=bucket.approved_count,
+            approved_reconciliation_amount=bucket.approved_amount,
+            prepared_settlement_count=bucket.prepared_count,
+            prepared_settlement_amount=bucket.prepared_amount,
+            actual_payments_amount=None,
+            actual_payments_status=_ACTUAL_PAYMENTS_STATUS,
+        )
+        for currency, bucket in sorted(currencies_buckets.items())
+    )
+    contracts = tuple(
+        SupplierContractSummaryView(
+            contract_id=bucket.ref_id,
+            branch_id=bucket.branch_id,
+            currency=bucket.currency,
+            draft_reconciliation_count=bucket.draft_count,
+            draft_reconciliation_amount=bucket.draft_amount,
+            approved_reconciliation_count=bucket.approved_count,
+            approved_reconciliation_amount=bucket.approved_amount,
+            prepared_settlement_count=bucket.prepared_count,
+            prepared_settlement_amount=bucket.prepared_amount,
+            reconciliation_ids=tuple(sorted(bucket.reconciliation_ids)),
+            settlement_preparation_ids=tuple(sorted(bucket.preparation_ids)),
+        )
+        for _, bucket in sorted(contract_buckets.items(), key=lambda pair: str(pair[0]))
+    )
+    purchase_orders = tuple(
+        SupplierPurchaseOrderSummaryView(
+            purchase_order_id=bucket.ref_id,
+            contract_id=bucket.contract_id,
+            branch_id=bucket.branch_id,
+            currency=bucket.currency,
+            draft_reconciliation_count=bucket.draft_count,
+            draft_reconciliation_amount=bucket.draft_amount,
+            approved_reconciliation_count=bucket.approved_count,
+            approved_reconciliation_amount=bucket.approved_amount,
+            prepared_settlement_count=bucket.prepared_count,
+            prepared_settlement_amount=bucket.prepared_amount,
+            reconciliation_ids=tuple(sorted(bucket.reconciliation_ids)),
+            settlement_preparation_ids=tuple(sorted(bucket.preparation_ids)),
+        )
+        for _, bucket in sorted(po_buckets.items(), key=lambda pair: str(pair[0]))
+    )
+    return SupplierReconciliationSummaryView(
+        supplier_party_id=supplier_party_id,
+        branch_id=branch_id,
+        currencies=currencies,
+        contracts=contracts,
+        purchase_orders=purchase_orders,
+        reconciliations=tuple(reconciliation_items),
+        settlement_preparations=tuple(preparation_items),
+        actual_payments_amount=None,
+        actual_payments_status=_ACTUAL_PAYMENTS_STATUS,
+    )
