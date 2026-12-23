@@ -9,9 +9,11 @@
   PostgreSQL, independent review pending; P3.3 quality inspection and
   procurement deductions implemented (migrations 0038-0040, verification
   remediated) and CI-green on real PostgreSQL, independent review pending;
-  P3.4 paddy receiving and purchase receipts implemented (migration 0041,
-  inventory receiving subset + purchase receipts) with local static/unit checks
-  passing, PostgreSQL/CI evidence pending; D11 deployment artifacts complete,
+  P3.4 paddy receiving and purchase receipts implemented and verification
+  remediation complete locally (migrations 0041-0043: inventory receiving subset
+  + purchase receipts, gate-level receipt uniqueness, destination/branch and
+  owner/custody DB guards) with local static/unit checks passing,
+  PostgreSQL/CI evidence pending; D11 deployment artifacts complete,
   live HTTPS verification pending deployment.**
 - **Migration head:** **0043** (`0043_procurement_inventory_consistency_guards.py`; 0041 purchase receiving, 0042 gate receipt uniqueness;
   0039 adds quality integrity triggers/designation reason, 0040 narrows the

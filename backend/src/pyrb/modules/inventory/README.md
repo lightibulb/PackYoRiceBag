@@ -49,12 +49,22 @@ inserting the compensating movement.
   phases must extend this module's service and preserve the append-only ledger
   and balance invariants.
 
+## Ledger verification and rebuild
+
+`verify_stock_balances(session, org_id)` compares every balance row (and any
+movement-only balance key) against the sum of append-only movement deltas and
+returns `StockBalanceDrift` entries for zero-tolerance reconciliation.
+`rebuild_stock_balances(session, org_id)` recomputes `on_hand_qty` from the
+movement ledger, preserves `reserved_qty`, and fails closed if a rebuild would
+put reserved quantity above recomputed on-hand. Callers own the transaction.
+
 ## Permissions and API
 
 P3.4 exposes receiving through procurement purchase-receipt endpoints and
-authorizes those endpoints with procurement capabilities. Inventory has no
-standalone HTTP routes yet; `inventory/api` keeps the standard empty router
-facade.
+authorizes those endpoints with procurement capabilities. Receipt detail
+includes lot code and inventory movement rows; receipt list filters by lot and
+movement/transaction id provide reverse trace. Inventory has no standalone HTTP
+routes yet; `inventory/api` keeps the standard empty router facade.
 
 ## Tests
 

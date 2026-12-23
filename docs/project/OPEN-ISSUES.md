@@ -1542,13 +1542,11 @@ with a clear error rather than silently inventing roles.
 
 ## P3.4 paddy receiving and purchase receipts (2026-12-23)
 
-- IMPLEMENTED locally; CI/PostgreSQL verification pending. Migration `0041`
-  (`0041_procurement_purchase_receiving.py`) creates schema `inventory`
-  (`lot`, `stock_transaction`, `stock_movement`, `stock_balance`) and
-  `procurement.purchase_receipt`, extends `document_sequence` with
-  `purchase_receipt`, seeds 6 organization-scoped capabilities (registry total
-  125), and adds database immutability/append-only guards. Migration head is
-  0041.
+- Verification remediation implemented; CI/PostgreSQL verification pending this
+  remediation run. Migrations `0041` (inventory receiving subset + purchase
+  receipts + permissions/immutability guards), `0042` (one active receipt per
+  gate entry), and `0043` (destination/branch and owner/custody DB guards).
+  Migration head is 0043.
 - Scope delivered: draft/post/cancel/reverse purchase receipt lifecycle;
   explicit destination warehouse/location validation; commitment/supplier/
   material/branch/status/remaining-quantity/tolerance validation; finalized
@@ -1575,8 +1573,14 @@ with a clear error rather than silently inventing roles.
   remains deferred (ADR-029 / D12 B3); pre-handler auth denials remain platform
   access-control events; no P3.5 settlement/payment/AP/GL/tax/sales/production
   implemented.
-- Required next evidence: run full CI on the P3.4 commit(s) (Python 3.12/3.14,
-  PostgreSQL 17) covering migration 0041 fresh/downgrade/upgrade/populated
-  paths, least-privilege role provisioning, schema parity, integration,
+- Verification remediation findings P3.4-V1..V9 fixed (see `REMEDIATION.md`):
+  gate-level active receipt guard; gate expected product revalidation; draft
+  receipt-date contract-window validation; DB destination/branch and
+  owner/custody guards; receipt lot/movement trace + reverse filters; commitment
+  cancellation guards; computed source-evidence invalidity fields; inventory
+  ledger verify/rebuild; expanded integration/concurrency coverage.
+- Required next evidence: full CI on the P3.4 remediation commits (Python
+  3.12/3.14, PostgreSQL 17) covering migration 0043 fresh/downgrade/upgrade/
+  populated paths, least-privilege provisioning, schema parity, integration,
   concurrency, and marker-union gate; record exact run/commit/evidence here and
   in `REMEDIATION.md`; independent owner review/acceptance remains pending.

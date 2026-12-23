@@ -933,7 +933,7 @@ quality-adjusted commercial quantity (P3.3), future accepted/receipt quantity
 
 ---
 
-# P3.4 — Paddy Receiving & Purchase Receipts (migration 0041)
+# P3.4 — Paddy Receiving & Purchase Receipts (migrations 0041-0043)
 
 ## Central invariant
 
@@ -977,6 +977,13 @@ quality-adjusted commercial quantity (P3.3), future accepted/receipt quantity
   are immutable/append-only, stock balance key dimensions are immutable, and
   posted/cancelled/reversed purchase receipts reject arbitrary edits/deletes
   while permitting only documented draft/post/cancel/reverse transitions.
+- Migration 0042 adds `uq_purchase_receipt_active_gate`: at most one active
+  (`draft`/`posted`) receipt per gate entry, preventing a ticket void/replacement
+  from creating a second inventory posting for the same physical visit.
+- Migration 0043 adds DB destination/branch guards (receipt warehouse/location
+  must match the location's warehouse and receipt branch; inventory movement/
+  balance location warehouse branch must match the row branch) and owner/custody
+  consistency CHECK constraints on inventory movement/balance.
 
 ## Receipt lifecycle
 
@@ -1009,12 +1016,14 @@ reversed  -> (terminal)
   available unreserved inventory is insufficient (downstream consumption
   protection); duplicate reversal rejected. Reversed receipts are excluded from
   procurement received-quantity progress.
-- One active (`draft`/`posted`) receipt per weighbridge ticket and per
+- One active (`draft`/`posted`) receipt per gate entry, weighbridge ticket, and
   authoritative quality decision is enforced by partial unique indexes. A
   cancelled or reversed receipt permits a later corrected receipt for the same
-  source if upstream evidence is still eligible. Partial receipt of one physical
-  truckload is not supported (one physical load/decision = one receipt); a
-  procurement commitment may have multiple receipts from different deliveries.
+  source if upstream evidence is still eligible; reversing the active receipt is
+  required before a replacement ticket on the same gate can be received. Partial
+  receipt of one physical truckload is not supported (one physical load/decision
+  = one receipt); a procurement commitment may have multiple receipts from
+  different deliveries.
 
 ## Eligibility and quantity rules
 
@@ -1032,9 +1041,13 @@ reversed  -> (terminal)
   are rejected.
 - **Commitment:** at least one contract or purchase order required; contract
   must be `approved` and receipt date within effective/expiry window; PO must be
-  `approved` or `issued`; supplier, branch, and product must agree. PO line is
-  pinned on the visit or resolved as the unique product-matching line (contract
-  line resolved similarly when contract-scoped); ambiguity is rejected.
+  `approved` or `issued`; supplier, branch, product, and gate expected
+  product/variant must agree. PO line is pinned on the visit or resolved as the
+  unique product-matching line (contract line resolved similarly when
+  contract-scoped); ambiguity is rejected. Posted receipts block PO/contract
+  cancellation until reversed (`purchase_order_in_use` /
+  `contract_in_use_by_receipts`); explicit contract/PO close remains a manual
+  administrative action that preserves posted receipts and progress.
 - **Quantity:** receipt quantity is the authoritative ticket net load; client
   cannot supply or override it. PO line allowed quantity = ordered quantity ×
   snapshotted mass factor (no invented PO tolerance). Contract line allowed
@@ -1098,9 +1111,14 @@ references validate branch consistency.
   optional `Idempotency-Key`.
 - `GET /purchase-receipts` — bounded list (`limit` ≤ 200) with filters
   branch/supplier/contract/PO/PO line/gate/ticket/inspection/product/warehouse/
-  location/status/statuses/receipt_number/date range.
+  location/lot/inventory transaction/inventory movement/status/statuses/
+  receipt_number/date range. Lot/movement filters provide reverse trace from
+  inventory evidence back to the receipt.
 - `GET /purchase-receipts/{id}` — receipt detail with source ids, snapshot,
-  lot/inventory transaction/movement/reversal links.
+  lot/inventory transaction/movement/reversal links, computed `lot_code`,
+  `inventory_movements`, `source_ticket_status`, `quality_decision_authoritative`,
+  and `source_evidence_valid` (computed on read; posted history is never
+  rewritten).
 - `PATCH /purchase-receipts/{id}` — draft-only destination/date/notes update
   with optional `expected_version`.
 - `POST /purchase-receipts/{id}/post` — post draft; optional `Idempotency-Key`
@@ -1125,12 +1143,23 @@ references validate branch consistency.
 - Reverse trace: inventory lot origin document / movement source document id
   points back to the receipt, whose source ids point to the full chain.
 
+## Inventory reconciliation and rebuild (P3.4-V8)
+
+The inventory facade exposes `verify_stock_balances(session, org_id)` (zero-drift
+check comparing `stock_balance.on_hand_qty` with the sum of append-only
+`stock_movement.quantity_delta` per balance key) and
+`rebuild_stock_balances(session, org_id)` (recomputes balances from the movement
+ledger, preserving reservations and refusing a rebuild that would put reserved
+quantity above recomputed on-hand). Callers own the transaction; no HTTP route
+is exposed yet.
+
 ## Deliberate P3.4 boundaries
 
 - Inventory module implements only the minimal approved receiving/reversal
-  subset; issues, transfers, reservations, counts, adjustments, production
-  conversions, sales, and valuation remain later phases. `stage_code='paddy'`
-  and `condition_code='unrestricted'` are used for P3.4 purchase receipts.
+  subset plus ledger balance verification/rebuild; issues, transfers,
+  reservations, counts, adjustments, production conversions, sales, and
+  valuation remain later phases. `stage_code='paddy'` and
+  `condition_code='unrestricted'` are used for P3.4 purchase receipts.
 - Partial receiving of a single physical load is not supported; multiple
   deliveries against a procurement commitment are supported and tracked live.
 - PO line receipts are capped at ordered quantity converted by snapshot factor;

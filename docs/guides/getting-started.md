@@ -477,12 +477,14 @@ transaction; a zero-mutation run emits none.
 
 ## Paddy receiving and purchase receipts (P3.4)
 
-Migration 0041 adds the minimal approved inventory receiving subset
+Migrations 0041-0043 add the minimal approved inventory receiving subset
 (`inventory.lot`, `inventory.stock_transaction`, `inventory.stock_movement`,
-`inventory.stock_balance`) and `procurement.purchase_receipt`, extends
-`document_sequence` with `purchase_receipt` (`PR-YYYY-NNNNNN`), and seeds 6
+`inventory.stock_balance`) and `procurement.purchase_receipt`, extend
+`document_sequence` with `purchase_receipt` (`PR-YYYY-NNNNNN`), seed 6
 organization-scoped capabilities (`procurement:purchase_receipts.{read,create,
-update,post,cancel,reverse}`; registry total 125). After
+update,post,cancel,reverse}`; registry total 125), enforce one active receipt
+per gate entry (0042), and add destination/branch and owner/custody database
+guards (0043). After
 `python -m alembic upgrade head`, re-run the least-privilege role provisioning
 and org-admin bootstrap so the runtime role and org_admin attach the new
 inventory/receipt capabilities.
@@ -509,9 +511,12 @@ inventory/receipt capabilities.
    the original receipt/lot/movement history. Reversal is refused if stock is
    unavailable or reserved.
 7. `GET /api/v1/procurement/purchase-receipts` and `.../{id}` provide bounded
-   filtered receipt queries and traceability links. Contract/PO line responses
-   expose `received_quantity_kg` and `remaining_receivable_quantity_kg` computed
-   from posted receipts.
+   filtered receipt queries (including lot/inventory movement/transaction
+   reverse filters) and traceability links: detail includes `lot_code`,
+   `inventory_movements`, and computed source-evidence validity fields.
+   Contract/PO line responses expose `received_quantity_kg` and
+   `remaining_receivable_quantity_kg` computed from posted receipts.
+   Posted receipts block PO/contract cancellation until reversed.
 
 P3.4 stops at receiving: no P3.5 settlement, supplier payment, AP/GL, tax,
 inventory issue/transfer/reservation, production, or sales is implemented.

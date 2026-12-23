@@ -171,8 +171,10 @@ and an acceptance decision, without creating receipts, inventory, or payables.
 
 ## P3.4 paddy receiving and purchase receipts (2026-12-23)
 
-P3.4 is implemented on top of P3.1/P3.2/P3.3 with migration **0041**
-(`0041_procurement_purchase_receiving.py`). It converts eligible procurement
+P3.4 is implemented on top of P3.1/P3.2/P3.3 with migrations **0041-0043**
+(`0041_procurement_purchase_receiving.py`,
+`0042_procurement_receipt_gate_uniqueness.py`,
+`0043_procurement_inventory_consistency_guards.py`). It converts eligible procurement
 commitments, finalized weighbridge evidence, and authoritative accepted quality
 decisions into an immutable purchase receipt and authoritative physical
 inventory movement, preserving quality-adjusted commercial quantity separately.
@@ -202,9 +204,13 @@ inventory movement, preserving quality-adjusted commercial quantity separately.
   concurrency tests cover concurrent post, idempotent retry, concurrent create,
   last-remaining commitment consumption, concurrent reversal, and post-vs-ticket
   void. Rollback tests cover post-audit and reverse-audit failure boundaries.
-- **Verification status:** IMPLEMENTED locally; PostgreSQL integration,
-  concurrency, migration, least-privilege, and CI evidence pending. Do not treat
-  as CI-green or independently accepted until CI runs and evidence is recorded.
+- **Verification remediation (2026-12-23):** active receipt per gate (0042),
+  destination/branch and owner/custody DB guards (0043), gate product
+  revalidation, draft date contract-window validation, commitment cancellation
+  guards, receipt lot/movement trace + reverse filters, computed source-evidence
+  validity, inventory ledger verify/rebuild services, and expanded
+  integration/concurrency tests added. **CI status: pending this remediation
+  run; record exact run/commit evidence before marking verified.**
 - Documented boundaries: inventory is the minimal receiving/reversal subset only
   (no issues/transfers/reservations/counts/adjustments/production/valuation);
   partial receipt of one physical load is unsupported; PO line limit is strict
