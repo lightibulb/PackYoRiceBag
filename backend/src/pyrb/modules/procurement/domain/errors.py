@@ -797,3 +797,144 @@ class ReceiptReversalNotAllowedError(AppError):
         "The posted receipt cannot be reversed because its inventory is no longer "
         "available or is reserved by downstream stock activity."
     )
+
+
+# --- P3.5: procurement reconciliation and settlement preparation ---
+
+
+class ReconciliationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.reconciliation_not_found"
+    title = "Reconciliation Not Found"
+    safe_detail = "The procurement reconciliation does not exist in this organization."
+
+
+class ReconciliationDiscrepancyNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.reconciliation_discrepancy_not_found"
+    title = "Reconciliation Discrepancy Not Found"
+    safe_detail = "The reconciliation discrepancy does not exist in this organization."
+
+
+class SettlementPreparationNotFoundError(AppError):
+    status_code = 404
+    code = "procurement.settlement_preparation_not_found"
+    title = "Settlement Preparation Not Found"
+    safe_detail = "The settlement preparation record does not exist in this organization."
+
+
+class ReconciliationInvalidError(AppError):
+    status_code = 422
+    code = "procurement.reconciliation_invalid"
+    title = "Invalid Reconciliation"
+    safe_detail = "The reconciliation fields or target scope do not satisfy validation rules."
+
+
+class ReconciliationCommitmentNotEligibleError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_commitment_not_eligible"
+    title = "Commitment Not Eligible For Reconciliation"
+    safe_detail = (
+        "The procurement commitment status, branch, supplier, or currency is not "
+        "eligible for reconciliation."
+    )
+
+
+class ReconciliationNoPostedReceiptsError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_no_posted_receipts"
+    title = "No Posted Receipts"
+    safe_detail = "The commitment scope has no eligible posted purchase receipts."
+
+
+class ReconciliationNotEditableError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_not_editable"
+    title = "Reconciliation Not Editable"
+    safe_detail = "The reconciliation cannot be modified in its current lifecycle state."
+
+
+class ReconciliationNotCalculatedError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_not_calculated"
+    title = "Reconciliation Not Calculated"
+    safe_detail = "The reconciliation has no calculation snapshot available."
+
+
+class ReconciliationStaleError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_stale"
+    title = "Reconciliation Stale"
+    safe_detail = "Source evidence changed after this calculation; recalculate before approval."
+
+
+class ReconciliationPricingInvalidError(AppError):
+    status_code = 422
+    code = "procurement.reconciliation_invalid_pricing"
+    title = "Invalid Reconciliation Pricing"
+    safe_detail = (
+        "The procurement line pricing terms, currency, or unit conversion cannot "
+        "produce a valid payable amount."
+    )
+
+
+class ReconciliationCalculationInvalidError(AppError):
+    status_code = 422
+    code = "procurement.reconciliation_calculation_invalid"
+    title = "Invalid Reconciliation Calculation"
+    safe_detail = "The source evidence cannot be reconciled without violating quantity invariants."
+
+
+class UnresolvedBlockingDiscrepancyError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_unresolved_discrepancy"
+    title = "Unresolved Blocking Discrepancy"
+    safe_detail = "Blocking reconciliation discrepancies must be resolved before approval."
+
+
+class DiscrepancyAlreadyResolvedError(AppError):
+    status_code = 409
+    code = "procurement.discrepancy_already_resolved"
+    title = "Discrepancy Already Resolved"
+    safe_detail = "The reconciliation discrepancy is no longer open."
+
+
+class DiscrepancyNotResolvableError(AppError):
+    status_code = 409
+    code = "procurement.discrepancy_not_resolvable"
+    title = "Discrepancy Not Resolvable"
+    safe_detail = (
+        "Only open discrepancies on the current calculation of a calculated "
+        "reconciliation can be resolved."
+    )
+
+
+class SettlementReconciliationNotApprovedError(AppError):
+    status_code = 409
+    code = "procurement.settlement_reconciliation_not_approved"
+    title = "Reconciliation Not Approved"
+    safe_detail = "Settlement preparation requires an approved reconciliation snapshot."
+
+
+class DuplicateSettlementPreparationError(AppError):
+    status_code = 409
+    code = "procurement.duplicate_settlement_preparation"
+    title = "Duplicate Settlement Preparation"
+    safe_detail = (
+        "An active settlement preparation already exists for this reconciliation "
+        "scope; cancel it before preparing another."
+    )
+
+
+class SettlementPreparationNotCancellableError(AppError):
+    status_code = 409
+    code = "procurement.settlement_preparation_not_cancellable"
+    title = "Settlement Preparation Not Cancellable"
+    safe_detail = "Only an active prepared settlement record can be cancelled."
+
+
+class ReconciliationSupersedeNotAllowedError(AppError):
+    status_code = 409
+    code = "procurement.reconciliation_supersede_not_allowed"
+    title = "Reconciliation Supersede Not Allowed"
+    safe_detail = "Only an approved reconciliation can be superseded."
