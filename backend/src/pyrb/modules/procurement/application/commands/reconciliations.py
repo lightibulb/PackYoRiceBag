@@ -1363,9 +1363,6 @@ def handle_approve_reconciliation(
     calculation = calc_repo.latest_for_reconciliation(org_id, reconciliation.id)
     if calculation is None:
         raise ReconciliationNotCalculatedError()
-    disc_repo = ReconciliationDiscrepancyRepository(session)
-    if disc_repo.open_blocking_count(org_id, calculation.id) > 0:
-        raise UnresolvedBlockingDiscrepancyError()
     try:
         current_result, _ = _load_and_calculate(
             session,
@@ -1381,6 +1378,9 @@ def handle_approve_reconciliation(
         raise ReconciliationStaleError() from exc
     if current_result.source_fingerprint != calculation.source_fingerprint:
         raise ReconciliationStaleError()
+    disc_repo = ReconciliationDiscrepancyRepository(session)
+    if disc_repo.open_blocking_count(org_id, calculation.id) > 0:
+        raise UnresolvedBlockingDiscrepancyError()
     now = datetime.now(UTC)
     reconciliation.status = RECONCILIATION_STATUS_APPROVED
     reconciliation.approved_calculation_id = calculation.id
