@@ -1398,3 +1398,105 @@ authorized.
   recorded in the remediation matrix above. P3.4 is CI-GREEN after verification
   remediation; independent owner review/acceptance remains pending (not
   self-claimed).
+
+---
+
+## P3.5 Procurement Reconciliation & Settlement Preparation (2026-12-23)
+
+Implementation and verification against the updated `PROMPT.md`. Proposed
+design/fixes are recorded before implementation; status updated as each step is
+verified and committed. P3.5 stays in the existing `procurement` module/schema
+with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
+
+### Reconnaissance findings (source-of-truth state)
+
+- P3.1 owns contract/PO pricing snapshots (`unit_price`, `price_basis_quantity`,
+  `price_basis_unit_factor_snapshot`, `unit_factor_snapshot`, currency) and
+  contract revisions. Contract lines may be amended (allocation advisory lock
+  then contract row); PO lines are fixed after draft. Approved contract/PO
+  statuses and linked-commitment consistency are enforced by P3.1.
+- P3.2 finalized tickets own canonical KG net load. P3.3 authoritative
+  accepted/conditionally-accepted decisions own the pinned quality-adjusted
+  commercial quantity and deduction lines. P3.3 creates no payable.
+- P3.4 posted receipts own authoritative receiving: `physical_quantity =
+  inventory_quantity` and separate `quality_adjusted_quantity`, with pinned
+  `quality_snapshot` (decision, evaluation, specification, deduction lines).
+  Posted receipts are immutable; reversal/void/supersession are invalidation
+  evidence. Draft/cancelled/reversed receipts are not completed receiving.
+- Existing infrastructure: org-scoped IAM permissions, same-transaction
+  `audit.event` with central catalogue, `procurement.idempotency_record`,
+  `procurement.document_sequence`, RFC 9457 `procurement.*` coded errors,
+  composite org/branch FKs, and PostgreSQL real-DB integration/concurrency CI.
+
+### P3.5 design decisions (bounded; no invented commercial policy)
+
+- **Granularity:** one reconciliation targets exactly one commitment scope:
+  a purchase order (`scope_type='purchase_order'`), or a contract only for
+  direct contract receipts with no PO (`scope_type='contract'`,
+  `purchase_order_id IS NULL`). A receipt with a PO belongs to that PO scope;
+  a receipt with contract and no PO belongs to its contract scope. This avoids
+  overlapping payable scopes. Contract-level and supplier-level summaries are
+  read-only drill-down projections; they never create duplicate obligations.
+- **Lifecycle:** `draft -> calculated -> approved`; `draft/calculated ->
+  cancelled`; `approved -> superseded` (explicit operation creating a linked
+  new draft). Approved snapshots are immutable; calculations are append-only
+  snapshots with version numbers. Source evidence change before approval is
+  detected by a canonical source fingerprint and blocks approval as stale.
+- **Quantity semantics (all canonical KG separately preserved):** contracted
+  quantity, allowed quantity (PO strict ordered quantity or contract contracted
+  x snapshot factor x approved P3.1 tolerance), weighed ticket quantity,
+  inspected quantity, accepted physical quantity, posted inventory quantity,
+  commercial payable quantity (approved P3.3 quality-adjusted quantity exactly
+  once), quality deduction quantity, remaining contractual quantity,
+  outstanding quantity, over-received quantity, reversed receipt quantity.
+  Inventory and physical quantities are never rewritten.
+- **Pricing:** reuse the P3.1 line pricing model (`quantity * unit_factor /
+  price_basis_unit_factor / price_basis_quantity * unit_price`, Decimal context
+  28, one final `ROUND_HALF_EVEN` money quantization at scale 2). Applied price
+  is the PO line when linked, else the contract line. If both lines exist and
+  differ in price basis/price, surface a blocking `contract_price_mismatch`
+  discrepancy rather than guessing. Non-mass dimensions fail closed.
+- **Quality:** use the posted receipt's pinned P3.3 `quality_adjusted_quantity`
+  and deduction snapshot exactly once; never re-run quality formulas. Later
+  ticket void/decision supersession is surfaced as a blocking source-evidence
+  discrepancy; posted receipt history is untouched.
+- **Discrepancies:** immutable calculation evidence with status
+  `open`/`resolved`/`superseded`; resolution requires reason, actor, timestamp,
+  optional evidence reference, preserves severity/history, and cannot alter
+  source evidence. Blocking categories (over-receipt beyond allowed tolerance,
+  contract price mismatch, invalid/inconsistent source/quality/receipt evidence,
+  supplier/currency/product mismatch, invalid unit conversion, missing pricing)
+  prevent approval and settlement preparation. Warning categories (under-receipt,
+  over-receipt within approved tolerance) remain visible. Recalculation
+  supersedes prior open discrepancies and preserves prior snapshots.
+- **Settlement preparation:** proposed payable obligation only, linked to an
+  approved reconciliation snapshot; statuses `prepared`/`cancelled`; explicit
+  cancellation requires reason (no silent mutation on supersession); idempotent
+  preparation and one active prepared record per reconciliation/calculation;
+  cross-reconciliation active obligation for the same scope is blocked until
+  explicitly cancelled. No payment/paid/settled status exists.
+- **Concurrency:** calculation/approval lock reconciliation, then relevant
+  receipts (ordered), upstream gate/ticket/inspection/decision rows, commitment,
+  contract allocation advisory lock and contract row — matching P3.4 order to
+  avoid deadlocks. Discrepancy resolution locks discrepancy row; settlement
+  preparation locks reconciliation plus scope advisory lock.
+- **Authorization:** new org-scoped capabilities for reconciliation read/create/
+  calculate/resolve/approve/cancel/supersede and settlement preparation
+  read/prepare/cancel; reuse existing P3.1–P3.4 capabilities. Tenant scoping and
+  actor identity come from auth context; no separation-of-duties rule exists in
+  P1.2, so none is invented.
+- **Taxes/AP/GL:** no tax rates, withholding, payments, supplier balance, AP
+  ledger, or accounting postings are invented. Supplier summaries explicitly
+  report actual payments as not implemented.
+
+### Proposed P3.5 implementation sequence
+
+| ID | Work item | Verification | Status |
+|---|---|---|---|
+| P3.5-01 | Reconnaissance, design decisions, proposed plan recorded | Git/docs check | PENDING |
+| P3.5-02 | P3.5 domain rules/errors/calculation engine + unit tests | Unit tests, ruff, mypy | PENDING |
+| P3.5-03 | P3.5 ORM models + migration 0044 (tables/constraints/indexes/guards/permissions/document types) + schema parity/head pins | Migration shape, parity, unit/architecture | PENDING |
+| P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Unit/integration compile + static | PENDING |
+| P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | OpenAPI/architecture/route auth | PENDING |
+| P3.5-06 | Real-PostgreSQL integration + concurrency + rollback + auth/tenant tests | CI PostgreSQL 17 / Python 3.12,3.14 | PENDING |
+| P3.5-07 | Docs/README/handoff + CI verification + evidence recorded | Authorized CI green + docs tests | PENDING |
