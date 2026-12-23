@@ -1919,6 +1919,8 @@ def test_multiple_lines_products_and_suppliers_are_reconciled_separately(
         purchase_orders.handle_issue_purchase_order(session, context, po_id=po.id)
         multi = {
             "contract_id": contract.id,
+            "contract_line1": line1.id,
+            "contract_line2": line2.id,
             "po_id": po.id,
             "po_line1": po_line1.id,
             "po_line2": po_line2.id,
@@ -1971,8 +1973,52 @@ def test_multiple_lines_products_and_suppliers_are_reconciled_separately(
     assert amounts[str(seed["product_id"])] == Decimal("1000000.00")
     assert amounts[str(seed["other_product_id"])] == Decimal("1000000.00")
     assert Decimal(body["calculation"]["proposed_payable_amount"]) == Decimal("2000000.00")
+    draft_contract = admin.get(
+        f"/api/v1/procurement/contracts/{multi['contract_id']}/reconciliation-summary",
+        params=_params(seed),
+    )
+    assert draft_contract.status_code == 200, draft_contract.text
+    contract_body = draft_contract.json()
+    assert contract_body["draft_reconciliation_count"] == 1
+    assert Decimal(contract_body["draft_reconciliation_amount"]) == Decimal("2000000.00")
+    assert contract_body["approved_reconciliation_count"] == 0
+    assert Decimal(contract_body["approved_reconciliation_amount"]) == Decimal("0.00")
+    assert contract_body["actual_payments_amount"] is None
+    assert contract_body["actual_payments_status"] == "not_implemented"
+    assert len(contract_body["lines"]) == 2
+    contract_lines_by_id = {line["contract_line_id"]: line for line in contract_body["lines"]}
+    line_a = contract_lines_by_id[str(multi["contract_line1"])]
+    line_b = contract_lines_by_id[str(multi["contract_line2"])]
+    assert Decimal(line_a["contracted_quantity_kg"]) == Decimal("10000")
+    assert Decimal(line_a["posted_inventory_quantity_kg"]) == Decimal("10000")
+    assert Decimal(line_a["commercial_payable_quantity_kg"]) == Decimal("10000")
+    assert Decimal(line_a["remaining_contractual_quantity_kg"]) == Decimal("0")
+    assert Decimal(line_a["outstanding_quantity_kg"]) == Decimal("0")
+    assert Decimal(line_a["over_received_quantity_kg"]) == Decimal("0")
+    assert Decimal(line_a["proposed_payable_amount"]) == Decimal("1000000.00")
+    assert Decimal(line_b["contracted_quantity_kg"]) == Decimal("5000")
+    assert Decimal(line_b["posted_inventory_quantity_kg"]) == Decimal("5000")
+    assert Decimal(line_b["proposed_payable_amount"]) == Decimal("1000000.00")
+    assert line_a["reconciliation_ids"] == [rec_id]
+    assert contract_body["discrepancies"]["total_count"] == 0
+    assert contract_body["settlement_preparation_ids"] == []
     assert _approve(admin, seed, rec_id).status_code == 200
     assert _prepare(admin, seed, rec_id).status_code == 201
+    approved_contract = admin.get(
+        f"/api/v1/procurement/contracts/{multi['contract_id']}/reconciliation-summary",
+        params=_params(seed),
+    ).json()
+    assert approved_contract["approved_reconciliation_count"] == 1
+    assert Decimal(approved_contract["approved_reconciliation_amount"]) == Decimal("2000000.00")
+    assert approved_contract["draft_reconciliation_count"] == 0
+    assert approved_contract["prepared_settlement_count"] == 1
+    assert Decimal(approved_contract["prepared_settlement_amount"]) == Decimal("1000000.00")
+    assert len(approved_contract["settlement_preparation_ids"]) == 1
+    assert approved_contract["reconciliations"][0]["reconciliation_id"] == rec_id
+    assert (
+        approved_contract["reconciliations"][0]["settlement_preparation_ids"]
+        == approved_contract["settlement_preparation_ids"]
+    )
     first_summary = admin.get(
         f"/api/v1/procurement/suppliers/{seed['supplier_id']}/reconciliation-summary",
         params=_params(seed),
@@ -2007,6 +2053,19 @@ def test_multiple_lines_products_and_suppliers_are_reconciled_separately(
     other_rec = _create_reconciliation(admin, seed, po_id=other_ids["po_id"]).json()
     assert _calculate(admin, seed, other_rec["id"]).status_code == 200
     assert _approve(admin, seed, other_rec["id"]).status_code == 200
+    other_contract = admin.get(
+        f"/api/v1/procurement/contracts/{other_ids['contract_id']}/reconciliation-summary",
+        params=_params(seed),
+    )
+    assert other_contract.status_code == 200, other_contract.text
+    other_contract_body = other_contract.json()
+    assert Decimal(other_contract_body["approved_reconciliation_amount"]) == Decimal("500000.00")
+    assert Decimal(other_contract_body["lines"][0]["posted_inventory_quantity_kg"]) == Decimal(
+        "10000"
+    )
+    assert Decimal(other_contract_body["lines"][0]["proposed_payable_amount"]) == Decimal(
+        "500000.00"
+    )
     first_after = admin.get(
         f"/api/v1/procurement/suppliers/{seed['supplier_id']}/reconciliation-summary",
         params=_params(seed),
@@ -2162,6 +2221,13 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     assert (
         other.get(
             summary_url,
+            params={"org_id": str(seed["other_org_id"])},
+        ).status_code
+        == 404
+    )
+    assert (
+        other.get(
+            f"/api/v1/procurement/contracts/{ids['contract_id']}/reconciliation-summary",
             params={"org_id": str(seed["other_org_id"])},
         ).status_code
         == 404

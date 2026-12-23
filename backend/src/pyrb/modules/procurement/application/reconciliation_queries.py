@@ -12,6 +12,10 @@ from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.mdm import get_party
 from pyrb.modules.procurement.application.dto import (
+    ContractReconciliationDiscrepancySummaryView,
+    ContractReconciliationItemView,
+    ContractReconciliationLineSummaryView,
+    ContractReconciliationSummaryView,
     ReconciliationAdjustmentView,
     ReconciliationBreakdownView,
     ReconciliationCalculationView,
@@ -29,12 +33,14 @@ from pyrb.modules.procurement.application.dto import (
     SupplierSettlementPreparationItemView,
 )
 from pyrb.modules.procurement.domain.errors import (
+    ContractNotFoundError,
     ProcurementInvalidError,
     ReconciliationNotCalculatedError,
     ReconciliationNotFoundError,
     ReconciliationSupplierNotFoundError,
     SettlementPreparationNotFoundError,
 )
+from pyrb.modules.procurement.domain.receipt_rules import allowed_commitment_kg
 from pyrb.modules.procurement.domain.reconciliation_rules import (
     DISCREPANCY_STATUSES,
     RECONCILIATION_STATUS_APPROVED,
@@ -63,6 +69,10 @@ from pyrb.modules.procurement.infrastructure.reconciliation_repositories import 
     ReconciliationReceiptRepository,
     ReconciliationRepository,
     SettlementPreparationRepository,
+)
+from pyrb.modules.procurement.infrastructure.repositories import (
+    ContractLineRepository,
+    ContractRepository,
 )
 
 _ACTUAL_PAYMENTS_STATUS = "not_implemented"
@@ -544,6 +554,341 @@ def list_settlement_preparations(
         offset=offset,
     )
     return [settlement_view(row) for row in rows]
+
+
+@dataclass
+class _ContractCurrencyBucket:
+    draft_count: int = 0
+    draft_amount: Decimal = Decimal("0.00")
+    approved_count: int = 0
+    approved_amount: Decimal = Decimal("0.00")
+
+
+@dataclass
+class _ContractLineBucket:
+    contract_line_id: uuid.UUID | None
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    currency: str
+    contracted_quantity: Decimal
+    unit_code_snapshot: str
+    unit_factor_snapshot: Decimal
+    contracted_quantity_kg: Decimal
+    allowed_quantity_kg: Decimal
+    weighed_quantity_kg: Decimal = Decimal("0")
+    inspected_quantity_kg: Decimal = Decimal("0")
+    accepted_physical_quantity_kg: Decimal = Decimal("0")
+    posted_inventory_quantity_kg: Decimal = Decimal("0")
+    commercial_payable_quantity_kg: Decimal = Decimal("0")
+    quality_deduction_quantity_kg: Decimal = Decimal("0")
+    reversed_quantity_kg: Decimal = Decimal("0")
+    gross_commercial_amount: Decimal = Decimal("0.00")
+    approved_adjustment_amount: Decimal = Decimal("0.00")
+    proposed_payable_amount: Decimal = Decimal("0.00")
+    purchase_order_line_ids: set[uuid.UUID] = field(default_factory=set)
+    reconciliation_ids: set[uuid.UUID] = field(default_factory=set)
+    open_blocking_discrepancy_count: int = 0
+    open_warning_discrepancy_count: int = 0
+
+
+def get_contract_reconciliation_summary(
+    session: SASession,
+    contract_id: uuid.UUID,
+    org_id: uuid.UUID,
+) -> ContractReconciliationSummaryView:
+    contract = ContractRepository(session).get_in_org(contract_id, org_id)
+    if contract is None:
+        raise ContractNotFoundError()
+    reconciliations = ReconciliationRepository(session).list_in_org(
+        org_id,
+        contract_id=contract.id,
+        statuses=(
+            RECONCILIATION_STATUS_DRAFT,
+            RECONCILIATION_STATUS_CALCULATED,
+            RECONCILIATION_STATUS_APPROVED,
+        ),
+        limit=_SUMMARY_LIMIT,
+        offset=0,
+    )
+    reconciliations.sort(key=lambda row: (row.reconciliation_number, str(row.id)))
+    calc_repo = ReconciliationCalculationRepository(session)
+    line_repo = ReconciliationLineRepository(session)
+    discrepancy_repo = ReconciliationDiscrepancyRepository(session)
+    settlement_repo = SettlementPreparationRepository(session)
+    active_preparations = settlement_repo.list_in_org(
+        org_id,
+        contract_id=contract.id,
+        statuses=("prepared",),
+        limit=_SUMMARY_LIMIT,
+        offset=0,
+    )
+    preparations_by_reconciliation: dict[uuid.UUID, list[SettlementPreparation]] = defaultdict(list)
+    for preparation in active_preparations:
+        preparations_by_reconciliation[preparation.reconciliation_id].append(preparation)
+
+    contract_lines = ContractLineRepository(session).list_for_contract(contract.id, org_id)
+    contract_line_ids = {line.id for line in contract_lines}
+    buckets: dict[tuple[str, uuid.UUID], _ContractLineBucket] = {}
+    ordered_keys: list[tuple[str, uuid.UUID]] = []
+    for line in contract_lines:
+        key = ("contract_line", line.id)
+        ordered_keys.append(key)
+        contracted_kg = Decimal(line.contracted_quantity) * Decimal(line.unit_factor_snapshot)
+        buckets[key] = _ContractLineBucket(
+            contract_line_id=line.id,
+            product_id=line.product_id,
+            product_variant_id=line.product_variant_id,
+            currency=contract.currency,
+            contracted_quantity=Decimal(line.contracted_quantity),
+            unit_code_snapshot=line.unit_code_snapshot,
+            unit_factor_snapshot=Decimal(line.unit_factor_snapshot),
+            contracted_quantity_kg=contracted_kg,
+            allowed_quantity_kg=allowed_commitment_kg(
+                Decimal(line.contracted_quantity),
+                Decimal(line.unit_factor_snapshot),
+                tolerance_percent=line.quantity_tolerance_percent,
+            ),
+        )
+
+    currency_buckets: dict[str, _ContractCurrencyBucket] = {}
+    reconciliation_items: list[ContractReconciliationItemView] = []
+    discrepancy_counts = {
+        "total": 0,
+        "open": 0,
+        "resolved": 0,
+        "superseded": 0,
+        "open_blocking": 0,
+        "open_warning": 0,
+        "open_info": 0,
+    }
+    prepared_count = 0
+    prepared_amount = Decimal("0.00")
+    preparation_ids: set[uuid.UUID] = set()
+    for preparation in active_preparations:
+        prepared_count += 1
+        prepared_amount += Decimal(preparation.proposed_payable_amount)
+        preparation_ids.add(preparation.id)
+
+    for reconciliation in reconciliations:
+        calc = None
+        if (
+            reconciliation.status == RECONCILIATION_STATUS_APPROVED
+            and reconciliation.approved_calculation_id is not None
+        ):
+            calc = calc_repo.get_in_org(
+                reconciliation.approved_calculation_id, reconciliation.organization_id
+            )
+        if calc is None:
+            calc = calc_repo.latest_for_reconciliation(
+                reconciliation.organization_id, reconciliation.id
+            )
+        calc_lines = [] if calc is None else line_repo.list_for_calculation(org_id, calc.id)
+        calc_discrepancies = (
+            []
+            if calc is None
+            else discrepancy_repo.list_for_calculation(org_id, calc.id, limit=10000, offset=0)
+        )
+        discrepancies_by_line: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(list)
+        for item in calc_discrepancies:
+            discrepancy_counts["total"] += 1
+            discrepancy_counts[item.status] = int(discrepancy_counts[item.status]) + 1
+            if item.status == "open":
+                discrepancy_counts[f"open_{item.severity}"] = (
+                    int(discrepancy_counts[f"open_{item.severity}"]) + 1
+                )
+            if item.calculation_line_id is not None:
+                discrepancies_by_line[item.calculation_line_id].append(item)
+        gross = sum(
+            (Decimal(line.gross_commercial_amount) for line in calc_lines),
+            Decimal("0.00"),
+        )
+        adjustment = sum(
+            (Decimal(line.approved_adjustment_amount) for line in calc_lines),
+            Decimal("0.00"),
+        )
+        payable = sum(
+            (Decimal(line.proposed_payable_amount) for line in calc_lines),
+            Decimal("0.00"),
+        )
+        accepted = sum(
+            (Decimal(line.accepted_physical_quantity_kg) for line in calc_lines),
+            Decimal("0"),
+        )
+        inventory = sum(
+            (Decimal(line.posted_inventory_quantity_kg) for line in calc_lines),
+            Decimal("0"),
+        )
+        commercial = sum(
+            (Decimal(line.commercial_payable_quantity_kg) for line in calc_lines),
+            Decimal("0"),
+        )
+        for calc_line in calc_lines:
+            if calc_line.contract_line_id in contract_line_ids:
+                key = ("contract_line", calc_line.contract_line_id)
+            elif calc_line.purchase_order_line_id is not None:
+                key = ("purchase_order_line", calc_line.purchase_order_line_id)
+            else:
+                key = ("snapshot_line", calc_line.id)
+            if key not in buckets:
+                buckets[key] = _ContractLineBucket(
+                    contract_line_id=None,
+                    product_id=calc_line.product_id,
+                    product_variant_id=calc_line.product_variant_id,
+                    currency=calc_line.currency,
+                    contracted_quantity=Decimal(calc_line.contracted_quantity),
+                    unit_code_snapshot=calc_line.unit_code_snapshot,
+                    unit_factor_snapshot=Decimal(calc_line.unit_factor_snapshot),
+                    contracted_quantity_kg=Decimal(calc_line.contracted_quantity_kg),
+                    allowed_quantity_kg=Decimal(calc_line.allowed_quantity_kg),
+                )
+                ordered_keys.append(key)
+            bucket = buckets[key]
+            bucket.weighed_quantity_kg += Decimal(calc_line.weighed_quantity_kg)
+            bucket.inspected_quantity_kg += Decimal(calc_line.inspected_quantity_kg)
+            bucket.accepted_physical_quantity_kg += Decimal(calc_line.accepted_physical_quantity_kg)
+            bucket.posted_inventory_quantity_kg += Decimal(calc_line.posted_inventory_quantity_kg)
+            bucket.commercial_payable_quantity_kg += Decimal(
+                calc_line.commercial_payable_quantity_kg
+            )
+            bucket.quality_deduction_quantity_kg += Decimal(calc_line.quality_deduction_quantity_kg)
+            bucket.reversed_quantity_kg += Decimal(calc_line.reversed_quantity_kg)
+            bucket.gross_commercial_amount += Decimal(calc_line.gross_commercial_amount)
+            bucket.approved_adjustment_amount += Decimal(calc_line.approved_adjustment_amount)
+            bucket.proposed_payable_amount += Decimal(calc_line.proposed_payable_amount)
+            bucket.reconciliation_ids.add(reconciliation.id)
+            if calc_line.purchase_order_line_id is not None:
+                bucket.purchase_order_line_ids.add(calc_line.purchase_order_line_id)
+            for discrepancy in discrepancies_by_line.get(calc_line.id, []):
+                if discrepancy.status == "open":
+                    if discrepancy.severity == "blocking":
+                        bucket.open_blocking_discrepancy_count += 1
+                    elif discrepancy.severity == "warning":
+                        bucket.open_warning_discrepancy_count += 1
+        currency_bucket = currency_buckets.setdefault(
+            reconciliation.currency, _ContractCurrencyBucket()
+        )
+        if reconciliation.status == RECONCILIATION_STATUS_APPROVED:
+            currency_bucket.approved_count += 1
+            currency_bucket.approved_amount += payable
+        else:
+            currency_bucket.draft_count += 1
+            currency_bucket.draft_amount += payable
+        open_blocking = sum(
+            1
+            for item in calc_discrepancies
+            if item.status == "open" and item.severity == "blocking"
+        )
+        open_warning = sum(
+            1 for item in calc_discrepancies if item.status == "open" and item.severity == "warning"
+        )
+        prep_ids = tuple(
+            sorted(prep.id for prep in preparations_by_reconciliation.get(reconciliation.id, []))
+        )
+        reconciliation_items.append(
+            ContractReconciliationItemView(
+                reconciliation_id=reconciliation.id,
+                reconciliation_number=reconciliation.reconciliation_number,
+                status=reconciliation.status,
+                scope_type=reconciliation.scope_type,
+                purchase_order_id=reconciliation.purchase_order_id,
+                calculation_id=None if calc is None else calc.id,
+                calculation_version=None if calc is None else calc.version_no,
+                currency=reconciliation.currency,
+                gross_commercial_amount=gross,
+                approved_adjustment_amount=adjustment,
+                proposed_payable_amount=payable,
+                accepted_physical_quantity_kg=accepted,
+                posted_inventory_quantity_kg=inventory,
+                commercial_payable_quantity_kg=commercial,
+                open_blocking_discrepancy_count=open_blocking,
+                open_warning_discrepancy_count=open_warning,
+                approved_at=reconciliation.approved_at,
+                settlement_preparation_ids=prep_ids,
+            )
+        )
+
+    line_views: list[ContractReconciliationLineSummaryView] = []
+    for key in ordered_keys:
+        bucket = buckets[key]
+        received = bucket.posted_inventory_quantity_kg
+        remaining = bucket.allowed_quantity_kg - received
+        if remaining < 0:
+            remaining = Decimal("0")
+        outstanding = bucket.contracted_quantity_kg - received
+        if outstanding < 0:
+            outstanding = Decimal("0")
+        over_received = received - bucket.contracted_quantity_kg
+        if over_received < 0:
+            over_received = Decimal("0")
+        line_views.append(
+            ContractReconciliationLineSummaryView(
+                contract_line_id=bucket.contract_line_id,
+                purchase_order_line_ids=tuple(sorted(bucket.purchase_order_line_ids)),
+                product_id=bucket.product_id,
+                product_variant_id=bucket.product_variant_id,
+                currency=bucket.currency,
+                contracted_quantity=bucket.contracted_quantity,
+                unit_code_snapshot=bucket.unit_code_snapshot,
+                unit_factor_snapshot=bucket.unit_factor_snapshot,
+                contracted_quantity_kg=bucket.contracted_quantity_kg,
+                allowed_quantity_kg=bucket.allowed_quantity_kg,
+                weighed_quantity_kg=bucket.weighed_quantity_kg,
+                inspected_quantity_kg=bucket.inspected_quantity_kg,
+                accepted_physical_quantity_kg=bucket.accepted_physical_quantity_kg,
+                posted_inventory_quantity_kg=bucket.posted_inventory_quantity_kg,
+                commercial_payable_quantity_kg=bucket.commercial_payable_quantity_kg,
+                quality_deduction_quantity_kg=bucket.quality_deduction_quantity_kg,
+                remaining_contractual_quantity_kg=remaining,
+                outstanding_quantity_kg=outstanding,
+                over_received_quantity_kg=over_received,
+                reversed_quantity_kg=bucket.reversed_quantity_kg,
+                gross_commercial_amount=bucket.gross_commercial_amount,
+                approved_adjustment_amount=bucket.approved_adjustment_amount,
+                proposed_payable_amount=bucket.proposed_payable_amount,
+                reconciliation_ids=tuple(sorted(bucket.reconciliation_ids)),
+                open_blocking_discrepancy_count=bucket.open_blocking_discrepancy_count,
+                open_warning_discrepancy_count=bucket.open_warning_discrepancy_count,
+            )
+        )
+    currency_values = currency_buckets.get(contract.currency)
+    if currency_values is None:
+        draft_count = 0
+        draft_amount = Decimal("0.00")
+        approved_count = 0
+        approved_amount = Decimal("0.00")
+    else:
+        draft_count = currency_values.draft_count
+        draft_amount = currency_values.draft_amount
+        approved_count = currency_values.approved_count
+        approved_amount = currency_values.approved_amount
+    return ContractReconciliationSummaryView(
+        contract_id=contract.id,
+        contract_number=contract.contract_number,
+        branch_id=contract.branch_id,
+        supplier_party_id=contract.supplier_party_id,
+        currency=contract.currency,
+        status=contract.status,
+        draft_reconciliation_count=draft_count,
+        draft_reconciliation_amount=draft_amount,
+        approved_reconciliation_count=approved_count,
+        approved_reconciliation_amount=approved_amount,
+        prepared_settlement_count=prepared_count,
+        prepared_settlement_amount=prepared_amount,
+        actual_payments_amount=None,
+        actual_payments_status=_ACTUAL_PAYMENTS_STATUS,
+        lines=tuple(line_views),
+        reconciliations=tuple(reconciliation_items),
+        discrepancies=ContractReconciliationDiscrepancySummaryView(
+            total_count=int(discrepancy_counts["total"]),
+            open_count=int(discrepancy_counts["open"]),
+            resolved_count=int(discrepancy_counts["resolved"]),
+            superseded_count=int(discrepancy_counts["superseded"]),
+            open_blocking_count=int(discrepancy_counts["open_blocking"]),
+            open_warning_count=int(discrepancy_counts["open_warning"]),
+            open_info_count=int(discrepancy_counts["open_info"]),
+        ),
+        settlement_preparation_ids=tuple(sorted(preparation_ids)),
+    )
 
 
 def _reconciliation_calculation_amount(

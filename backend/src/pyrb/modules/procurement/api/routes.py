@@ -201,6 +201,50 @@ def _supplier_summary_response(
     )
 
 
+def _contract_reconciliation_summary_response(
+    view: reconciliation_queries.ContractReconciliationSummaryView,
+) -> schemas.ContractReconciliationSummaryResponse:
+    return schemas.ContractReconciliationSummaryResponse(
+        contract_id=view.contract_id,
+        contract_number=view.contract_number,
+        branch_id=view.branch_id,
+        supplier_party_id=view.supplier_party_id,
+        currency=view.currency,
+        status=view.status,
+        draft_reconciliation_count=view.draft_reconciliation_count,
+        draft_reconciliation_amount=view.draft_reconciliation_amount,
+        approved_reconciliation_count=view.approved_reconciliation_count,
+        approved_reconciliation_amount=view.approved_reconciliation_amount,
+        prepared_settlement_count=view.prepared_settlement_count,
+        prepared_settlement_amount=view.prepared_settlement_amount,
+        actual_payments_amount=view.actual_payments_amount,
+        actual_payments_status=view.actual_payments_status,
+        lines=[
+            schemas.ContractReconciliationLineSummaryResponse(
+                **{
+                    **item.__dict__,
+                    "purchase_order_line_ids": list(item.purchase_order_line_ids),
+                    "reconciliation_ids": list(item.reconciliation_ids),
+                }
+            )
+            for item in view.lines
+        ],
+        reconciliations=[
+            schemas.ContractReconciliationItemResponse(
+                **{
+                    **item.__dict__,
+                    "settlement_preparation_ids": list(item.settlement_preparation_ids),
+                }
+            )
+            for item in view.reconciliations
+        ],
+        discrepancies=schemas.ContractReconciliationDiscrepancySummaryResponse(
+            **view.discrepancies.__dict__
+        ),
+        settlement_preparation_ids=list(view.settlement_preparation_ids),
+    )
+
+
 # --- Contracts -------------------------------------------------------------
 
 
@@ -3216,3 +3260,26 @@ def get_supplier_reconciliation_summary(
         branch_id=branch_id,
     )
     return _supplier_summary_response(view)
+
+
+@router.get(
+    "/contracts/{contract_id}/reconciliation-summary",
+    response_model=schemas.ContractReconciliationSummaryResponse,
+)
+def get_contract_reconciliation_summary(
+    contract_id: uuid.UUID,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(
+            require_any_permission(
+                perms.RECONCILIATIONS_READ,
+                perms.SETTLEMENT_PREPARATIONS_READ,
+            )
+        ),
+    ],
+) -> schemas.ContractReconciliationSummaryResponse:
+    view = reconciliation_queries.get_contract_reconciliation_summary(
+        session, contract_id, context.org_id
+    )
+    return _contract_reconciliation_summary_response(view)

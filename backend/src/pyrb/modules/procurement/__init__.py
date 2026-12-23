@@ -1092,6 +1092,26 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.procurement.application.dto",
         "ReconciliationLineDiscrepancySummaryView",
     ),
+    "ContractReconciliationLineSummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractReconciliationLineSummaryView",
+    ),
+    "ContractReconciliationItemView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractReconciliationItemView",
+    ),
+    "ContractReconciliationDiscrepancySummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractReconciliationDiscrepancySummaryView",
+    ),
+    "ContractReconciliationSummaryView": (
+        "pyrb.modules.procurement.application.dto",
+        "ContractReconciliationSummaryView",
+    ),
+    "get_contract_reconciliation_summary": (
+        "pyrb.modules.procurement.application.reconciliation_queries",
+        "get_contract_reconciliation_summary",
+    ),
 }
 
 __all__ = [
@@ -1125,6 +1145,10 @@ __all__ = [
     "ContractInUseError",
     "ContractLineView",
     "ContractNotFoundError",
+    "ContractReconciliationDiscrepancySummaryView",
+    "ContractReconciliationItemView",
+    "ContractReconciliationLineSummaryView",
+    "ContractReconciliationSummaryView",
     "ContractView",
     "DeductionExceedsBasisError",
     "DeductionPolicyInUseError",
@@ -1268,6 +1292,7 @@ __all__ = [
     "contract_view",
     "get_contract",
     "get_contract_detail",
+    "get_contract_reconciliation_summary",
     "get_current_evaluation",
     "get_decision",
     "get_evaluation",

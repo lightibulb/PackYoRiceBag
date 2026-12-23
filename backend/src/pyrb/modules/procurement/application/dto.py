@@ -921,3 +921,88 @@ class SupplierReconciliationSummaryView:
     settlement_preparations: tuple[SupplierSettlementPreparationItemView, ...]
     actual_payments_amount: None
     actual_payments_status: str
+
+
+@dataclass(frozen=True)
+class ContractReconciliationLineSummaryView:
+    contract_line_id: uuid.UUID | None
+    purchase_order_line_ids: tuple[uuid.UUID, ...]
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    currency: str
+    contracted_quantity: Decimal
+    unit_code_snapshot: str
+    unit_factor_snapshot: Decimal
+    contracted_quantity_kg: Decimal
+    allowed_quantity_kg: Decimal
+    weighed_quantity_kg: Decimal
+    inspected_quantity_kg: Decimal
+    accepted_physical_quantity_kg: Decimal
+    posted_inventory_quantity_kg: Decimal
+    commercial_payable_quantity_kg: Decimal
+    quality_deduction_quantity_kg: Decimal
+    remaining_contractual_quantity_kg: Decimal
+    outstanding_quantity_kg: Decimal
+    over_received_quantity_kg: Decimal
+    reversed_quantity_kg: Decimal
+    gross_commercial_amount: Decimal
+    approved_adjustment_amount: Decimal
+    proposed_payable_amount: Decimal
+    reconciliation_ids: tuple[uuid.UUID, ...]
+    open_blocking_discrepancy_count: int
+    open_warning_discrepancy_count: int
+
+
+@dataclass(frozen=True)
+class ContractReconciliationItemView:
+    reconciliation_id: uuid.UUID
+    reconciliation_number: str
+    status: str
+    scope_type: str
+    purchase_order_id: uuid.UUID | None
+    calculation_id: uuid.UUID | None
+    calculation_version: int | None
+    currency: str
+    gross_commercial_amount: Decimal
+    approved_adjustment_amount: Decimal
+    proposed_payable_amount: Decimal
+    accepted_physical_quantity_kg: Decimal
+    posted_inventory_quantity_kg: Decimal
+    commercial_payable_quantity_kg: Decimal
+    open_blocking_discrepancy_count: int
+    open_warning_discrepancy_count: int
+    approved_at: datetime | None
+    settlement_preparation_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True)
+class ContractReconciliationDiscrepancySummaryView:
+    total_count: int
+    open_count: int
+    resolved_count: int
+    superseded_count: int
+    open_blocking_count: int
+    open_warning_count: int
+    open_info_count: int
+
+
+@dataclass(frozen=True)
+class ContractReconciliationSummaryView:
+    contract_id: uuid.UUID
+    contract_number: str
+    branch_id: uuid.UUID
+    supplier_party_id: uuid.UUID
+    currency: str
+    status: str
+    draft_reconciliation_count: int
+    draft_reconciliation_amount: Decimal
+    approved_reconciliation_count: int
+    approved_reconciliation_amount: Decimal
+    prepared_settlement_count: int
+    prepared_settlement_amount: Decimal
+    actual_payments_amount: None
+    actual_payments_status: str
+    lines: tuple[ContractReconciliationLineSummaryView, ...]
+    reconciliations: tuple[ContractReconciliationItemView, ...]
+    discrepancies: ContractReconciliationDiscrepancySummaryView
+    settlement_preparation_ids: tuple[uuid.UUID, ...]
