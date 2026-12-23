@@ -1341,8 +1341,9 @@ Implementation sequence status:
 - `c90548b` — docs(remediation): record P3.4 reconnaissance and proposed implementation
 - `848d9b0` — feat(inventory): add minimal P3.4 receiving inventory schema and services
 - `48c310b` — feat(procurement): add P3.4 purchase receipts, posting, reversal, and tests
-- Docs commit containing this handoff will follow; no push was performed
-  (PROMPT.md section 20 prohibits pushing without explicit authorization).
+- `0aefb8c` — docs(remediation): record P3.4 implementation handoff and pending CI evidence
+- `b97db9b` — fix(procurement): keep receipt create idempotency stable for default receipt date
+- No push was performed (PROMPT.md section 20 prohibits pushing without explicit authorization).
 - Current branch `main`; unrelated pre-existing working-tree changes remain
   preserved and uncommitted (`.gate-logs/*`, `.gitignore`, 0030/0031
   migrations, unrelated `scripts/*`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`,
