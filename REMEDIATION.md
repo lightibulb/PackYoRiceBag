@@ -1494,7 +1494,7 @@ with migration `0044`; no payments, AP/GL, journal, tax execution, or Phase 4.
 | ID | Work item | Verification | Status |
 |---|---|---|---|
 | P3.5-01 | Reconnaissance, design decisions, proposed plan recorded | Git/docs check | FIXED `f0509a5` |
-| P3.5-02 | P3.5 domain rules/errors/calculation engine + unit tests | Unit tests, ruff, mypy | PENDING |
+| P3.5-02 | P3.5 domain rules/errors/calculation engine + unit tests | 19 unit tests + ruff + mypy | FIXED `b553867` |
 | P3.5-03 | P3.5 ORM models + migration 0044 (tables/constraints/indexes/guards/permissions/document types) + schema parity/head pins | Migration shape, parity, unit/architecture | PENDING |
 | P3.5-04 | Reconciliation/settlement command handlers + idempotency, locking, audit, stale detection | Unit/integration compile + static | PENDING |
 | P3.5-05 | Queries/DTOs/API schemas/routes + audit catalogue/facade exports | OpenAPI/architecture/route auth | PENDING |
