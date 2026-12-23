@@ -1715,13 +1715,30 @@ def test_receipt_posting_rolls_back_after_inventory_staging_failure(
         assert receipt is not None
         assert receipt.status == "draft"
         assert receipt.lot_id is None
-        assert session.execute(select(func.count()).select_from(InventoryLot)).scalar_one() == 0
-        assert session.execute(select(func.count()).select_from(StockMovement)).scalar_one() == 0
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(InventoryLot)
+                .where(InventoryLot.organization_id == seed["org_id"])
+            ).scalar_one()
+            == 0
+        )
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(StockMovement)
+                .where(StockMovement.organization_id == seed["org_id"])
+            ).scalar_one()
+            == 0
+        )
         assert (
             session.execute(
                 select(func.count())
                 .select_from(AuditEvent)
-                .where(AuditEvent.action == "procurement.purchase_receipt.posted")
+                .where(
+                    AuditEvent.org_id == seed["org_id"],
+                    AuditEvent.action == "procurement.purchase_receipt.posted",
+                )
             ).scalar_one()
             == 0
         )
