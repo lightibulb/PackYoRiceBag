@@ -2487,3 +2487,54 @@ def test_posted_receipt_exposes_later_source_invalidation_without_rewrite(
     assert body["source_ticket_status"] == "voided"
     assert body["quality_decision_authoritative"] is False
     assert len(body["inventory_movements"]) == 1
+
+
+def test_inventory_balance_verification_and_rebuild_from_ledger(db_settings, db_engine) -> None:
+    from pyrb.modules.inventory import rebuild_stock_balances, verify_stock_balances
+
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-RECON",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    posted = _post_receipt(admin, seed, UUID(draft["id"]))
+    assert posted.status_code == 200, posted.text
+    session = seed["factory"]()
+    try:
+        assert verify_stock_balances(session, seed["org_id"]) == []
+        balance = session.execute(
+            select(StockBalance).where(StockBalance.lot_id == UUID(posted.json()["lot_id"]))
+        ).scalar_one()
+        balance.on_hand_qty = Decimal("9999")
+        session.commit()
+    finally:
+        session.close()
+    session = seed["factory"]()
+    try:
+        drifts = verify_stock_balances(session, seed["org_id"])
+        assert len(drifts) == 1
+        assert drifts[0].expected_on_hand_qty == Decimal("10000")
+        assert drifts[0].actual_on_hand_qty == Decimal("9999")
+        assert rebuild_stock_balances(session, seed["org_id"]) == 1
+        session.commit()
+    finally:
+        session.close()
+    session = seed["factory"]()
+    try:
+        assert verify_stock_balances(session, seed["org_id"]) == []
+        balance = session.execute(
+            select(StockBalance).where(StockBalance.lot_id == UUID(posted.json()["lot_id"]))
+        ).scalar_one()
+        assert Decimal(balance.on_hand_qty) == Decimal("10000")
+    finally:
+        session.close()

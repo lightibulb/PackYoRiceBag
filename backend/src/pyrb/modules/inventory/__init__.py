@@ -16,6 +16,7 @@ if TYPE_CHECKING:
         InboundStockResult,
         InventoryLotView,
         ReversalStockResult,
+        StockBalanceDrift,
         StockBalanceView,
         StockMovementView,
         StockTransactionView,
@@ -32,6 +33,10 @@ if TYPE_CHECKING:
     from pyrb.modules.inventory.application.receiving import (
         receive_purchase_lot,
         reverse_purchase_lot,
+    )
+    from pyrb.modules.inventory.application.reconciliation import (
+        rebuild_stock_balances,
+        verify_stock_balances,
     )
     from pyrb.modules.inventory.domain.errors import (
         InventoryInvalidError,
@@ -71,6 +76,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.inventory.application.dto",
         "ReversalStockResult",
     ),
+    "StockBalanceDrift": (
+        "pyrb.modules.inventory.application.dto",
+        "StockBalanceDrift",
+    ),
     "StockBalanceView": ("pyrb.modules.inventory.application.dto", "StockBalanceView"),
     "StockMovementView": ("pyrb.modules.inventory.application.dto", "StockMovementView"),
     "StockTransactionView": (
@@ -103,9 +112,17 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.inventory.application.receiving",
         "receive_purchase_lot",
     ),
+    "rebuild_stock_balances": (
+        "pyrb.modules.inventory.application.reconciliation",
+        "rebuild_stock_balances",
+    ),
     "reverse_purchase_lot": (
         "pyrb.modules.inventory.application.receiving",
         "reverse_purchase_lot",
+    ),
+    "verify_stock_balances": (
+        "pyrb.modules.inventory.application.reconciliation",
+        "verify_stock_balances",
     ),
 }
 
@@ -118,6 +135,7 @@ __all__ = [
     "InventoryQuantityUnavailableError",
     "InventoryTransactionNotFoundError",
     "ReversalStockResult",
+    "StockBalanceDrift",
     "StockBalanceView",
     "StockMovementView",
     "StockTransactionView",
@@ -128,8 +146,10 @@ __all__ = [
     "get_transaction",
     "list_movements_for_source",
     "list_movements_for_transaction",
+    "rebuild_stock_balances",
     "receive_purchase_lot",
     "reverse_purchase_lot",
+    "verify_stock_balances",
 ]
 
 

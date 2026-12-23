@@ -110,3 +110,19 @@ class ReversalStockResult:
     quantity: Decimal
     unit_code: str
     posted_at: datetime
+
+
+@dataclass(frozen=True)
+class StockBalanceDrift:
+    balance_id: uuid.UUID | None
+    branch_id: uuid.UUID
+    location_id: uuid.UUID
+    product_id: uuid.UUID
+    product_variant_id: uuid.UUID | None
+    lot_id: uuid.UUID
+    owner_party_id: uuid.UUID | None
+    custody_class: str
+    stage_code: str
+    condition_code: str
+    expected_on_hand_qty: Decimal
+    actual_on_hand_qty: Decimal
