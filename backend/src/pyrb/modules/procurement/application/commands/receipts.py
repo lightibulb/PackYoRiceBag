@@ -123,6 +123,7 @@ from pyrb.platform.ids import uuid7
 
 _IDEMPOTENCY_UQ = "uq_procurement_idempotency_key"
 _RECEIPT_NUMBER_UQ = "uq_purchase_receipt_org_number"
+_RECEIPT_GATE_INDEX = "uq_purchase_receipt_active_gate"
 _RECEIPT_TICKET_INDEX = "uq_purchase_receipt_active_ticket"
 _RECEIPT_DECISION_INDEX = "uq_purchase_receipt_active_decision"
 _LOT_ORIGIN_UQ = "uq_lot_origin"
@@ -656,7 +657,7 @@ def _resolve_eligible_source(
 
 def _raise_integrity(exc: IntegrityError, *, key: str | None = None) -> None:
     name = integrity_constraint_name(exc)
-    if name in (_RECEIPT_TICKET_INDEX, _RECEIPT_DECISION_INDEX):
+    if name in (_RECEIPT_GATE_INDEX, _RECEIPT_TICKET_INDEX, _RECEIPT_DECISION_INDEX):
         raise ReceiptDuplicateError() from exc
     if name in (
         _LOT_ORIGIN_UQ,
@@ -746,6 +747,8 @@ def handle_create_receipt(
     if existing is not None:
         return existing
     receipt_repo = PurchaseReceiptRepository(session)
+    if receipt_repo.active_for_gate(resolved.gate.id, org_id) is not None:
+        raise ReceiptDuplicateError()
     if receipt_repo.active_for_ticket(resolved.ticket.id, org_id) is not None:
         raise ReceiptDuplicateError()
     if receipt_repo.active_for_decision(resolved.decision.id, org_id) is not None:
@@ -1011,6 +1014,7 @@ def handle_post_receipt(
                 if found is not None:
                     return found
         if name in (
+            _RECEIPT_GATE_INDEX,
             _RECEIPT_TICKET_INDEX,
             _RECEIPT_DECISION_INDEX,
             _LOT_ORIGIN_UQ,

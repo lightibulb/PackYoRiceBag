@@ -2018,3 +2018,119 @@ def test_post_revalidates_draft_eligibility_after_upstream_changes(db_settings, 
         "procurement.ticket_not_eligible" in blocked2.text
         or "procurement.receipt_quality_not_eligible" in blocked2.text
     )
+
+
+def test_gate_level_active_receipt_guard_blocks_replacement_double_receiving(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-GATE-1",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"])
+    assert draft.status_code == 201, draft.text
+    receipt_id = UUID(draft.json()["id"])
+    posted = _post_receipt(admin, seed, receipt_id)
+    assert posted.status_code == 200, posted.text
+    void = admin.post(
+        f"/api/v1/procurement/tickets/{delivery['ticket_id']}/void",
+        params=_params(seed),
+        json={"reason": "Ticket voided after receipt"},
+        headers={"Idempotency-Key": f"vt-{uuid7()}"},
+    )
+    assert void.status_code == 200, void.text
+    replacement = admin.post(
+        "/api/v1/procurement/tickets",
+        params=_params(seed),
+        json={
+            "gate_entry_id": str(delivery["gate_id"]),
+            "station_id": str(seed["station_id"]),
+            "replaces_ticket_id": str(delivery["ticket_id"]),
+        },
+        headers={"Idempotency-Key": f"wt-{uuid7()}"},
+    )
+    assert replacement.status_code == 201, replacement.text
+    ticket2 = UUID(replacement.json()["id"])
+    for role, weight in (("loaded", "18000"), ("empty", "8000")):
+        r = admin.post(
+            f"/api/v1/procurement/tickets/{ticket2}/measurements",
+            params=_params(seed),
+            json={
+                "measurement_role": role,
+                "weight_value": weight,
+                "unit_id": str(seed["kg_id"]),
+                "measured_at": datetime.now(UTC).isoformat(),
+            },
+            headers={"Idempotency-Key": f"m-{uuid7()}"},
+        )
+        assert r.status_code == 201, r.text
+    r = admin.post(
+        f"/api/v1/procurement/tickets/{ticket2}/finalize",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"fin-{uuid7()}"},
+    )
+    assert r.status_code == 200, r.text
+    insp = admin.post(
+        "/api/v1/procurement/quality-inspections",
+        params=_params(seed),
+        json={"weighbridge_ticket_id": str(ticket2), "specification_id": str(spec_id)},
+        headers={"Idempotency-Key": f"qi-{uuid7()}"},
+    )
+    assert insp.status_code == 201, insp.text
+    inspection2 = UUID(insp.json()["id"])
+    sample = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection2}/samples",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qs-{uuid7()}"},
+    )
+    assert sample.status_code == 201, sample.text
+    obs = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection2}/observations",
+        params=_params(seed),
+        json={
+            "sample_id": sample.json()["id"],
+            "parameter_id": str(parameter_id),
+            "value": "18",
+        },
+        headers={"Idempotency-Key": f"qo-{uuid7()}"},
+    )
+    assert obs.status_code == 201, obs.text
+    ev = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection2}/evaluate",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qe-{uuid7()}"},
+    )
+    assert ev.status_code == 201, ev.text
+    fin = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection2}/finalize",
+        params=_params(seed),
+        json={"outcome": "accepted"},
+        headers={"Idempotency-Key": f"qd-{uuid7()}"},
+    )
+    assert fin.status_code == 201, fin.text
+    blocked = _create_receipt(admin, seed, inspection2)
+    assert blocked.status_code == 409, blocked.text
+    assert "procurement.receipt_duplicate" in blocked.text
+    # Reversing the original receipt releases the gate for a corrected receipt.
+    rev = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{receipt_id}/reverse",
+        params=_params(seed),
+        json={"reason": "Allow replacement receipt"},
+        headers={"Idempotency-Key": f"rev-{uuid7()}"},
+    )
+    assert rev.status_code == 200, rev.text
+    allowed = _create_receipt(admin, seed, inspection2)
+    assert allowed.status_code == 201, allowed.text

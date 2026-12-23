@@ -350,6 +350,13 @@ class PurchaseReceipt(Base):
         Index("ix_purchase_receipt_org_warehouse", "organization_id", "warehouse_id"),
         Index("ix_purchase_receipt_org_location", "organization_id", "location_id"),
         Index(
+            "uq_purchase_receipt_active_gate",
+            "organization_id",
+            "gate_entry_id",
+            unique=True,
+            postgresql_where=text("status IN ('draft','posted')"),
+        ),
+        Index(
             "uq_purchase_receipt_active_ticket",
             "organization_id",
             "weighbridge_ticket_id",

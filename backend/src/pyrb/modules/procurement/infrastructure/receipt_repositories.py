@@ -40,6 +40,16 @@ class PurchaseReceiptRepository:
         )
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def active_for_gate(
+        self, gate_entry_id: uuid.UUID, org_id: uuid.UUID
+    ) -> PurchaseReceipt | None:
+        stmt = select(PurchaseReceipt).where(
+            PurchaseReceipt.organization_id == org_id,
+            PurchaseReceipt.gate_entry_id == gate_entry_id,
+            PurchaseReceipt.status.in_(tuple(sorted(RECEIPT_ACTIVE_STATUSES))),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
     def active_for_ticket(self, ticket_id: uuid.UUID, org_id: uuid.UUID) -> PurchaseReceipt | None:
         stmt = select(PurchaseReceipt).where(
             PurchaseReceipt.organization_id == org_id,
