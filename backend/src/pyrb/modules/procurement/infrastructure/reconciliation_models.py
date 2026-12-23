@@ -197,22 +197,34 @@ class Reconciliation(Base):
         ),
         Index("ix_reconciliation_org_date", "organization_id", "reconciliation_date"),
         Index(
-            "uq_reconciliation_active_po",
+            "uq_reconciliation_live_po",
             "organization_id",
             "purchase_order_id",
             unique=True,
             postgresql_where=text(
-                "scope_type = 'purchase_order' AND status IN ('draft','calculated','approved')"
+                "scope_type = 'purchase_order' AND status IN ('draft','calculated')"
             ),
         ),
         Index(
-            "uq_reconciliation_active_contract",
+            "uq_reconciliation_live_contract",
             "organization_id",
             "contract_id",
             unique=True,
-            postgresql_where=text(
-                "scope_type = 'contract' AND status IN ('draft','calculated','approved')"
-            ),
+            postgresql_where=text("scope_type = 'contract' AND status IN ('draft','calculated')"),
+        ),
+        Index(
+            "uq_reconciliation_approved_po",
+            "organization_id",
+            "purchase_order_id",
+            unique=True,
+            postgresql_where=text("scope_type = 'purchase_order' AND status = 'approved'"),
+        ),
+        Index(
+            "uq_reconciliation_approved_contract",
+            "organization_id",
+            "contract_id",
+            unique=True,
+            postgresql_where=text("scope_type = 'contract' AND status = 'approved'"),
         ),
         Index(
             "uq_reconciliation_superseded_by",
