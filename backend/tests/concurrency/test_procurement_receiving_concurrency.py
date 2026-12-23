@@ -41,12 +41,18 @@ from pyrb.modules.procurement.application.commands import (
 )
 from pyrb.modules.procurement.domain.errors import (
     IneligibleTicketError,
+    PurchaseOrderInUseError,
+    ReceiptCommitmentNotEligibleError,
     ReceiptDuplicateError,
     ReceiptNotDraftError,
     ReceiptNotPostedError,
     ReceiptOverQuantityError,
+    ReceiptQualityNotEligibleError,
 )
-from pyrb.modules.procurement.infrastructure.quality_models import QualityInspection
+from pyrb.modules.procurement.infrastructure.quality_models import (
+    QualityDecision,
+    QualityInspection,
+)
 from pyrb.modules.procurement.infrastructure.receipt_models import PurchaseReceipt
 from pyrb.modules.procurement.infrastructure.weighbridge_models import WeighbridgeTicket
 from pyrb.platform.db import create_session_factory
@@ -781,5 +787,236 @@ def test_concurrent_post_vs_ticket_void(db_engine) -> None:
             assert movements == []
         inspection = session.get(QualityInspection, delivery["inspection_id"])
         assert inspection is not None
+    finally:
+        session.close()
+
+
+# --- Posting racing quality reinspection/supersession ----------------------
+
+
+def test_concurrent_post_vs_quality_reinspection(db_engine) -> None:
+    seed = _seed(db_engine)
+    contract_id, po_id, po_line_id = _contract_po(seed)
+    parameter_id, spec_id = _quality_setup(seed, contract_id=contract_id, suffix="RACEQC")
+    delivery = _finalized_inspection(
+        seed,
+        vehicle="RC-08",
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+    )
+    receipt_id = _create_draft(seed, delivery["inspection_id"])
+
+    def post():
+        session = seed["factory"]()
+        try:
+            return receipts.handle_post_receipt(
+                session,
+                seed["context"],
+                receipt_id=receipt_id,
+                idempotency_key=f"post-{uuid7()}",
+            ).id
+        finally:
+            session.close()
+
+    def reinspect():
+        session = seed["factory"]()
+        try:
+            return quality_inspections.handle_reinspect(
+                session,
+                seed["context"],
+                inspection_id=delivery["inspection_id"],
+                reason="Concurrent reinspection",
+                idempotency_key=f"reinspect-{uuid7()}",
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([post, reinspect])
+    post_result, reinspect_result = results
+    assert reinspect_result[0] == "ok", results
+    if post_result[0] == "error":
+        assert isinstance(post_result[1], ReceiptQualityNotEligibleError), results
+    session = seed["factory"]()
+    try:
+        receipt = session.get(PurchaseReceipt, receipt_id)
+        movements = (
+            session.execute(
+                select(StockMovement).where(StockMovement.source_document_id == receipt_id)
+            )
+            .scalars()
+            .all()
+        )
+        if post_result[0] == "ok":
+            assert receipt.status == "posted"
+            assert len(movements) == 1
+        else:
+            assert receipt.status == "draft"
+            assert receipt.lot_id is None
+            assert movements == []
+        original = session.get(QualityInspection, delivery["inspection_id"])
+        assert original.status == "superseded"
+        decision = (
+            session.execute(
+                select(QualityDecision).where(
+                    QualityDecision.inspection_id == delivery["inspection_id"]
+                )
+            )
+            .scalars()
+            .one()
+        )
+        assert decision.is_authoritative is False
+        assert decision.superseded_at is not None
+    finally:
+        session.close()
+
+
+# --- Posting racing commitment cancellation --------------------------------
+
+
+def test_concurrent_post_vs_purchase_order_cancel(db_engine) -> None:
+    seed = _seed(db_engine)
+    contract_id, po_id, po_line_id = _contract_po(seed)
+    parameter_id, spec_id = _quality_setup(seed, contract_id=contract_id, suffix="RACECANCEL")
+    delivery = _finalized_inspection(
+        seed,
+        vehicle="RC-09",
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+    )
+    receipt_id = _create_draft(seed, delivery["inspection_id"])
+
+    def post():
+        session = seed["factory"]()
+        try:
+            return receipts.handle_post_receipt(
+                session,
+                seed["context"],
+                receipt_id=receipt_id,
+                idempotency_key=f"post-{uuid7()}",
+            ).id
+        finally:
+            session.close()
+
+    def cancel_po():
+        session = seed["factory"]()
+        try:
+            return purchase_orders.handle_cancel_purchase_order(
+                session,
+                seed["context"],
+                po_id=po_id,
+                reason="Concurrent cancellation",
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([post, cancel_po])
+    post_result = results[0]
+    successes = [r for r in results if r[0] == "ok"]
+    errors = [r[1] for r in results if r[0] == "error"]
+    assert len(successes) == 1, results
+    if post_result[0] == "ok":
+        assert len(errors) == 1 and isinstance(errors[0], PurchaseOrderInUseError), errors
+    else:
+        assert len(errors) == 1 and isinstance(errors[0], ReceiptCommitmentNotEligibleError), errors
+    session = seed["factory"]()
+    try:
+        from pyrb.modules.procurement.infrastructure.models import PurchaseOrder
+
+        receipt = session.get(PurchaseReceipt, receipt_id)
+        po = session.get(PurchaseOrder, po_id)
+        movements = (
+            session.execute(
+                select(StockMovement).where(StockMovement.source_document_id == receipt_id)
+            )
+            .scalars()
+            .all()
+        )
+        if post_result[0] == "ok":
+            assert receipt.status == "posted"
+            assert po.status in ("approved", "issued")
+            assert len(movements) == 1
+        else:
+            assert receipt.status == "draft"
+            assert receipt.lot_id is None
+            assert po.status == "cancelled"
+            assert movements == []
+    finally:
+        session.close()
+
+
+# --- Concurrent identical-key reversal --------------------------------------
+
+
+def test_concurrent_reverse_same_idempotency_key_returns_same_receipt(db_engine) -> None:
+    seed = _seed(db_engine)
+    contract_id, po_id, po_line_id = _contract_po(seed)
+    parameter_id, spec_id = _quality_setup(seed, contract_id=contract_id, suffix="RACEREVID")
+    delivery = _finalized_inspection(
+        seed,
+        vehicle="RC-10",
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+    )
+    receipt_id = _create_draft(seed, delivery["inspection_id"])
+    session = seed["factory"]()
+    try:
+        receipts.handle_post_receipt(
+            session,
+            seed["context"],
+            receipt_id=receipt_id,
+            idempotency_key=f"post-{uuid7()}",
+        )
+    finally:
+        session.close()
+    key = f"reverse-same-{uuid7()}"
+
+    def reverse():
+        session = seed["factory"]()
+        try:
+            return receipts.handle_reverse_receipt(
+                session,
+                seed["context"],
+                receipt_id=receipt_id,
+                reason="Concurrent identical reversal",
+                idempotency_key=key,
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([reverse, reverse])
+    assert all(r[0] == "ok" for r in results), results
+    assert {r[1] for r in results} == {receipt_id}
+    session = seed["factory"]()
+    try:
+        receipt = session.get(PurchaseReceipt, receipt_id)
+        assert receipt.status == "reversed"
+        movements = (
+            session.execute(
+                select(StockMovement).where(StockMovement.source_document_id == receipt_id)
+            )
+            .scalars()
+            .all()
+        )
+        assert len(movements) == 2
+        reversal_txns = (
+            session.execute(
+                select(StockTransaction).where(
+                    StockTransaction.source_document_id == receipt_id,
+                    StockTransaction.transaction_type == "purchase_receipt_reversal",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(reversal_txns) == 1
     finally:
         session.close()

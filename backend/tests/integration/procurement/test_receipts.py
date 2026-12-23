@@ -810,6 +810,22 @@ def test_post_receipt_creates_inventory_lot_movement_balance_and_progress(
         assert len(balances) == 1
         assert Decimal(balances[0].on_hand_qty) == Decimal("10000.000000000000")
         assert Decimal(balances[0].reserved_qty) == Decimal("0")
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(PurchaseReceipt)
+                .where(PurchaseReceipt.organization_id == seed["other_org_id"])
+            ).scalar_one()
+            == 0
+        )
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(InventoryLot)
+                .where(InventoryLot.organization_id == seed["other_org_id"])
+            ).scalar_one()
+            == 0
+        )
         audits = (
             session.execute(
                 select(AuditEvent.action).where(
@@ -957,6 +973,32 @@ def test_contract_tolerance_allows_approved_over_receipt(db_settings, db_engine)
     rejected = _create_receipt(admin, seed, over["inspection_id"])
     assert rejected.status_code == 409, rejected.text
     assert "procurement.receipt_exceeds_remaining" in rejected.text
+    exact = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-07",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        loaded="18200",
+        empty="8000",
+    )
+    exact_draft = _create_receipt(admin, seed, exact["inspection_id"])
+    assert exact_draft.status_code == 201, exact_draft.text
+    assert Decimal(exact_draft.json()["physical_quantity"]) == Decimal("10200")
+    just_over = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-08",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        loaded="18200.001",
+        empty="8000",
+    )
+    just_over_draft = _create_receipt(admin, seed, just_over["inspection_id"])
+    assert just_over_draft.status_code == 409, just_over_draft.text
+    assert "procurement.receipt_exceeds_remaining" in just_over_draft.text
 
 
 # --- Eligibility failures ---------------------------------------------------
@@ -1223,6 +1265,26 @@ def test_receipt_lifecycle_update_cancel_post_reverse_and_idempotency(
     )
     assert cancel.status_code == 200, cancel.text
     assert cancel.json()["status"] == "cancelled"
+    session = seed["factory"]()
+    try:
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(InventoryLot)
+                .where(InventoryLot.origin_document_id == UUID(receipt_id))
+            ).scalar_one()
+            == 0
+        )
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(StockMovement)
+                .where(StockMovement.source_document_id == UUID(receipt_id))
+            ).scalar_one()
+            == 0
+        )
+    finally:
+        session.close()
     post_cancelled = _post_receipt(admin, seed, receipt_id)
     assert post_cancelled.status_code == 409, post_cancelled.text
     assert "procurement.receipt_not_draft" in post_cancelled.text
@@ -1467,9 +1529,24 @@ def test_receipt_authorization_tenant_isolation_and_spoofing(db_settings, db_eng
             "physical_quantity": "1",
             "status": "posted",
             "organization_id": str(seed["other_org_id"]),
+            "lot_id": str(seed["location_id"]),
+            "posted_by_id": str(seed["other_admin_id"]),
+            "created_by_id": str(seed["other_admin_id"]),
         },
     )
     assert spoof.status_code == 422, spoof.text
+    for bad_quantity in ("0", "-1", "NaN"):
+        bad = admin.post(
+            "/api/v1/procurement/purchase-receipts",
+            params=_params(seed),
+            json={
+                "quality_inspection_id": str(delivery["inspection_id"]),
+                "warehouse_id": str(seed["warehouse_id"]),
+                "location_id": str(seed["location_id"]),
+                "physical_quantity": bad_quantity,
+            },
+        )
+        assert bad.status_code == 422, bad.text
     # Cross-tenant list filtering: own org list never exposes foreign rows.
     other_list = other_admin.get(
         "/api/v1/procurement/purchase-receipts",
@@ -1542,6 +1619,24 @@ def test_database_immutability_append_only_and_receipt_guards(
         "UPDATE procurement.purchase_receipt SET status = 'draft' WHERE id = :id",
         {"id": body["id"]},
     )
+    # Duplicate lot code/origin is rejected by unique keys.
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO inventory.lot "
+                "(id, organization_id, branch_id, lot_code, product_id, "
+                " product_variant_id, supplier_party_id, owner_party_id, "
+                " custody_class, stage_code, condition_code, origin_module, "
+                " origin_document_id, origin_document_number, created_by_id) "
+                "SELECT :new_id, organization_id, branch_id, lot_code, product_id, "
+                "       product_variant_id, supplier_party_id, owner_party_id, "
+                "       custody_class, stage_code, condition_code, origin_module, "
+                "       origin_document_id, origin_document_number, created_by_id "
+                "FROM inventory.lot WHERE id = :id"
+            ),
+            {"new_id": uuid7(), "id": body["lot_id"]},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23505"
     # Duplicate movement for the same receipt source/kind is rejected by unique key.
     with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
         conn.execute(
@@ -1620,6 +1715,9 @@ def test_receipt_posting_rolls_back_after_inventory_staging_failure(
         )
     finally:
         session.close()
+    po_detail = admin.get(f"/api/v1/procurement/purchase-orders/{po_id}", params=_params(seed))
+    assert po_detail.status_code == 200, po_detail.text
+    assert Decimal(po_detail.json()["lines"][0]["received_quantity_kg"]) == Decimal("0")
     monkeypatch.setattr(receipt_commands, "_audit_receipt", original_audit)
     retry = _post_receipt(admin, seed, receipt_id)
     assert retry.status_code == 200, retry.text
@@ -2538,3 +2636,177 @@ def test_inventory_balance_verification_and_rebuild_from_ledger(db_settings, db_
         assert Decimal(balance.on_hand_qty) == Decimal("10000")
     finally:
         session.close()
+
+
+def test_receipt_rejects_pending_review_invalid_gate_and_incomplete_ticket(
+    db_settings, db_engine
+) -> None:
+    from pyrb.modules.procurement.infrastructure.weighbridge_models import (
+        GateEntry,
+        WeighbridgeTicket,
+    )
+
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    pending_review = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-REVIEW",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+        finalize=False,
+    )
+    submit = admin.post(
+        f"/api/v1/procurement/quality-inspections/{pending_review['inspection_id']}/submit-review",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qsr-{uuid7()}"},
+    )
+    assert submit.status_code == 200, submit.text
+    r = _create_receipt(admin, seed, pending_review["inspection_id"])
+    assert r.status_code == 409, r.text
+    assert "procurement.receipt_quality_not_eligible" in r.text
+
+    invalid_gate = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-BADGATE",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    session = seed["factory"]()
+    try:
+        gate = session.get(GateEntry, invalid_gate["gate_id"])
+        gate.status = "registered"
+        session.commit()
+    finally:
+        session.close()
+    r = _create_receipt(admin, seed, invalid_gate["inspection_id"])
+    assert r.status_code == 409, r.text
+    assert "procurement.receipt_source_not_eligible" in r.text
+
+    incomplete_ticket = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-BADTICKET",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    session = seed["factory"]()
+    try:
+        ticket = session.get(WeighbridgeTicket, incomplete_ticket["ticket_id"])
+        ticket.status = "ready_for_finalization"
+        session.commit()
+    finally:
+        session.close()
+    r = _create_receipt(admin, seed, incomplete_ticket["inspection_id"])
+    assert r.status_code == 409, r.text
+    assert "procurement.ticket_not_eligible" in r.text
+
+
+def test_receipt_rejects_inactive_warehouse(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-INACTIVE-WH",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    session = seed["factory"]()
+    try:
+        inactive_wh = Warehouse(
+            id=uuid7(),
+            organization_id=seed["org_id"],
+            branch_id=seed["branch_id"],
+            code=_uniq("WHOFF"),
+            name="Inactive Warehouse",
+            status="inactive",
+        )
+        session.add(inactive_wh)
+        session.commit()
+        inactive_id = inactive_wh.id
+    finally:
+        session.close()
+    r = _create_receipt(admin, seed, delivery["inspection_id"], warehouse_id=inactive_id)
+    assert r.status_code == 422, r.text
+    assert "procurement.receipt_warehouse_invalid" in r.text
+
+
+def test_receipt_idempotency_conflicts_for_post_cancel_and_reverse(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-IDEM-CONFLICT",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    first = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    cancel_key = f"cancel-{uuid7()}"
+    cancel = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{first['id']}/cancel",
+        params=_params(seed),
+        json={"reason": "First cancel"},
+        headers={"Idempotency-Key": cancel_key},
+    )
+    assert cancel.status_code == 200, cancel.text
+    cancel_conflict = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{first['id']}/cancel",
+        params=_params(seed),
+        json={"reason": "Different cancel"},
+        headers={"Idempotency-Key": cancel_key},
+    )
+    assert cancel_conflict.status_code == 409, cancel_conflict.text
+    assert "procurement.idempotency_conflict" in cancel_conflict.text
+    second = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    post_key = f"post-{uuid7()}"
+    post = _post_receipt(admin, seed, UUID(second["id"]), key=post_key)
+    assert post.status_code == 200, post.text
+    post_conflict = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{second['id']}/post",
+        params={**_params(seed), "expected_version": 999},
+        json={},
+        headers={"Idempotency-Key": post_key},
+    )
+    assert post_conflict.status_code == 409, post_conflict.text
+    assert "procurement.idempotency_conflict" in post_conflict.text
+    reverse_key = f"reverse-{uuid7()}"
+    rev = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{second['id']}/reverse",
+        params=_params(seed),
+        json={"reason": "First reverse"},
+        headers={"Idempotency-Key": reverse_key},
+    )
+    assert rev.status_code == 200, rev.text
+    rev_conflict = admin.post(
+        f"/api/v1/procurement/purchase-receipts/{second['id']}/reverse",
+        params=_params(seed),
+        json={"reason": "Different reverse"},
+        headers={"Idempotency-Key": reverse_key},
+    )
+    assert rev_conflict.status_code == 409, rev_conflict.text
+    assert "procurement.idempotency_conflict" in rev_conflict.text
