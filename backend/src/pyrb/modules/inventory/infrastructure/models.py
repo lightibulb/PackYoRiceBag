@@ -223,6 +223,11 @@ class StockMovement(Base):
         CheckConstraint("length(stage_code) > 0", name="stage_not_empty"),
         CheckConstraint(f"custody_class IN {_CUSTODY_SQL}", name="custody_allowed"),
         CheckConstraint(f"condition_code IN {_CONDITION_SQL}", name="condition_allowed"),
+        CheckConstraint(
+            "(custody_class = 'owned' AND owner_party_id IS NULL) OR "
+            "(custody_class <> 'owned' AND owner_party_id IS NOT NULL)",
+            name="owner_consistency",
+        ),
         ForeignKeyConstraint(
             ["organization_id"],
             ["org.organization.id"],
@@ -331,6 +336,11 @@ class StockBalance(Base):
         CheckConstraint("length(stage_code) > 0", name="stage_not_empty"),
         CheckConstraint(f"custody_class IN {_CUSTODY_SQL}", name="custody_allowed"),
         CheckConstraint(f"condition_code IN {_CONDITION_SQL}", name="condition_allowed"),
+        CheckConstraint(
+            "(custody_class = 'owned' AND owner_party_id IS NULL) OR "
+            "(custody_class <> 'owned' AND owner_party_id IS NOT NULL)",
+            name="owner_consistency",
+        ),
         ForeignKeyConstraint(
             ["organization_id"],
             ["org.organization.id"],

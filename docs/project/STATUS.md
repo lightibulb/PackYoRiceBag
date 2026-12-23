@@ -13,7 +13,7 @@
   inventory receiving subset + purchase receipts) with local static/unit checks
   passing, PostgreSQL/CI evidence pending; D11 deployment artifacts complete,
   live HTTPS verification pending deployment.**
-- **Migration head:** **0042** (`0042_procurement_receipt_gate_uniqueness.py`; 0041 purchase receiving;
+- **Migration head:** **0043** (`0043_procurement_inventory_consistency_guards.py`; 0041 purchase receiving, 0042 gate receipt uniqueness;
   0039 adds quality integrity triggers/designation reason, 0040 narrows the
   reinspection active-inspection index, 0041 creates the inventory receiving
   subset and purchase receipts).

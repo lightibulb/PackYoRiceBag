@@ -2199,3 +2199,85 @@ def test_draft_receipt_date_update_revalidates_contract_window(db_settings, db_e
         json={"receipt_date": (_today() - timedelta(days=1)).isoformat()},
     )
     assert valid.status_code == 200, valid.text
+
+
+def test_database_destination_branch_and_owner_custody_guards(
+    db_settings, db_engine, privileged_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    contract_id, po_id, po_line_id = _create_contract_po(seed)
+    parameter_id, spec_id = _create_spec(admin, seed, contract_id=contract_id)
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="PR-DBGUARD",
+        parameter_id=parameter_id,
+        spec_id=spec_id,
+        contract_id=contract_id,
+        po_id=po_id,
+        po_line_id=po_line_id,
+    )
+    draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
+    receipt_id = draft["id"]
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE procurement.purchase_receipt SET location_id = :loc WHERE id = :id"),
+            {"loc": seed["other_location_id"], "id": receipt_id},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+    posted = _post_receipt(admin, seed, UUID(receipt_id))
+    assert posted.status_code == 200, posted.text
+    body = posted.json()
+    # Movement branch must match the location's warehouse branch.
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO inventory.stock_movement "
+                "(id, organization_id, branch_id, transaction_id, sequence_no, "
+                " movement_kind, location_id, product_id, product_variant_id, "
+                " lot_id, owner_party_id, custody_class, stage_code, "
+                " condition_code, quantity_delta, unit_code, source_module, "
+                " source_document_id, source_line_no, source_document_number, "
+                " posted_at, posted_by_id) "
+                "SELECT :new_id, organization_id, :branch, transaction_id, 2, "
+                "       'receipt', location_id, product_id, product_variant_id, "
+                "       lot_id, owner_party_id, custody_class, stage_code, "
+                "       condition_code, quantity_delta, unit_code, source_module, "
+                "       :doc, 1, source_document_number, posted_at, posted_by_id "
+                "FROM inventory.stock_movement WHERE id = :id"
+            ),
+            {
+                "new_id": uuid7(),
+                "branch": seed["other_branch_id"],
+                "doc": uuid7(),
+                "id": body["inventory_movement_id"],
+            },
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+    # Owned custody cannot carry an owner party.
+    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO inventory.stock_movement "
+                "(id, organization_id, branch_id, transaction_id, sequence_no, "
+                " movement_kind, location_id, product_id, product_variant_id, "
+                " lot_id, owner_party_id, custody_class, stage_code, "
+                " condition_code, quantity_delta, unit_code, source_module, "
+                " source_document_id, source_line_no, source_document_number, "
+                " posted_at, posted_by_id) "
+                "SELECT :new_id, organization_id, branch_id, transaction_id, 2, "
+                "       'receipt', location_id, product_id, product_variant_id, "
+                "       lot_id, :owner, custody_class, stage_code, "
+                "       condition_code, quantity_delta, unit_code, source_module, "
+                "       :doc, 1, source_document_number, posted_at, posted_by_id "
+                "FROM inventory.stock_movement WHERE id = :id"
+            ),
+            {
+                "new_id": uuid7(),
+                "owner": seed["supplier_id"],
+                "doc": uuid7(),
+                "id": body["inventory_movement_id"],
+            },
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
