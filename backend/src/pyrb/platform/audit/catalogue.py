@@ -244,5 +244,8 @@ PROCUREMENT_RECONCILIATION_SUPERSEDED: Final = "procurement.reconciliation.super
 PROCUREMENT_RECONCILIATION_DISCREPANCY_RESOLVED: Final = (
     "procurement.reconciliation_discrepancy.resolved"
 )
+PROCUREMENT_RECONCILIATION_DISCREPANCY_SUPERSEDED: Final = (
+    "procurement.reconciliation_discrepancy.superseded"
+)
 PROCUREMENT_SETTLEMENT_PREPARATION_PREPARED: Final = "procurement.settlement_preparation.prepared"
 PROCUREMENT_SETTLEMENT_PREPARATION_CANCELLED: Final = "procurement.settlement_preparation.cancelled"

@@ -900,6 +900,52 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     assert "procurement.reconciliation.created" in _audit_actions(seed, rec_id)
     assert "procurement.reconciliation.calculated" in _audit_actions(seed, rec_id)
     assert "procurement.reconciliation.approved" in _audit_actions(seed, rec_id)
+    session = seed["factory"]()
+    try:
+        calc_event = session.execute(
+            select(AuditEvent).where(
+                AuditEvent.org_id == seed["org_id"],
+                AuditEvent.resource_id == str(rec_id),
+                AuditEvent.action == "procurement.reconciliation.calculated",
+            )
+        ).scalar_one()
+        assert calc_event.metadata_ is not None
+        calc_metadata = calc_event.metadata_
+        assert calc_metadata["previous_status"] == "draft"
+        assert calc_metadata["resulting_status"] == "calculated"
+        assert calc_metadata["previous_calculation"] is None
+        calc_summary = calc_metadata["resulting_calculation"]
+        assert calc_summary["references"]["receipt_ids"] == [receipt["id"]]
+        assert calc_summary["references"]["quality_decision_ids"] == [
+            receipt["quality_decision_id"]
+        ]
+        assert calc_summary["references"]["quality_evaluation_ids"] == [
+            receipt["quality_evaluation_id"]
+        ]
+        assert Decimal(calc_summary["quantities"]["posted_inventory_quantity_kg"]) == Decimal(
+            "10000"
+        )
+        assert Decimal(calc_summary["quantities"]["commercial_payable_quantity_kg"]) == Decimal(
+            "9700"
+        )
+        assert Decimal(calc_summary["proposed_payable_amount"]) == Decimal("970000.00")
+        approval_event = session.execute(
+            select(AuditEvent).where(
+                AuditEvent.org_id == seed["org_id"],
+                AuditEvent.resource_id == str(rec_id),
+                AuditEvent.action == "procurement.reconciliation.approved",
+            )
+        ).scalar_one()
+        assert approval_event.metadata_ is not None
+        approval_metadata = approval_event.metadata_
+        assert approval_metadata["previous_status"] == "calculated"
+        assert approval_metadata["resulting_status"] == "approved"
+        approved_summary = approval_metadata["approved_calculation"]
+        assert approved_summary["calculation_id"] == calculation["id"]
+        assert approved_summary["references"]["receipt_ids"] == [receipt["id"]]
+        assert Decimal(approved_summary["proposed_payable_amount"]) == Decimal("970000.00")
+    finally:
+        session.close()
     # Approval is idempotent and does not duplicate the approval audit event.
     approved_again = _approve(admin, seed, rec_id)
     assert approved_again.status_code == 200, approved_again.text
@@ -947,6 +993,15 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
         ).scalar_one()
         assert event.metadata_ is not None
         assert event.metadata_["payment_executed"] is False
+        assert event.metadata_["previous_status"] is None
+        assert event.metadata_["resulting_status"] == "prepared"
+        assert event.metadata_["reconciliation_number"] == rec["reconciliation_number"]
+        prepared_summary = event.metadata_["approved_calculation"]
+        assert prepared_summary["references"]["receipt_ids"] == [receipt["id"]]
+        assert prepared_summary["references"]["quality_decision_ids"] == [
+            receipt["quality_decision_id"]
+        ]
+        assert Decimal(prepared_summary["proposed_payable_amount"]) == Decimal("970000.00")
     finally:
         session.close()
 
@@ -1170,6 +1225,22 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
     old_disc = v1_after.json()["discrepancies"][0]
     assert old_disc["status"] == "superseded"
     assert old_disc["superseded_by_calculation_id"] == v2["calculation"]["id"]
+    session = seed["factory"]()
+    try:
+        superseded_event = session.execute(
+            select(AuditEvent).where(
+                AuditEvent.org_id == seed["org_id"],
+                AuditEvent.action == "procurement.reconciliation_discrepancy.superseded",
+                AuditEvent.resource_id == old_disc["id"],
+            )
+        ).scalar_one()
+        assert superseded_event.metadata_ is not None
+        assert superseded_event.metadata_["previous_status"] == "open"
+        assert superseded_event.metadata_["resulting_status"] == "superseded"
+        assert superseded_event.metadata_["superseded_by_calculation_id"] == v2["calculation"]["id"]
+        assert superseded_event.metadata_["calculation_version"] == 2
+    finally:
+        session.close()
 
     blocked = _approve(admin, seed, rec_id)
     assert blocked.status_code == 409, blocked.text
@@ -1195,6 +1266,24 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
     assert resolved_body["resolution_evidence_reference"] == "APR-2026-001"
     assert resolved_body["resolved_by_id"] == str(seed["admin_id"])
     assert resolved_body["expected_value"] == blocking[0]["expected_value"]
+    session = seed["factory"]()
+    try:
+        resolution_event = session.execute(
+            select(AuditEvent).where(
+                AuditEvent.org_id == seed["org_id"],
+                AuditEvent.action == "procurement.reconciliation_discrepancy.resolved",
+                AuditEvent.resource_id == discrepancy_id,
+            )
+        ).scalar_one()
+        assert resolution_event.metadata_ is not None
+        assert resolution_event.metadata_["previous_status"] == "open"
+        assert resolution_event.metadata_["resulting_status"] == "resolved"
+        assert resolution_event.metadata_["calculation_version"] == 2
+        assert resolution_event.metadata_["resolution_reason"] == (
+            "Management accepted excess delivery"
+        )
+    finally:
+        session.close()
     duplicate = admin.post(
         f"/api/v1/procurement/reconciliations/{rec_id}/discrepancies/{discrepancy_id}/resolve",
         params=_params(seed),

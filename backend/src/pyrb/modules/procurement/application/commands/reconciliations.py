@@ -134,6 +134,7 @@ from pyrb.platform.audit.catalogue import (
     PROCUREMENT_RECONCILIATION_CANCELLED,
     PROCUREMENT_RECONCILIATION_CREATED,
     PROCUREMENT_RECONCILIATION_DISCREPANCY_RESOLVED,
+    PROCUREMENT_RECONCILIATION_DISCREPANCY_SUPERSEDED,
     PROCUREMENT_RECONCILIATION_SUPERSEDED,
     PROCUREMENT_SETTLEMENT_PREPARATION_CANCELLED,
     PROCUREMENT_SETTLEMENT_PREPARATION_PREPARED,
@@ -192,6 +193,7 @@ def _audit_reconciliation(
     metadata: dict[str, Any] | None = None,
 ) -> None:
     payload: dict[str, Any] = {
+        "reconciliation_id": str(reconciliation.id),
         "reconciliation_number": reconciliation.reconciliation_number,
         "status": reconciliation.status,
         "scope_type": reconciliation.scope_type,
@@ -226,12 +228,20 @@ def _audit_discrepancy(
     session: SASession,
     context: AuthorizationContext,
     *,
+    action: str,
     discrepancy: ReconciliationDiscrepancy,
     metadata: dict[str, Any] | None = None,
 ) -> None:
     payload: dict[str, Any] = {
+        "discrepancy_id": str(discrepancy.id),
         "reconciliation_id": str(discrepancy.reconciliation_id),
         "calculation_id": str(discrepancy.calculation_id),
+        "calculation_line_id": None
+        if discrepancy.calculation_line_id is None
+        else str(discrepancy.calculation_line_id),
+        "source_receipt_id": None
+        if discrepancy.source_receipt_id is None
+        else str(discrepancy.source_receipt_id),
         "discrepancy_key": discrepancy.discrepancy_key,
         "discrepancy_type": discrepancy.discrepancy_type,
         "severity": discrepancy.severity,
@@ -242,7 +252,7 @@ def _audit_discrepancy(
         payload.update(metadata)
     AuditRecorder(session).record(
         user_action_spec(
-            action=PROCUREMENT_RECONCILIATION_DISCREPANCY_RESOLVED,
+            action=action,
             category=CATEGORY_BUSINESS,
             user_id=context.user_id,
             org_id=discrepancy.organization_id,
@@ -262,6 +272,7 @@ def _audit_settlement(
     metadata: dict[str, Any] | None = None,
 ) -> None:
     payload: dict[str, Any] = {
+        "settlement_preparation_id": str(preparation.id),
         "preparation_number": preparation.preparation_number,
         "status": preparation.status,
         "reconciliation_id": str(preparation.reconciliation_id),
@@ -855,7 +866,7 @@ def handle_create_reconciliation(
         context,
         action=PROCUREMENT_RECONCILIATION_CREATED,
         reconciliation=row,
-        metadata={"previous_status": None},
+        metadata={"previous_status": None, "resulting_status": row.status},
     )
     try:
         session.commit()
@@ -877,6 +888,75 @@ def handle_create_reconciliation(
 # --- calculate --------------------------------------------------------------
 
 
+def _calculation_audit_summary(
+    session: SASession,
+    org_id: uuid.UUID,
+    calculation: ReconciliationCalculation,
+) -> dict[str, Any]:
+    lines = ReconciliationLineRepository(session).list_for_calculation(org_id, calculation.id)
+    receipts = ReconciliationReceiptRepository(session).list_for_calculation(org_id, calculation.id)
+    adjustments = ReconciliationAdjustmentRepository(session).list_for_calculation(
+        org_id, calculation.id
+    )
+    discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
+        org_id, calculation.id, limit=10000, offset=0
+    )
+
+    def _total(attribute: str) -> str:
+        value = sum((Decimal(getattr(line, attribute)) for line in lines), Decimal("0"))
+        return format(value, "f")
+
+    def _ids(values: Any) -> list[str]:
+        return sorted({str(value) for value in values if value is not None})
+
+    return {
+        "calculation_id": str(calculation.id),
+        "calculation_version": calculation.version_no,
+        "currency": calculation.currency,
+        "source_fingerprint": calculation.source_fingerprint,
+        "gross_commercial_amount": format(Decimal(calculation.gross_commercial_amount), "f"),
+        "approved_adjustment_amount": format(Decimal(calculation.approved_adjustment_amount), "f"),
+        "proposed_payable_amount": format(Decimal(calculation.proposed_payable_amount), "f"),
+        "quantities": {
+            "contracted_quantity_kg": _total("contracted_quantity_kg"),
+            "allowed_quantity_kg": _total("allowed_quantity_kg"),
+            "weighed_quantity_kg": _total("weighed_quantity_kg"),
+            "inspected_quantity_kg": _total("inspected_quantity_kg"),
+            "accepted_physical_quantity_kg": _total("accepted_physical_quantity_kg"),
+            "posted_inventory_quantity_kg": _total("posted_inventory_quantity_kg"),
+            "commercial_payable_quantity_kg": _total("commercial_payable_quantity_kg"),
+            "quality_deduction_quantity_kg": _total("quality_deduction_quantity_kg"),
+            "remaining_contractual_quantity_kg": _total("remaining_contractual_quantity_kg"),
+            "outstanding_quantity_kg": _total("outstanding_quantity_kg"),
+            "over_received_quantity_kg": _total("over_received_quantity_kg"),
+            "reversed_quantity_kg": _total("reversed_quantity_kg"),
+        },
+        "references": {
+            "line_ids": _ids(line.id for line in lines),
+            "contract_line_ids": _ids(line.contract_line_id for line in lines),
+            "purchase_order_line_ids": _ids(line.purchase_order_line_id for line in lines),
+            "receipt_ids": _ids(receipt.receipt_id for receipt in receipts),
+            "gate_entry_ids": _ids(receipt.gate_entry_id for receipt in receipts),
+            "weighbridge_ticket_ids": _ids(receipt.weighbridge_ticket_id for receipt in receipts),
+            "quality_inspection_ids": _ids(receipt.quality_inspection_id for receipt in receipts),
+            "quality_decision_ids": _ids(receipt.quality_decision_id for receipt in receipts),
+            "quality_evaluation_ids": _ids(receipt.quality_evaluation_id for receipt in receipts),
+            "specification_ids": _ids(receipt.specification_id for receipt in receipts),
+            "adjustment_ids": _ids(item.id for item in adjustments),
+            "discrepancy_ids": _ids(item.id for item in discrepancies),
+        },
+        "discrepancy_counts": {
+            "total": len(discrepancies),
+            "open": sum(1 for item in discrepancies if item.status == "open"),
+            "resolved": sum(1 for item in discrepancies if item.status == "resolved"),
+            "superseded": sum(1 for item in discrepancies if item.status == "superseded"),
+            "open_blocking": sum(
+                1 for item in discrepancies if item.status == "open" and item.severity == "blocking"
+            ),
+        },
+    }
+
+
 def _persist_calculation(
     session: SASession,
     context: AuthorizationContext,
@@ -885,7 +965,7 @@ def _persist_calculation(
     receipts_by_id: dict[uuid.UUID, PurchaseReceipt],
     *,
     previous: ReconciliationCalculation | None,
-) -> ReconciliationCalculation:
+) -> tuple[ReconciliationCalculation, list[uuid.UUID]]:
     org_id = reconciliation.organization_id
     now = datetime.now(UTC)
     version_no = 1 if previous is None else previous.version_no + 1
@@ -910,6 +990,7 @@ def _persist_calculation(
     calc_repo = ReconciliationCalculationRepository(session)
     calc_repo.add(calculation)
     session.flush()
+    superseded_ids: list[uuid.UUID] = []
     if previous is not None:
         disc_repo = ReconciliationDiscrepancyRepository(session)
         for old in disc_repo.list_for_calculation(
@@ -919,6 +1000,20 @@ def _persist_calculation(
             old.superseded_at = now
             old.superseded_by_calculation_id = calculation.id
             old.version += 1
+            superseded_ids.append(old.id)
+            _audit_discrepancy(
+                session,
+                context,
+                action=PROCUREMENT_RECONCILIATION_DISCREPANCY_SUPERSEDED,
+                discrepancy=old,
+                metadata={
+                    "previous_status": "open",
+                    "resulting_status": "superseded",
+                    "calculation_version": version_no,
+                    "superseded_by_calculation_id": str(calculation.id),
+                    "superseded_at": now.isoformat(),
+                },
+            )
     line_repo = ReconciliationLineRepository(session)
     line_id_map: dict[Any, uuid.UUID] = {}
     for item in result.lines:
@@ -1079,7 +1174,7 @@ def _persist_calculation(
                 version=0,
             )
         )
-    return calculation
+    return calculation, superseded_ids
 
 
 def handle_calculate_reconciliation(
@@ -1142,7 +1237,10 @@ def handle_calculate_reconciliation(
     if previous is not None and previous.source_fingerprint == result.source_fingerprint:
         return reconciliation
     previous_status = reconciliation.status
-    calculation = _persist_calculation(
+    previous_summary = (
+        None if previous is None else _calculation_audit_summary(session, org_id, previous)
+    )
+    calculation, superseded_ids = _persist_calculation(
         session,
         context,
         reconciliation,
@@ -1150,6 +1248,7 @@ def handle_calculate_reconciliation(
         receipts_by_id,
         previous=previous,
     )
+    resulting_summary = _calculation_audit_summary(session, org_id, calculation)
     reconciliation.status = RECONCILIATION_STATUS_CALCULATED
     reconciliation.updated_by_id = context.user_id
     reconciliation.version += 1
@@ -1161,6 +1260,9 @@ def handle_calculate_reconciliation(
         reconciliation=reconciliation,
         metadata={
             "previous_status": previous_status,
+            "resulting_status": reconciliation.status,
+            "previous_calculation": previous_summary,
+            "resulting_calculation": resulting_summary,
             "calculation_id": str(calculation.id),
             "calculation_version": calculation.version_no,
             "source_fingerprint": calculation.source_fingerprint,
@@ -1171,6 +1273,8 @@ def handle_calculate_reconciliation(
             "proposed_payable_amount": format(Decimal(calculation.proposed_payable_amount), "f"),
             "blocking_discrepancy_count": blocking,
             "discrepancy_count": len(result.discrepancies),
+            "superseded_discrepancy_ids": [str(item) for item in superseded_ids],
+            "superseded_discrepancy_count": len(superseded_ids),
         },
     )
     common.idempotency_stage(
@@ -1278,10 +1382,15 @@ def handle_resolve_discrepancy(
     _audit_discrepancy(
         session,
         context,
+        action=PROCUREMENT_RECONCILIATION_DISCREPANCY_RESOLVED,
         discrepancy=discrepancy,
         metadata={
+            "previous_status": "open",
+            "resulting_status": "resolved",
+            "calculation_version": latest.version_no,
             "resolution_reason": cleaned_reason,
             "resolution_evidence_reference": cleaned_evidence,
+            "resolved_by_id": str(context.user_id),
             "resolved_at": now.isoformat(),
         },
     )
@@ -1385,6 +1494,7 @@ def handle_approve_reconciliation(
     disc_repo = ReconciliationDiscrepancyRepository(session)
     if disc_repo.open_blocking_count(org_id, calculation.id) > 0:
         raise UnresolvedBlockingDiscrepancyError()
+    approval_summary = _calculation_audit_summary(session, org_id, calculation)
     now = datetime.now(UTC)
     reconciliation.status = RECONCILIATION_STATUS_APPROVED
     reconciliation.approved_calculation_id = calculation.id
@@ -1399,10 +1509,13 @@ def handle_approve_reconciliation(
         reconciliation=reconciliation,
         metadata={
             "previous_status": RECONCILIATION_STATUS_CALCULATED,
+            "resulting_status": reconciliation.status,
+            "approved_calculation": approval_summary,
             "calculation_id": str(calculation.id),
             "calculation_version": calculation.version_no,
             "source_fingerprint": calculation.source_fingerprint,
             "approved_at": now.isoformat(),
+            "approved_by_id": str(context.user_id),
         },
     )
     common.idempotency_stage(
@@ -1501,6 +1614,7 @@ def handle_cancel_reconciliation(
         reconciliation=reconciliation,
         metadata={
             "previous_status": previous_status,
+            "resulting_status": reconciliation.status,
             "reason": cleaned_reason,
         },
     )
@@ -1617,6 +1731,7 @@ def handle_supersede_reconciliation(
         reconciliation=old,
         metadata={
             "previous_status": RECONCILIATION_STATUS_APPROVED,
+            "resulting_status": old.status,
             "reason": cleaned_reason,
             "superseded_by_reconciliation_id": str(new.id),
         },
@@ -1628,6 +1743,7 @@ def handle_supersede_reconciliation(
         reconciliation=new,
         metadata={
             "previous_status": None,
+            "resulting_status": new.status,
             "supersedes_reconciliation_id": str(old.id),
         },
     )
@@ -1939,7 +2055,13 @@ def handle_prepare_settlement(
         action=PROCUREMENT_SETTLEMENT_PREPARATION_PREPARED,
         preparation=preparation,
         metadata={
+            "reconciliation_number": reconciliation.reconciliation_number,
             "reconciliation_status": reconciliation.status,
+            "previous_status": None,
+            "resulting_status": preparation.status,
+            "calculation_version": calculation.version_no,
+            "source_fingerprint": calculation.source_fingerprint,
+            "approved_calculation": _calculation_audit_summary(session, org_id, calculation),
             "approved_at": None
             if preparation.approved_at is None
             else preparation.approved_at.isoformat(),
@@ -2030,6 +2152,7 @@ def handle_cancel_settlement(
         preparation=preparation,
         metadata={
             "previous_status": SETTLEMENT_STATUS_PREPARED,
+            "resulting_status": preparation.status,
             "reason": cleaned_reason,
         },
     )
