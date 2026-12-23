@@ -889,6 +889,7 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     assert body["receipts"][0]["source_evidence_valid"] is True
     assert Decimal(body["receipts"][0]["posted_inventory_quantity_kg"]) == Decimal("10000")
     assert len(body["adjustments"]) == 1
+    assert body["adjustments"][0]["policy_version"] == 1
     assert Decimal(body["adjustments"][0]["deduction_quantity"]) == Decimal("300")
     assert body["discrepancies"] == []
 
@@ -1721,6 +1722,192 @@ def test_supplier_summary_separates_currencies_and_retains_drilldown(
     assert all(row["actual_payments_status"] == "not_implemented" for row in body["currencies"])
 
 
+def test_multiple_lines_products_and_suppliers_are_reconciled_separately(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    today = _today()
+    session = seed["factory"]()
+    try:
+        context = seed["context"]
+        contract = contracts.handle_create_contract(
+            session,
+            context,
+            branch_id=seed["branch_id"],
+            supplier_party_id=seed["supplier_id"],
+            contract_date=today,
+            effective_date=today - timedelta(days=30),
+            expiry_date=today + timedelta(days=365),
+            currency="PKR",
+        )
+        line1 = contracts.handle_add_contract_line(
+            session,
+            context,
+            contract_id=contract.id,
+            product_id=seed["product_id"],
+            contracted_quantity="10000",
+            unit_id=seed["kg_id"],
+            price_basis_quantity="1",
+            price_basis_unit_id=seed["kg_id"],
+            unit_price="100",
+        )
+        line2 = contracts.handle_add_contract_line(
+            session,
+            context,
+            contract_id=contract.id,
+            product_id=seed["other_product_id"],
+            contracted_quantity="5000",
+            unit_id=seed["kg_id"],
+            price_basis_quantity="1",
+            price_basis_unit_id=seed["kg_id"],
+            unit_price="200",
+        )
+        contracts.handle_submit_contract(session, context, contract_id=contract.id)
+        contracts.handle_approve_contract(session, context, contract_id=contract.id)
+        po = purchase_orders.handle_create_purchase_order(
+            session,
+            context,
+            branch_id=seed["branch_id"],
+            supplier_party_id=seed["supplier_id"],
+            contract_id=contract.id,
+            order_date=today,
+            currency="PKR",
+        )
+        po_line1 = purchase_orders.handle_add_purchase_order_line(
+            session,
+            context,
+            po_id=po.id,
+            product_id=seed["product_id"],
+            contract_line_id=line1.id,
+            ordered_quantity="10000",
+            unit_id=seed["kg_id"],
+            price_basis_quantity="1",
+            price_basis_unit_id=seed["kg_id"],
+            unit_price="100",
+        )
+        po_line2 = purchase_orders.handle_add_purchase_order_line(
+            session,
+            context,
+            po_id=po.id,
+            product_id=seed["other_product_id"],
+            contract_line_id=line2.id,
+            ordered_quantity="5000",
+            unit_id=seed["kg_id"],
+            price_basis_quantity="1",
+            price_basis_unit_id=seed["kg_id"],
+            unit_price="200",
+        )
+        purchase_orders.handle_submit_purchase_order(session, context, po_id=po.id)
+        purchase_orders.handle_approve_purchase_order(session, context, po_id=po.id)
+        purchase_orders.handle_issue_purchase_order(session, context, po_id=po.id)
+        multi = {
+            "contract_id": contract.id,
+            "po_id": po.id,
+            "po_line1": po_line1.id,
+            "po_line2": po_line2.id,
+        }
+    finally:
+        session.close()
+    parameter_ids, spec_id = _create_spec(admin, seed, contract_id=multi["contract_id"])
+    first = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-MULTI1",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "14"},
+        contract_id=multi["contract_id"],
+        po_id=multi["po_id"],
+        po_line_id=multi["po_line1"],
+        product_id=seed["product_id"],
+        loaded="18000",
+        empty="8000",
+    )
+    second = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-MULTI2",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "14"},
+        contract_id=multi["contract_id"],
+        po_id=multi["po_id"],
+        po_line_id=multi["po_line2"],
+        product_id=seed["other_product_id"],
+        loaded="13000",
+        empty="8000",
+    )
+    _posted_receipt(admin, seed, first["inspection_id"])
+    _posted_receipt(admin, seed, second["inspection_id"])
+    created = _create_reconciliation(admin, seed, po_id=multi["po_id"])
+    rec_id = created.json()["id"]
+    assert _calculate(admin, seed, rec_id).status_code == 200
+    body = _breakdown(admin, seed, rec_id).json()
+    assert len(body["lines"]) == 2
+    assert {line["product_id"] for line in body["lines"]} == {
+        str(seed["product_id"]),
+        str(seed["other_product_id"]),
+    }
+    amounts = {
+        line["product_id"]: Decimal(line["proposed_payable_amount"]) for line in body["lines"]
+    }
+    assert amounts[str(seed["product_id"])] == Decimal("1000000.00")
+    assert amounts[str(seed["other_product_id"])] == Decimal("1000000.00")
+    assert Decimal(body["calculation"]["proposed_payable_amount"]) == Decimal("2000000.00")
+    assert _approve(admin, seed, rec_id).status_code == 200
+    assert _prepare(admin, seed, rec_id).status_code == 201
+    first_summary = admin.get(
+        f"/api/v1/procurement/suppliers/{seed['supplier_id']}/reconciliation-summary",
+        params=_params(seed),
+    ).json()
+    assert Decimal(first_summary["currencies"][0]["approved_reconciliation_amount"]) == Decimal(
+        "2000000.00"
+    )
+
+    other_ids = _create_commitment(
+        seed,
+        supplier_id=seed["other_supplier_id"],
+        contracted="10000",
+        ordered="10000",
+        unit_price="50",
+    )
+    other_parameters, other_spec = _create_spec(admin, seed, contract_id=other_ids["contract_id"])
+    other_delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-SUP2",
+        parameter_ids=other_parameters,
+        spec_id=other_spec,
+        values={str(other_parameters[0]): "14"},
+        contract_id=other_ids["contract_id"],
+        po_id=other_ids["po_id"],
+        po_line_id=other_ids["po_line_id"],
+        supplier_id=seed["other_supplier_id"],
+        loaded="18000",
+        empty="8000",
+    )
+    _posted_receipt(admin, seed, other_delivery["inspection_id"])
+    other_rec = _create_reconciliation(admin, seed, po_id=other_ids["po_id"]).json()
+    assert _calculate(admin, seed, other_rec["id"]).status_code == 200
+    assert _approve(admin, seed, other_rec["id"]).status_code == 200
+    first_after = admin.get(
+        f"/api/v1/procurement/suppliers/{seed['supplier_id']}/reconciliation-summary",
+        params=_params(seed),
+    ).json()
+    assert Decimal(first_after["currencies"][0]["approved_reconciliation_amount"]) == Decimal(
+        "2000000.00"
+    )
+    second_summary = admin.get(
+        f"/api/v1/procurement/suppliers/{seed['other_supplier_id']}/reconciliation-summary",
+        params=_params(seed),
+    ).json()
+    assert Decimal(second_summary["currencies"][0]["approved_reconciliation_amount"]) == Decimal(
+        "500000.00"
+    )
+    assert second_summary["contracts"][0]["contract_id"] == str(other_ids["contract_id"])
+
+
 # --- Authorization, tenant isolation, spoofing -------------------------------
 
 
@@ -1730,7 +1917,7 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     reader = _client(db_settings, seed["reader"])
     nobody = _client(db_settings, seed["nobody"])
     other = _client(db_settings, seed["other_admin"])
-    ids = _create_commitment(seed)
+    ids = _create_commitment(seed, contracted="15000", ordered="15000")
     parameter_ids, spec_id = _create_spec(admin, seed, contract_id=ids["contract_id"])
     delivery = _finalized_inspection(
         admin,
@@ -1757,7 +1944,9 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     rec_id = created.json()["id"]
     assert _calculate(admin, seed, rec_id).status_code == 200
     body = _breakdown(admin, seed, rec_id).json()
-    discrepancy_id = body["discrepancies"][0]["id"] if body["discrepancies"] else None
+    assert len(body["discrepancies"]) == 1
+    discrepancy_id = body["discrepancies"][0]["id"]
+    assert body["discrepancies"][0]["discrepancy_type"] == "under_receipt"
 
     assert (
         nobody.get("/api/v1/procurement/reconciliations", params=_params(seed)).status_code == 403
@@ -1876,6 +2065,22 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     assert cross_contract.status_code == 404, cross_contract.text
 
     # Authorization for discrepancy resolution and settlement cancellation.
+    assert (
+        reader.post(
+            f"/api/v1/procurement/reconciliations/{rec_id}/discrepancies/{discrepancy_id}/resolve",
+            params=_params(seed),
+            json={"reason": "Not allowed"},
+        ).status_code
+        == 403
+    )
+    assert (
+        other.post(
+            f"/api/v1/procurement/reconciliations/{rec_id}/discrepancies/{discrepancy_id}/resolve",
+            params={"org_id": str(seed["other_org_id"])},
+            json={"reason": "Cross tenant"},
+        ).status_code
+        == 404
+    )
     assert _approve(admin, seed, rec_id).status_code == 200
     prep = _prepare(admin, seed, rec_id)
     assert prep.status_code == 201, prep.text
@@ -1904,8 +2109,6 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
         ).status_code
         == 404
     )
-    if discrepancy_id is not None:
-        pass
     # Strict request schemas reject actor/tenant/status smuggling.
     spoof_prepare = admin.post(
         f"/api/v1/procurement/reconciliations/{rec_id}/settlement-preparations",
