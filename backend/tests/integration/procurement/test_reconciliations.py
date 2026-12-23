@@ -319,6 +319,11 @@ def _seed(db_engine):
         reader_codes = frozenset({pperms.RECONCILIATIONS_READ, pperms.SETTLEMENT_PREPARATIONS_READ})
         admin = _add_user(session, org.id, all_codes)
         reader = _add_user(session, org.id, reader_codes)
+        settlement_reader = _add_user(
+            session,
+            org.id,
+            frozenset({pperms.SETTLEMENT_PREPARATIONS_READ}),
+        )
         nobody = _add_user(session, org.id, frozenset())
         other_admin = _add_user(session, other_org.id, all_codes)
         session.commit()
@@ -347,6 +352,7 @@ def _seed(db_engine):
             "admin": admin.login_identity,
             "admin_id": admin.id,
             "reader": reader.login_identity,
+            "settlement_reader": settlement_reader.login_identity,
             "nobody": nobody.login_identity,
             "other_admin": other_admin.login_identity,
             "other_admin_id": other_admin.id,
@@ -1036,6 +1042,17 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     assert summary_body["purchase_orders"][0]["purchase_order_id"] == str(ids["po_id"])
     assert summary_body["purchase_orders"][0]["reconciliation_ids"] == [str(rec_id)]
     assert summary_body["settlement_preparations"][0]["preparation_id"] == prep_body["id"]
+    summary_item = summary_body["reconciliations"][0]
+    assert summary_item["receipt_ids"] == [receipt["id"]]
+    assert summary_item["gate_entry_ids"] == [str(delivery["gate_id"])]
+    assert summary_item["weighbridge_ticket_ids"] == [str(delivery["ticket_id"])]
+    assert summary_item["quality_inspection_ids"] == [str(delivery["inspection_id"])]
+    assert summary_item["quality_decision_ids"] == [receipt["quality_decision_id"]]
+    assert summary_item["quality_evaluation_ids"] == [receipt["quality_evaluation_id"]]
+    assert summary_item["specification_ids"] == [str(spec_id)]
+    assert summary_item["contract_line_ids"] == [str(ids["contract_line_id"])]
+    assert summary_item["purchase_order_line_ids"] == [str(ids["po_line_id"])]
+    assert summary_item["discrepancy_ids"] == []
 
     # Commercial reconciliation never rewrites physical inventory.
     _assert_inventory_quantity(seed, receipt["id"], "10000.000000000000")
@@ -2090,6 +2107,7 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
     reader = _client(db_settings, seed["reader"])
+    settlement_reader = _client(db_settings, seed["settlement_reader"])
     nobody = _client(db_settings, seed["nobody"])
     other = _client(db_settings, seed["other_admin"])
     ids = _create_commitment(seed, contracted="15000", ordered="15000")
@@ -2246,6 +2264,21 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     )
     assert cross_contract.status_code == 404, cross_contract.text
 
+    # Settlement-only readers see summaries but only approved breakdowns.
+    assert (
+        settlement_reader.get(
+            f"/api/v1/procurement/suppliers/{seed['supplier_id']}/reconciliation-summary",
+            params=_params(seed),
+        ).status_code
+        == 200
+    )
+    assert (
+        settlement_reader.get(
+            f"/api/v1/procurement/reconciliations/{rec_id}/breakdown",
+            params=_params(seed),
+        ).status_code
+        == 403
+    )
     # Authorization for discrepancy resolution and settlement cancellation.
     assert (
         reader.post(
@@ -2267,6 +2300,12 @@ def test_authorization_tenant_isolation_and_spoofing(db_settings, db_engine) -> 
     prep = _prepare(admin, seed, rec_id)
     assert prep.status_code == 201, prep.text
     prep_id = prep.json()["id"]
+    approved_breakdown = settlement_reader.get(
+        f"/api/v1/procurement/reconciliations/{rec_id}/breakdown",
+        params=_params(seed),
+    )
+    assert approved_breakdown.status_code == 200, approved_breakdown.text
+    assert len(approved_breakdown.json()["receipts"]) == 1
     assert _prepare(reader, seed, rec_id).status_code == 403
     assert (
         reader.post(

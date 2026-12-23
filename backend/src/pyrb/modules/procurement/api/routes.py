@@ -188,6 +188,16 @@ def _supplier_summary_response(
                 **{
                     **item.__dict__,
                     "settlement_preparation_ids": list(item.settlement_preparation_ids),
+                    "contract_line_ids": list(item.contract_line_ids),
+                    "purchase_order_line_ids": list(item.purchase_order_line_ids),
+                    "receipt_ids": list(item.receipt_ids),
+                    "gate_entry_ids": list(item.gate_entry_ids),
+                    "weighbridge_ticket_ids": list(item.weighbridge_ticket_ids),
+                    "quality_inspection_ids": list(item.quality_inspection_ids),
+                    "quality_decision_ids": list(item.quality_decision_ids),
+                    "quality_evaluation_ids": list(item.quality_evaluation_ids),
+                    "specification_ids": list(item.specification_ids),
+                    "discrepancy_ids": list(item.discrepancy_ids),
                 }
             )
             for item in view.reconciliations
@@ -2923,7 +2933,12 @@ def get_reconciliation_breakdown(
     session: SessionDep,
     context: Annotated[
         AuthorizationContext,
-        Depends(require_permission(perms.RECONCILIATIONS_READ)),
+        Depends(
+            require_any_permission(
+                perms.RECONCILIATIONS_READ,
+                perms.SETTLEMENT_PREPARATIONS_READ,
+            )
+        ),
     ],
     calculation_id: uuid.UUID | None = None,
 ) -> schemas.ReconciliationBreakdownResponse:
@@ -2932,6 +2947,7 @@ def get_reconciliation_breakdown(
         reconciliation_id,
         context.org_id,
         calculation_id=calculation_id,
+        require_approved=not context.has(perms.RECONCILIATIONS_READ),
     )
     return _reconciliation_breakdown_response(view)
 

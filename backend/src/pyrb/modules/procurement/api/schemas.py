@@ -1284,6 +1284,16 @@ class SupplierReconciliationItemResponse(BaseModel):
     proposed_payable_amount: Decimal
     approved_at: datetime | None
     settlement_preparation_ids: list[uuid.UUID]
+    contract_line_ids: list[uuid.UUID]
+    purchase_order_line_ids: list[uuid.UUID]
+    receipt_ids: list[uuid.UUID]
+    gate_entry_ids: list[uuid.UUID]
+    weighbridge_ticket_ids: list[uuid.UUID]
+    quality_inspection_ids: list[uuid.UUID]
+    quality_decision_ids: list[uuid.UUID]
+    quality_evaluation_ids: list[uuid.UUID]
+    specification_ids: list[uuid.UUID]
+    discrepancy_ids: list[uuid.UUID]
 
 
 class SupplierSettlementPreparationItemResponse(BaseModel):

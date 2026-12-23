@@ -894,6 +894,16 @@ class SupplierReconciliationItemView:
     proposed_payable_amount: Decimal
     approved_at: datetime | None
     settlement_preparation_ids: tuple[uuid.UUID, ...]
+    contract_line_ids: tuple[uuid.UUID, ...]
+    purchase_order_line_ids: tuple[uuid.UUID, ...]
+    receipt_ids: tuple[uuid.UUID, ...]
+    gate_entry_ids: tuple[uuid.UUID, ...]
+    weighbridge_ticket_ids: tuple[uuid.UUID, ...]
+    quality_inspection_ids: tuple[uuid.UUID, ...]
+    quality_decision_ids: tuple[uuid.UUID, ...]
+    quality_evaluation_ids: tuple[uuid.UUID, ...]
+    specification_ids: tuple[uuid.UUID, ...]
+    discrepancy_ids: tuple[uuid.UUID, ...]
 
 
 @dataclass(frozen=True)

@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session as SASession
 
+from pyrb.modules.iam import AuthorizationDeniedError
 from pyrb.modules.mdm import get_party
 from pyrb.modules.procurement.application.dto import (
     ContractReconciliationDiscrepancySummaryView,
@@ -417,10 +418,17 @@ def get_reconciliation_breakdown(
     org_id: uuid.UUID,
     *,
     calculation_id: uuid.UUID | None = None,
+    require_approved: bool = False,
 ) -> ReconciliationBreakdownView:
     reconciliation = ReconciliationRepository(session).get_in_org(reconciliation_id, org_id)
     if reconciliation is None:
         raise ReconciliationNotFoundError()
+    if require_approved and (
+        reconciliation.status
+        not in (RECONCILIATION_STATUS_APPROVED, RECONCILIATION_STATUS_SUPERSEDED)
+        or reconciliation.approved_calculation_id is None
+    ):
+        raise AuthorizationDeniedError()
     calculation = _select_calculation(session, reconciliation, calculation_id)
     lines = ReconciliationLineRepository(session).list_for_calculation(org_id, calculation.id)
     receipts = ReconciliationReceiptRepository(session).list_for_calculation(org_id, calculation.id)
@@ -891,6 +899,62 @@ def get_contract_reconciliation_summary(
     )
 
 
+def _reconciliation_drilldown_refs(
+    session: SASession,
+    org_id: uuid.UUID,
+    calculation_id: uuid.UUID | None,
+) -> dict[str, tuple[uuid.UUID, ...]]:
+    empty: dict[str, tuple[uuid.UUID, ...]] = {
+        "contract_line_ids": (),
+        "purchase_order_line_ids": (),
+        "receipt_ids": (),
+        "gate_entry_ids": (),
+        "weighbridge_ticket_ids": (),
+        "quality_inspection_ids": (),
+        "quality_decision_ids": (),
+        "quality_evaluation_ids": (),
+        "specification_ids": (),
+        "discrepancy_ids": (),
+    }
+    if calculation_id is None:
+        return empty
+    lines = ReconciliationLineRepository(session).list_for_calculation(org_id, calculation_id)
+    receipts = ReconciliationReceiptRepository(session).list_for_calculation(org_id, calculation_id)
+    discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
+        org_id, calculation_id, limit=10000, offset=0
+    )
+    return {
+        "contract_line_ids": tuple(
+            sorted({line.contract_line_id for line in lines if line.contract_line_id is not None})
+        ),
+        "purchase_order_line_ids": tuple(
+            sorted(
+                {
+                    line.purchase_order_line_id
+                    for line in lines
+                    if line.purchase_order_line_id is not None
+                }
+            )
+        ),
+        "receipt_ids": tuple(sorted({receipt.receipt_id for receipt in receipts})),
+        "gate_entry_ids": tuple(sorted({receipt.gate_entry_id for receipt in receipts})),
+        "weighbridge_ticket_ids": tuple(
+            sorted({receipt.weighbridge_ticket_id for receipt in receipts})
+        ),
+        "quality_inspection_ids": tuple(
+            sorted({receipt.quality_inspection_id for receipt in receipts})
+        ),
+        "quality_decision_ids": tuple(
+            sorted({receipt.quality_decision_id for receipt in receipts})
+        ),
+        "quality_evaluation_ids": tuple(
+            sorted({receipt.quality_evaluation_id for receipt in receipts})
+        ),
+        "specification_ids": tuple(sorted({receipt.specification_id for receipt in receipts})),
+        "discrepancy_ids": tuple(sorted({item.id for item in discrepancies})),
+    }
+
+
 def _reconciliation_calculation_amount(
     session: SASession, reconciliation: Reconciliation
 ) -> tuple[ReconciliationCalculation | None, Decimal]:
@@ -1038,6 +1102,9 @@ def get_supplier_reconciliation_summary(
         prep_ids = tuple(
             sorted(prep.id for prep in preparations_by_reconciliation.get(reconciliation.id, []))
         )
+        drilldown = _reconciliation_drilldown_refs(
+            session, org_id, None if calculation is None else calculation.id
+        )
         reconciliation_items.append(
             SupplierReconciliationItemView(
                 reconciliation_id=reconciliation.id,
@@ -1053,6 +1120,16 @@ def get_supplier_reconciliation_summary(
                 proposed_payable_amount=amount,
                 approved_at=reconciliation.approved_at,
                 settlement_preparation_ids=prep_ids,
+                contract_line_ids=drilldown["contract_line_ids"],
+                purchase_order_line_ids=drilldown["purchase_order_line_ids"],
+                receipt_ids=drilldown["receipt_ids"],
+                gate_entry_ids=drilldown["gate_entry_ids"],
+                weighbridge_ticket_ids=drilldown["weighbridge_ticket_ids"],
+                quality_inspection_ids=drilldown["quality_inspection_ids"],
+                quality_decision_ids=drilldown["quality_decision_ids"],
+                quality_evaluation_ids=drilldown["quality_evaluation_ids"],
+                specification_ids=drilldown["specification_ids"],
+                discrepancy_ids=drilldown["discrepancy_ids"],
             )
         )
 
