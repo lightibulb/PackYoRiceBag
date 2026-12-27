@@ -528,6 +528,7 @@ def _parse_adjustments(
         )
         return [], parse_discrepancies, keys
     adjustments: list[AdjustmentSnapshot] = []
+    applied_rule_keys: set[str] = set()
     for item in lines:
         if not isinstance(item, dict):
             parse_discrepancies.append(
@@ -589,6 +590,9 @@ def _parse_adjustments(
                 )
             )
             continue
+        if rule_key in applied_rule_keys:
+            continue
+        applied_rule_keys.add(rule_key)
         adjustments.append(
             AdjustmentSnapshot(
                 line_id=line_id,

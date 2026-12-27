@@ -527,6 +527,10 @@ def test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice() -> Non
     ]
     assert len(duplicates) == 1
     assert duplicates[0].severity == SEVERITY_BLOCKING
+    # Duplicate evidence is flagged, never applied or persisted twice.
+    assert len(result.adjustments) == 1
+    assert result.adjustments[0].rule_key == "policy:moisture"
+    assert result.adjustments[0].deduction_quantity == Decimal("300")
     # Commercial quantity came from the pinned quality-adjusted value, not re-deducted.
     assert result.lines[0].commercial_payable_quantity_kg == Decimal("9700.000000000000")
     assert result.lines[0].proposed_payable_amount == Decimal("970000.00")
