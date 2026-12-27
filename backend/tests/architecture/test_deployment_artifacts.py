@@ -143,3 +143,10 @@ def test_deployment_config_references_all_required_env_example_keys() -> None:
     assert re.search(r"request_body\s*\{\s*max_size\s+1MiB\s*\}", stripped_caddy)
     assert re.search(r"reverse_proxy\s+app:8000", stripped_caddy)
     assert "\n    request_body {" in stripped_caddy or "request_body {" in stripped_caddy
+
+
+def test_ci_validates_compose_dockerfile_and_caddy_configuration() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "docker compose --env-file .env.example config --quiet" in workflow
+    assert "docker build -t pyrb:ci ." in workflow
+    assert "caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile" in workflow

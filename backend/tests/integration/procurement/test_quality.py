@@ -2582,22 +2582,19 @@ def test_database_immutability_and_append_only_guards(
     line_id = evaluation["deduction_lines"][0]["id"]
     spec_id = setup["specification_id"]
 
-    def expect_immutable(sql: str, params: dict, *, engine=None) -> None:
+    def expect_immutable(sql: str, params: dict, *, engine=None, expected: str = "23514") -> None:
         target_engine = db_engine if engine is None else engine
         with pytest.raises(sa.exc.DBAPIError) as caught, target_engine.begin() as conn:
             conn.execute(sa.text(sql), params)
-        assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+        assert getattr(caught.value.orig, "sqlstate", None) == expected, sql
 
     expect_immutable(
         "UPDATE procurement.quality_specification SET description = 'mutated' WHERE id = :id",
         {"id": spec_id},
     )
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
-        conn.execute(
-            sa.text("DELETE FROM procurement.quality_specification WHERE id = :id"),
-            {"id": spec_id},
-        )
-    assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+    delete_spec_sql = "DELETE FROM procurement.quality_specification WHERE id = :id"
+    expect_immutable(delete_spec_sql, {"id": spec_id}, engine=privileged_engine)
+    expect_immutable(delete_spec_sql, {"id": spec_id}, engine=db_engine, expected="42501")
     expect_immutable(
         "UPDATE procurement.quality_specification_requirement "
         "SET min_acceptable = 12 WHERE specification_id = :id",
@@ -2611,16 +2608,16 @@ def test_database_immutability_and_append_only_guards(
         "UPDATE procurement.quality_observation SET observed_value = 19 WHERE id = :id",
         {"id": obs["id"]},
     )
-    expect_immutable(
-        "UPDATE procurement.quality_evaluation SET calculation_version = 'mutated' WHERE id = :id",
-        {"id": evaluation_id},
-        engine=privileged_engine,
+    eval_sql = (
+        "UPDATE procurement.quality_evaluation SET calculation_version = 'mutated' WHERE id = :id"
     )
-    expect_immutable(
-        "UPDATE procurement.quality_evaluation_deduction SET deduction_amount = 0 WHERE id = :id",
-        {"id": line_id},
-        engine=privileged_engine,
+    expect_immutable(eval_sql, {"id": evaluation_id}, engine=privileged_engine)
+    expect_immutable(eval_sql, {"id": evaluation_id}, expected="42501")
+    deduction_sql = (
+        "UPDATE procurement.quality_evaluation_deduction SET deduction_amount = 0 WHERE id = :id"
     )
+    expect_immutable(deduction_sql, {"id": line_id}, engine=privileged_engine)
+    expect_immutable(deduction_sql, {"id": line_id}, expected="42501")
     expect_immutable(
         "UPDATE procurement.quality_decision SET outcome = 'rejected' WHERE id = :id",
         {"id": decision_id},

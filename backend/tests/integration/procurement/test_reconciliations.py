@@ -2611,62 +2611,76 @@ def test_database_immutability_and_constraint_guards(
             "SET proposed_payable_amount = 1 WHERE id = :id",
             {"id": calc_id},
             "23514",
+            "42501",
         ),
         (
             "DELETE FROM procurement.reconciliation_line WHERE id = :id",
             {"id": line_id},
             "23514",
+            "42501",
         ),
         (
             "UPDATE procurement.reconciliation_receipt SET source_snapshot = '{}' WHERE id = :id",
             {"id": receipt_row_id},
             "23514",
+            "42501",
         ),
         (
             "UPDATE procurement.reconciliation_adjustment "
             "SET deduction_quantity = 0 WHERE id = :id",
             {"id": adjustment_id},
             "23514",
+            "42501",
         ),
         (
             "UPDATE procurement.reconciliation_discrepancy "
             "SET description = 'tampered' WHERE id = :id",
             {"id": discrepancy_id},
             "23514",
+            "23514",
         ),
         (
             "UPDATE procurement.reconciliation SET reconciliation_number = 'BAD' WHERE id = :id",
             {"id": rec_id},
+            "23514",
             "23514",
         ),
         (
             "UPDATE procurement.reconciliation SET status = 'draft' WHERE id = :id",
             {"id": rec_id},
             "23514",
+            "23514",
         ),
         (
             "DELETE FROM procurement.reconciliation WHERE id = :id",
             {"id": rec_id},
             "23514",
+            "42501",
         ),
         (
             "UPDATE procurement.settlement_preparation "
             "SET proposed_payable_amount = 0 WHERE id = :id",
             {"id": prep_id},
             "23514",
+            "23514",
         ),
         (
             "DELETE FROM procurement.settlement_preparation WHERE id = :id",
             {"id": prep_id},
             "23514",
+            "42501",
         ),
     ]
-    for sql, params, expected in checks:
-        with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
-            conn.execute(sa.text(sql), params)
-        assert getattr(caught.value.orig, "sqlstate", None) == expected, sql
-    # Duplicate discrepancy key is rejected by the unique constraint.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    for sql, params, expected, runtime_expected in checks:
+        for target, wanted in (
+            (privileged_engine, expected),
+            (db_engine, runtime_expected),
+        ):
+            with pytest.raises(sa.exc.DBAPIError) as caught, target.begin() as conn:
+                conn.execute(sa.text(sql), params)
+            assert getattr(caught.value.orig, "sqlstate", None) == wanted, sql
+    # Duplicate discrepancy key is rejected by the unique constraint for the runtime role.
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO procurement.reconciliation_discrepancy "
@@ -2684,7 +2698,7 @@ def test_database_immutability_and_constraint_guards(
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23505"
     # Cross-table snapshot guards reject mismatched currency/amount/value text.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO procurement.reconciliation_calculation "
@@ -2703,7 +2717,7 @@ def test_database_immutability_and_constraint_guards(
             {"new_id": uuid7(), "id": calc_id},
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23514"
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO procurement.reconciliation_discrepancy "
@@ -2720,7 +2734,7 @@ def test_database_immutability_and_constraint_guards(
             {"new_id": uuid7(), "new_key": f"bad-numeric-{uuid7()}", "id": discrepancy_id},
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23514"
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO procurement.settlement_preparation "

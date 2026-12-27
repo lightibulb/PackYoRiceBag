@@ -1593,93 +1593,95 @@ def test_database_immutability_append_only_and_receipt_guards(
     assert posted.status_code == 200, posted.text
     body = posted.json()
 
-    def expect_rejected(sql: str, params: dict, *, engine=None) -> None:
-        target = privileged_engine if engine is None else engine
-        with pytest.raises(sa.exc.DBAPIError) as caught, target.begin() as conn:
-            conn.execute(sa.text(sql), params)
-        assert getattr(caught.value.orig, "sqlstate", None) in ("23514", "23505")
+    def expect_rejected(
+        sql: str,
+        params: dict,
+        *,
+        expected: str = "23514",
+        runtime_expected: str,
+    ) -> None:
+        for target, sqlstate in (
+            (privileged_engine, expected),
+            (db_engine, runtime_expected),
+        ):
+            with pytest.raises(sa.exc.DBAPIError) as caught, target.begin() as conn:
+                conn.execute(sa.text(sql), params)
+            assert getattr(caught.value.orig, "sqlstate", None) == sqlstate, sql
 
     expect_rejected(
         "UPDATE inventory.lot SET supplier_party_id = :s WHERE id = :id",
         {"s": seed["other_supplier_id"], "id": body["lot_id"]},
+        runtime_expected="42501",
     )
     expect_rejected(
         "UPDATE inventory.stock_transaction SET source_document_number = 'X' WHERE id = :id",
         {"id": body["inventory_transaction_id"]},
+        runtime_expected="42501",
     )
     expect_rejected(
         "UPDATE inventory.stock_movement SET quantity_delta = 1 WHERE id = :id",
         {"id": body["inventory_movement_id"]},
+        runtime_expected="42501",
     )
     expect_rejected(
         "DELETE FROM inventory.stock_movement WHERE id = :id",
         {"id": body["inventory_movement_id"]},
+        runtime_expected="42501",
     )
     expect_rejected(
         "UPDATE inventory.stock_balance SET location_id = :loc WHERE lot_id = :id",
         {"loc": seed["other_location_id"], "id": body["lot_id"]},
+        runtime_expected="23514",
     )
     expect_rejected(
         "UPDATE procurement.purchase_receipt SET physical_quantity = 1 WHERE id = :id",
         {"id": body["id"]},
+        runtime_expected="23514",
     )
-    expect_rejected(
-        "UPDATE procurement.purchase_receipt SET physical_quantity = 1 WHERE id = :id",
-        {"id": body["id"]},
-        engine=db_engine,
-    )
-    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
-        conn.execute(
-            sa.text("UPDATE inventory.lot SET supplier_party_id = :s WHERE id = :id"),
-            {"s": seed["other_supplier_id"], "id": body["lot_id"]},
-        )
-    assert getattr(caught.value.orig, "sqlstate", None) == "42501"
     expect_rejected(
         "DELETE FROM procurement.purchase_receipt WHERE id = :id",
         {"id": body["id"]},
+        runtime_expected="42501",
     )
     expect_rejected(
         "UPDATE procurement.purchase_receipt SET status = 'draft' WHERE id = :id",
         {"id": body["id"]},
+        runtime_expected="23514",
     )
-    # Duplicate lot code/origin is rejected by unique keys.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
-        conn.execute(
-            sa.text(
-                "INSERT INTO inventory.lot "
-                "(id, organization_id, branch_id, lot_code, product_id, "
-                " product_variant_id, supplier_party_id, owner_party_id, "
-                " custody_class, stage_code, condition_code, origin_module, "
-                " origin_document_id, origin_document_number, created_by_id) "
-                "SELECT :new_id, organization_id, branch_id, lot_code, product_id, "
-                "       product_variant_id, supplier_party_id, owner_party_id, "
-                "       custody_class, stage_code, condition_code, origin_module, "
-                "       origin_document_id, origin_document_number, created_by_id "
-                "FROM inventory.lot WHERE id = :id"
-            ),
-            {"new_id": uuid7(), "id": body["lot_id"]},
-        )
-    assert getattr(caught.value.orig, "sqlstate", None) == "23505"
+    # Duplicate lot code/origin is rejected by unique keys for both roles.
+    expect_rejected(
+        "INSERT INTO inventory.lot "
+        "(id, organization_id, branch_id, lot_code, product_id, "
+        " product_variant_id, supplier_party_id, owner_party_id, "
+        " custody_class, stage_code, condition_code, origin_module, "
+        " origin_document_id, origin_document_number, created_by_id) "
+        "SELECT :new_id, organization_id, branch_id, lot_code, product_id, "
+        "       product_variant_id, supplier_party_id, owner_party_id, "
+        "       custody_class, stage_code, condition_code, origin_module, "
+        "       origin_document_id, origin_document_number, created_by_id "
+        "FROM inventory.lot WHERE id = :id",
+        {"new_id": uuid7(), "id": body["lot_id"]},
+        expected="23505",
+        runtime_expected="23505",
+    )
     # Duplicate movement for the same receipt source/kind is rejected by unique key.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
-        conn.execute(
-            sa.text(
-                "INSERT INTO inventory.stock_movement "
-                "(id, organization_id, branch_id, transaction_id, sequence_no, "
-                " movement_kind, location_id, product_id, lot_id, custody_class, "
-                " stage_code, condition_code, quantity_delta, unit_code, "
-                " source_module, source_document_id, source_line_no, "
-                " source_document_number, posted_at, posted_by_id) "
-                "SELECT :new_id, organization_id, branch_id, transaction_id, 2, "
-                "       'receipt', location_id, product_id, lot_id, custody_class, "
-                "       stage_code, condition_code, quantity_delta, unit_code, "
-                "       source_module, source_document_id, source_line_no, "
-                "       source_document_number, posted_at, posted_by_id "
-                "FROM inventory.stock_movement WHERE id = :id"
-            ),
-            {"new_id": uuid7(), "id": body["inventory_movement_id"]},
-        )
-    assert getattr(caught.value.orig, "sqlstate", None) == "23505"
+    expect_rejected(
+        "INSERT INTO inventory.stock_movement "
+        "(id, organization_id, branch_id, transaction_id, sequence_no, "
+        " movement_kind, location_id, product_id, lot_id, custody_class, "
+        " stage_code, condition_code, quantity_delta, unit_code, "
+        " source_module, source_document_id, source_line_no, "
+        " source_document_number, posted_at, posted_by_id) "
+        "SELECT :new_id, organization_id, branch_id, transaction_id, 2, "
+        "       'receipt', location_id, product_id, lot_id, custody_class, "
+        "       stage_code, condition_code, quantity_delta, unit_code, "
+        "       source_module, source_document_id, source_line_no, "
+        "       source_document_number, posted_at, posted_by_id "
+        "FROM inventory.stock_movement WHERE id = :id",
+        {"new_id": uuid7(), "id": body["inventory_movement_id"]},
+        expected="23505",
+        runtime_expected="23505",
+    )
 
 
 def test_receipt_posting_rolls_back_after_inventory_staging_failure(
@@ -2339,9 +2341,7 @@ def test_draft_receipt_date_update_revalidates_contract_window(db_settings, db_e
     assert valid.status_code == 200, valid.text
 
 
-def test_database_destination_branch_and_owner_custody_guards(
-    db_settings, db_engine, privileged_engine
-) -> None:
+def test_database_destination_branch_and_owner_custody_guards(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
     contract_id, po_id, po_line_id = _create_contract_po(seed)
@@ -2358,7 +2358,7 @@ def test_database_destination_branch_and_owner_custody_guards(
     )
     draft = _create_receipt(admin, seed, delivery["inspection_id"]).json()
     receipt_id = draft["id"]
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text("UPDATE procurement.purchase_receipt SET location_id = :loc WHERE id = :id"),
             {"loc": seed["other_location_id"], "id": receipt_id},
@@ -2368,7 +2368,7 @@ def test_database_destination_branch_and_owner_custody_guards(
     assert posted.status_code == 200, posted.text
     body = posted.json()
     # Movement branch must match the location's warehouse branch.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO inventory.stock_movement "
@@ -2394,7 +2394,7 @@ def test_database_destination_branch_and_owner_custody_guards(
         )
     assert getattr(caught.value.orig, "sqlstate", None) == "23514"
     # Owned custody cannot carry an owner party.
-    with pytest.raises(sa.exc.DBAPIError) as caught, privileged_engine.begin() as conn:
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
         conn.execute(
             sa.text(
                 "INSERT INTO inventory.stock_movement "

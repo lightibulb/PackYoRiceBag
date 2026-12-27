@@ -172,6 +172,13 @@ jobs:
           mkdir -p reports
           python -c "import json,pathlib; from pyrb.main import create_app; spec=create_app().openapi(); pathlib.Path('reports/openapi.json').write_text(json.dumps(spec,indent=2,sort_keys=True),encoding='utf-8')"
 
+      - name: Validate deployment configuration (Compose, Dockerfile, Caddy)
+        if: matrix.python-version == '3.12'
+        run: |
+          docker compose --env-file .env.example config --quiet
+          docker build -t pyrb:ci .
+          docker run --rm             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"             caddy:2-alpine             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
       - name: Final gate — every mandatory test ran, none skipped
         working-directory: backend
         run: |
