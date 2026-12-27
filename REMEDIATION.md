@@ -1786,6 +1786,7 @@ and recorded separately.
 | F-33 | Blocking | BLOCKED | D11 live HTTPS ingress verification not executed; no deployed endpoint | Deploy stack (Compose or additional Render target) and run `verify_ingress_limit.py` to exit 0; CI only validates Compose/Dockerfile/Caddy artifacts; Render artifact commit `9d38f8a` does not close D11 |
 | F-34 | Medium | BLOCKED | Reporting-role raw payload/PII grants/default privileges and runtime image dev lockfile packages | Separate authorized security review and owner policy decision |
 | F-35 | Low | FIXED | D10 wording/acceptance status drift; stale evidence script missing P3 procurement suites; STATUS CI snapshot predates audit | `3659721` docs reconciliation; `f632706` P3 suites in `scripts/verify_ci_evidence.py`; final STATUS/evidence updates in this documentation commit; pre-existing local `.gate-logs` working changes preserved uncommitted |
+| F-36 | High | FIXED | Render deploy log (`pyrb-deploy-69590e9-2026-12-28-0018.log.txt`) showed the image ran the Dockerfile default `uvicorn` CMD instead of `render_entrypoint.py`; API failed with `DatabaseSettings.url` missing after `dockerCommand`/`preDeployCommand` were not applied | `f540ee1`; Dockerfile default `render_entrypoint.py default`, Render/Caddy image default selection, `DATABASE_URL` fallback, regression tests (`24 passed`); live Render redeploy still required |
 
 ### Suspected / unverified risks and accepted limitations
 
@@ -1924,6 +1925,37 @@ and recorded separately.
   behavior remain unverified operator gates. Production remains **NOT READY**;
   Phase 4 must wait.
 
+### Render deployment failure follow-up (2026-12-28)
+
+- **Observed failure:** The deploy log for commit `69590e9` (user-supplied
+  `pyrb-deploy-69590e9-2026-12-28-0018.log.txt`) built the root `Dockerfile`
+  successfully but started its default `uvicorn` command directly (`127.0.0.1:8000`),
+  then exited with `pydantic ... DatabaseSettings ... url Field required`.
+  `render_entrypoint.py` and the pre-deploy migrate/provisioning command were
+  not invoked, and the service had no `PYRB_DATABASE__URL` (the expected
+  entrypoint-derived value).
+- **Fix commit:** `f540ee1ed957968b8d9448519afa55003bbcd99f` —
+  - `Dockerfile` default `CMD` now runs
+    `python /app/scripts/render_entrypoint.py default`.
+  - `render_entrypoint.py default` selects `serve` for Render `web`/`pserv`
+    services, `worker` for Render `worker` services (documented `RENDER` /
+    `RENDER_SERVICE_TYPE`), and keeps the loopback-only `127.0.0.1:8000`
+    single-worker local default off Render.
+  - Entry-point owner URL resolution accepts `PYRB_RENDER_OWNER_URL` or
+    Render's standard `DATABASE_URL` alias and scrubs both owner connection
+    secrets, role passwords, bootstrap password, and `DATABASE_URL` before
+    runtime `exec`.
+  - `deploy/caddy-entrypoint.sh` is the Caddy image default command: it picks
+    `/etc/caddy/render.Caddyfile` when `RENDER=true` or `PYRB_API_UPSTREAM` is
+    present, otherwise `/etc/caddy/Caddyfile` for Compose.
+  - Deployment guide and architecture/unit tests updated.
+- **Verification:** `pytest backend/tests/unit/platform/test_render_entrypoint.py
+  backend/tests/architecture/test_deployment_artifacts.py -q` → **24 passed**;
+  `ruff check` and `ruff format --check` clean; `sh -n
+  deploy/caddy-entrypoint.sh`, YAML/AST parse, and `git diff --check` clean.
+  Live Render redeploy and public HTTPS `/healthz`/D11 verification remain
+  operator actions; D11/F-33 and other operational blockers are unchanged.
+
 ### D10 and D11 status
 
 - **D10:** Owner-approved 90-day policy recorded in
@@ -1956,7 +1988,7 @@ and recorded separately.
 - **Deliverables:** `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
   `docs/phase-3/PHASE_3_ACCEPTANCE_CHECKLIST.md` (plus this register and
   `docs/project/STATUS.md`).
-- **Findings:** 35 registered: **29 FIXED**, **0 OPEN**, **6 BLOCKED**
+- **Findings:** 36 registered: **30 FIXED**, **0 OPEN**, **6 BLOCKED**
   operational/governance gates (F-19, F-30, F-31, F-32, F-33, F-34), **0**
   accepted as product-policy defects.
 - **Production acceptance decision:** **NOT READY** (mandatory D11 live ingress,
