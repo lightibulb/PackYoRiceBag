@@ -785,3 +785,14 @@ platform-scoped; migration 0036 seeds 15 procurement capabilities).
 - See `backend/src/pyrb/modules/procurement/README.md` and
   `backend/src/pyrb/modules/inventory/README.md` for full model, lifecycle,
   concurrency, API, and handoff details.
+
+## Phase 3 final audit (2026-12-27)
+
+Final audit baseline was `a57a346` on `main`; findings register, fix commits,
+verification evidence, D10/D11 status, and final decision are in
+`REMEDIATION.md` and `docs/phase-3/PHASE_3_AUDIT_REPORT.md` /
+`docs/phase-3/PHASE_3_ACCEPTANCE_CHECKLIST.md`. Verdict: **NOT READY**.
+Eighteen confirmed defects were remediated with regression tests; D11 live
+HTTPS ingress verification, backup/restore rehearsal, D10/D1 scheduling,
+observability provisioning, D12 disposition, and remaining confirmed DB/
+concurrency/reporting/migration findings remain blockers. Phase 4 must wait.

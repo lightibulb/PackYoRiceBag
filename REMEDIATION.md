@@ -1722,3 +1722,182 @@ and recorded separately.
   Excluded: exploit-oriented vulnerability hunting/penetration testing,
   offensive security research, actual payment/AP/GL/tax execution, and all
   Phase 4 implementation.
+
+### Audit scope, method, and tooling
+
+- **Scope:** P3.1–P3.5 procurement/inventory code and queries, reconciliation/
+  settlement domain calculations and lifecycle, ORM/migrations 0001–0048,
+  database triggers/constraints, transactions/locking/concurrency, realistic
+  rice-mill procurement scenarios, test quality, deployment/ops artifacts,
+  D10 abandoned-upload expiration, D11 Caddy/ingress, runtime least-privilege,
+  and production-readiness gates. Excluded: offensive security testing,
+  payment/AP/GL/tax execution, and all Phase 4 work.
+- **Method:** independent source audit across three read-only review tracks
+  (P3.5 lifecycle/accounting/queries, P3.1–P3.4 implementation/migrations,
+  tests/operations/migrations), direct pure-domain reproduction, narrow tests
+  before full no-DB suite, and CI for real PostgreSQL integration/concurrency/
+  migration/mypy/OpenAPI gates. Local environment has no PostgreSQL; DB suites
+  are CI-authoritative.
+- **Local pre-change baseline:** `ruff check` clean; `ruff format --check`
+  clean; `pytest tests/unit tests/architecture -q -m 'not db'` = 608 passed,
+  0 skipped on `a57a346`/`c1f2233` tree.
+- **Local post-change verification:** `ruff check` clean;
+  `ruff format --check` clean; `pytest tests/unit tests/architecture -q -m
+  'not db'` = 614 passed, 0 skipped (1 Starlette/httpx deprecation warning) on
+  the fixed tree. `mypy` first CI run exposed two nullable type errors from the
+  F-03 validation refactor; fixed in `2733bab`.
+
+### Findings register
+
+| ID | Severity | Status | Location / summary | Fix commit / regression |
+|---|---|---|---|---|
+| F-01 | High | FIXED | `reconciliation_rules.py` missing deduction components with non-zero snapshot deduction produced no blocking discrepancy | `ecc23e6`; `test_missing_deduction_components_with_nonzero_deduction_are_blocking` |
+| F-02 | High | FIXED | Duplicate deduction rule lines applied/persisted twice as adjustments | `8543b86`; updated `test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice` |
+| F-03 | Medium | FIXED | Malformed deduction snapshot fields caused raw DB errors instead of blocking discrepancies | `9a5f373` + mypy type-narrow follow-up `2733bab`; `test_malformed_deduction_snapshot_fields_are_blocking_not_db_errors` |
+| F-04 | Medium | FIXED | `receipt_line_mismatch` could not persist under 0047 receipt-evidence guard | `819d877`; `test_unmatched_receipt_line_is_blocking` asserts evidence snapshot |
+| F-05 | Medium | FIXED | Settlement list `date_to` excluded entire end day | `33dfeb4`; `test_settlement_preparation_date_filters_include_entire_end_day` |
+| F-06 | High | FIXED | Settlement-only reader could request arbitrary non-approved calculation snapshot | `64cbf54`; assertions in `test_contract_amendment_stale_blocking_over_receipt_resolution_and_history` |
+| F-07 | Medium | FIXED | Create idempotency branch masked duplicate-scope race as idempotency conflict | `c8828c1`; `test_concurrent_create_reconciliation_different_keys_duplicate_scope` |
+| F-08 | High | FIXED | Second reweigh erased prior reweigh supersession provenance/reason | `8b33356`; `test_reweigh_preserves_prior_reweigh_provenance` |
+| F-09 | Medium | FIXED | Registered gate entry with active ticket accepted identity/reference edits | `050a991`; `test_gate_entry_is_locked_once_ticket_exists` |
+| F-10 | Medium | FIXED | Quality `submit-review` allowed `ready_for_evaluation` without evaluation | `9508ecc`; `test_document_and_inspection_transitions`, `test_submit_review_requires_evaluated_inspection` |
+| F-11 | High | FIXED | Conditional acceptance with only `override_reason` dropped justification and made decision receipt-ineligible | `8510c19`; `test_conditional_acceptance_preserves_override_reason_for_receiving` |
+| F-12 | Medium | FIXED | Reinspection idempotency digest omitted `specification_id` | `5e6f867`; `test_reinspect_idempotency_key_conflicts_on_specification_change` |
+| F-13 | Medium | FIXED | ORM quality active-inspection index predicate drifted from migration 0040 | `9f7e469`; `test_quality_inspection_active_index_matches_migration_0040` |
+| F-14 | Medium | FIXED | Canonical/mass validators exceeded `NUMERIC(18,12)` storage envelope | `bf6529e`; boundary tests in weighbridge/quality/receipt/inventory unit suites |
+| F-15 | High | FIXED | `.env.example` template placeholder passwords accepted by role provisioning | `803e407`; `test_template_placeholder_passwords_and_database_url_are_rejected` |
+| F-16 | Medium | FIXED | Compose app healthcheck used liveness `/healthz`, not DB readiness `/readyz` | `aa4191e`; `test_deployment_artifacts.py` assertion + deployment guide |
+| F-17 | Medium | FIXED | `alembic/env.py` omitted Phase 3/inventory model imports from metadata | `8e9d902`; `test_alembic_env_imports_every_module_model_file` |
+| F-18 | Low | FIXED | Deployment guide misstated bootstrap password source | `9b71f87`; architecture test assertion |
+| F-19 | High | BLOCKED | D12 status contradictory (OPEN in PHASE3-GATES/PHASE2-DECISIONS/ADR-029 Proposed; CLOSED in STATUS); procurement/inventory branch grant provisioning deferred | Owner decision/ADR-029 disposition required; not self-approved |
+| F-20 | High | OPEN | P3.2 `weighment_event`/finalized `weighbridge_ticket` lack DB immutability triggers; runtime role has UPDATE | Forward trigger migration + runtime-role tests required |
+| F-21 | High | OPEN | Branch-scoped references lack composite organization+branch FKs on gate_entry/inspection/receipt/inventory | Forward composite FK migration + populated tests |
+| F-22 | Medium | OPEN | Quality evaluation lacks documented `FOR SHARE` locks on specification/policy rows | Use existing share-lock helpers + concurrency regression |
+| F-23 | Medium | OPEN | Silent caps in summaries/breakdowns/audit counts/supersession (100k/10k/200) and supplier N+1 queries | Complete aggregation/pagination/truncation metadata; remove supersession cap |
+| F-24 | Medium | OPEN | DB guards allow cross-reconciliation `approved_calculation_id` and direct INSERT of resolved upstream discrepancy | Forward guard migration + runtime-role DB tests |
+| F-25 | Medium | OPEN | Contract reconciliation summary ignores posted receipts awaiting reconciliation | Aggregate posted P3.4 deliveries without double counting; regression test |
+| F-26 | Medium | OPEN | Create idempotency lookup after external validation; unnormalized idempotency digests in several handlers | Reorder lookup; hash normalized fields; retry regression tests |
+| F-27 | Medium | OPEN | Migration 0047 `value_kind` no backfill for existing numeric rows; 0048 no existing `currency_mismatch` handling | Forward backfill/recovery + populated migration tests |
+| F-28 | Medium | OPEN | Migration 0042 populated duplicate gate receipts fail; populated downgrades fail on expired jobs/document sequences/role permissions | Preflight/repair docs/tests; production recovery via backup restore only |
+| F-29 | Low/Medium | OPEN | Test-quality gaps: conditional D10 races, privileged trigger probes, substring D11 checks, frozen-seed/registry metadata gaps, hardcoded head | Strengthen tests/probes without weakening gates |
+| F-30 | Medium | BLOCKED | D10/D1 retention has no deployed scheduler; worker/Compose rely on operator cron | Infrastructure/operations owner scheduling decision |
+| F-31 | High | BLOCKED | Backup/restore runbook absent and restore drill unrehearsed; deployment guide has no pre-migration backup | Create/approve runbook, schedule backups, rehearse restore |
+| F-32 | Medium | BLOCKED | Monitoring/alerting/`pg_stat_statements` not provisioned in Compose/deployment docs | Deployment-owner observability build-out |
+| F-33 | Blocking | BLOCKED | D11 live HTTPS ingress verification not executed; no deployed endpoint | Deploy stack, run `verify_ingress_limit.py` to exit 0; record evidence |
+| F-34 | Medium | BLOCKED | Reporting role raw payload/PII grants and default privileges; runtime image installs dev lockfile packages | Separate authorized security review/policy decision |
+| F-35 | Low | OPEN | D10 wording/acceptance status drift; stale `.gate-logs` CI evidence and verify script missing P3 procurement suites | Reconcile docs/evidence tooling after owner decisions |
+
+### Suspected / unverified risks and accepted limitations
+
+- Reporting-role grants (`mdm.import_row` includes raw CSV payload, party
+  contact/address tables; `ALTER DEFAULT PRIVILEGES` future-table grant) and
+  runtime image dev dependencies are recorded for a separately authorized
+  security review; not altered during functional closeout.
+- Stage/production environment cannot be exercised locally: D11 ingress live
+  request-size enforcement, domain/TLS/ACME behavior, backup/restore, and
+  monitoring remain unverified/blocked.
+- Historical migration downgrades are not a production recovery strategy;
+  persisted data/permissions prevent population downgrades in several cases.
+  Recovery requires the documented backup/restore procedure (currently missing
+  runbook/rehearsal).
+- Phase 3 boundaries remain accepted: no payment execution, AP/GL, tax, or
+  inventory valuation; settlement preparation is only a proposed obligation;
+  single uvicorn worker and in-process login rate limiter require an ADR before
+  replicas; branch grant provisioning deferred (F-19).
+- D10 policy is owner-approved in `PHASE2-DECISIONS.md` (2026-12-16), not an
+  unapproved guess; implementation exists but automatic scheduling depends on
+  operator cron (F-30).
+
+### Remediation fixes and regression tests (separate commits)
+
+- `ecc23e6` — block missing deduction evidence in reconciliations.
+- `8543b86` — apply duplicate deduction evidence once.
+- `9a5f373` — validate deduction snapshot fields before persistence;
+  `2733bab` — mypy narrowing follow-up for validated quantities.
+- `819d877` — persist unmatched receipt evidence with line discrepancy.
+- `33dfeb4` — include end day in settlement date filter.
+- `8b33356` — preserve prior reweigh provenance.
+- `050a991` — lock gate entry edits while ticket is active.
+- `9508ecc` — require evaluation before quality review submission.
+- `8510c19` — preserve conditional acceptance justification.
+- `5e6f867` — include specification in reinspection idempotency digest.
+- `9f7e469` — align quality inspection index metadata with migration.
+- `64cbf54` — restrict settlement-only breakdown to approved calculation.
+- `c8828c1` — map duplicate-scope create race to duplicate error.
+- `803e407` — reject template placeholder secrets during provisioning.
+- `aa4191e` — use database readiness check for app health.
+- `8e9d902` — import all Phase 3 models for Alembic metadata.
+- `9b71f87` — correct deployment bootstrap password source.
+- `bf6529e` — bound canonical mass to numeric storage envelope.
+
+### Verification commands and outcomes
+
+- Local (Termux/Python 3.14, no PostgreSQL):
+  - `ruff check backend/src backend/tests scripts/provision_ci_roles.py` — exit 0.
+  - `ruff format --check backend/src backend/tests scripts/provision_ci_roles.py` — exit 0.
+  - `pytest tests/unit tests/architecture -q -m 'not db'` — 614 passed, 0 skipped.
+  - Narrow module/unit suites for every touched domain/architecture test passed.
+- CI (GitHub Actions matrix Python 3.12 & 3.14 / PostgreSQL 17):
+  - First remediation run `52104016643` on `bf6529e`: **failure at mypy** (two
+    nullable Decimal errors in new validation code; no tests reached).
+  - Final code remediation run **`52104679821` on `2733bab`**: **SUCCESS** on
+    both Python 3.12 and 3.14 (PostgreSQL 17). Exact suite counts per Python
+    version: 614 unit/architecture, 571 integration/db, 109 concurrency,
+    5 legacy-upgrade, marker-union **1289/1289 executed, 0 skipped/xfailed**.
+    Format, lint, mypy, import-linter, bandit, pip-audit, least-privilege role
+    probe (runtime role `pyrb_app`, superuser=false, owns_audit=false), fresh
+    database upgrade/downgrade/upgrade, mid-revision upgrade, populated legacy
+    upgrade, schema parity, and OpenAPI export all passed.
+- Required gates remain classified: fresh/populated migration and DB/
+  concurrency suites are CI-authoritative; D11 live HTTPS, backup/restore,
+  monitoring, and production deployment remain unverified/blocked.
+
+### D10 and D11 status
+
+- **D10:** Owner-approved 90-day policy recorded in
+  `docs/project/PHASE2-DECISIONS.md` (2026-12-16); migration 0035, retention
+  operation, audit/payload clearing, and tests verified. Manual operator cron
+  only; automatic scheduling absent (F-30) — **ACCEPTED policy / VERIFIED
+  implementation / BLOCKED deployment scheduling**.
+- **D11:** Artifacts complete and static/middleware checks pass; no deployed
+  public HTTPS endpoint or `verify_ingress_limit.py` exit-0 output exists —
+  **OPEN / BLOCKED production blocker**; requires deployment/infrastructure
+  owner execution.
+
+### Outstanding decisions and final summary
+
+- **Final audited code commit:** `2733bab` (subsequent documentation-only commit(s)
+  carry this REMEDIATION/report/checklist; no application code changed after it).
+- **Final CI run:** `52104679821` on `2733bab` — **SUCCESS** on Python
+  3.12/3.14 + PostgreSQL 17; 614 unit/architecture, 571 integration/db, 109
+  concurrency, 5 legacy-upgrade, marker-union 1289/1289, 0 skipped/xfailed.
+- **Deliverables:** `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
+  `docs/phase-3/PHASE_3_ACCEPTANCE_CHECKLIST.md` (plus this register and a
+  status note in `docs/project/STATUS.md`).
+- **Findings:** 35 registered: **18 FIXED**, **11 OPEN** (F-20, F-21, F-22,
+  F-23, F-24, F-25, F-26, F-27, F-28, F-29, F-35), **6 BLOCKED**
+  operational/governance gates (F-19, F-30, F-31, F-32, F-33, F-34), **0
+  accepted as product-policy defects**; total 35.
+- **Production acceptance decision:** **NOT READY.**
+- **Phase 4:** **PHASE 4 MUST WAIT.** No Phase 4 implementation was started.
+
+### Final CI evidence
+
+- **Commit tested:** `2733bab` (`fix(procurement): narrow validated deduction
+  quantities for mypy`), branch `main`.
+- **Run:** GitHub Actions `52104679821` — conclusion `success`, both matrix jobs
+  `backend (3.12)` and `backend (3.14)` successful; PostgreSQL 17 service.
+- **Commands/outcomes:** exact repository CI workflow commands in
+  `.github/workflows/ci.yml`: `ruff format --check`, `ruff check`, `mypy`,
+  `lint-imports`, `bandit -r src -lll`, `pip_audit`, unit/architecture,
+  integration/db, concurrency, `provision_ci_roles.py`/`assert_least_privilege.py`,
+  fresh/mid-revision/populated migrations, OpenAPI export, and marker-union gate
+  all passed.
+- **Counts (each Python 3.12 and 3.14):** 614 unit/architecture passed; 571
+  integration/db passed (718 deselected by marker); 109 concurrency passed
+  (1180 deselected); 5 legacy-upgrade passed (1284 deselected); marker-union
+  gate 1289/1289 executed, 0 skipped/xfailed; exit status 0.
+- **Environment:** GitHub Actions ubuntu-latest, Python 3.12.16 and 3.14.11,
+  PostgreSQL 17 service, least-privilege `pyrb_app` runtime role for
+  integration/concurrency/least-privilege probes. Documentation-only follow-up
+  commit is CI-verified separately on the final head.
