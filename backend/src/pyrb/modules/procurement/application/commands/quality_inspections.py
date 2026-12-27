@@ -781,8 +781,11 @@ def _validate_spec_for_evaluation(
     *,
     require_active: bool = True,
 ) -> Any:
-    specification = QualitySpecificationRepository(session).get_in_org(
-        inspection.specification_id, inspection.organization_id
+    repo = QualitySpecificationRepository(session)
+    specification = (
+        repo.get_for_share(inspection.specification_id, inspection.organization_id)
+        if require_active
+        else repo.get_in_org(inspection.specification_id, inspection.organization_id)
     )
     allowed_statuses = {"active"} if require_active else {"active", "retired"}
     if specification is None or specification.status not in allowed_statuses:

@@ -7,13 +7,14 @@ idempotency, rollback, uniqueness, referential integrity, and decimal persistenc
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Barrier, Thread
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from pyrb.modules.iam.application.authorization import AuthorizationContext
@@ -498,6 +499,83 @@ def test_concurrent_evaluation_and_observation_correction(db_engine) -> None:
             assert Decimal(evaluation.total_deduction) <= Decimal(evaluation.physical_net_load)
     finally:
         session.close()
+
+
+def _evaluation_lock_wait_test(seed, setup, lock_table: str, lock_id: uuid.UUID) -> None:
+    ticket_id = _finalized_ticket(seed, vehicle=f"ER-LOCK-{lock_table[-4:].upper()}")
+    fixture = _inspection(
+        seed, ticket_id, setup["specification_id"], setup["parameter_id"], evaluate=False
+    )
+    holder = seed["factory"]()
+    probe = seed["factory"]()
+    finished = []
+    errors: list[BaseException] = []
+    try:
+        lock_sql = {
+            "quality_specification": text(
+                "SELECT id FROM procurement.quality_specification WHERE id = :id FOR UPDATE"
+            ),
+            "deduction_policy": text(
+                "SELECT id FROM procurement.deduction_policy WHERE id = :id FOR UPDATE"
+            ),
+        }[lock_table]
+        holder.execute(lock_sql, {"id": lock_id})
+
+        def evaluate() -> None:
+            session = seed["factory"]()
+            try:
+                finished.append(
+                    quality_inspections.handle_evaluate(
+                        session,
+                        seed["context"],
+                        inspection_id=fixture["inspection_id"],
+                    ).id
+                )
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                session.close()
+
+        thread = Thread(target=evaluate, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE usename = current_user AND pid <> pg_backend_pid() "
+                    "AND wait_event_type = 'Lock' AND state = 'active'"
+                )
+            ).scalar_one()
+            probe.rollback()
+            if waiting:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError(f"evaluation did not wait for {lock_table} lock")
+        assert thread.is_alive()
+        holder.rollback()
+        thread.join(timeout=30)
+        assert not thread.is_alive(), "evaluation worker hung after lock release"
+        assert not errors, errors
+        assert finished
+    finally:
+        if holder.in_transaction():
+            holder.rollback()
+        holder.close()
+        probe.close()
+
+
+@pytest.mark.parametrize("lock_target", ["specification", "policy"])
+def test_evaluation_takes_shared_locks_on_active_spec_and_policy(
+    db_engine, lock_target: str
+) -> None:
+    seed = _seed(db_engine)
+    setup = _quality_setup(seed, suffix="EVAL-LOCK")
+    if lock_target == "specification":
+        _evaluation_lock_wait_test(seed, setup, "quality_specification", setup["specification_id"])
+    else:
+        _evaluation_lock_wait_test(seed, setup, "deduction_policy", setup["policy_id"])
 
 
 # --- Concurrent finalization ------------------------------------------------

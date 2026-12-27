@@ -488,6 +488,7 @@ def build_requirement_rules(
     requirements: list[QualitySpecificationRequirement],
     inspection_date: date,
     allow_retired_policies: bool = True,
+    lock_policies: bool = False,
 ) -> tuple[
     list[RequirementRule], dict[uuid.UUID, QualityParameter], dict[uuid.UUID, DeductionPolicy]
 ]:
@@ -497,7 +498,13 @@ def build_requirement_rules(
         for requirement in requirements
         if requirement.deduction_policy_id is not None
     }
-    policy_map = DeductionPolicyRepository(session).get_by_ids(policy_ids, org_id)
+    policy_repo = DeductionPolicyRepository(session)
+    if lock_policies:
+        policy_map = {
+            policy.id: policy for policy in policy_repo.get_many_for_share(policy_ids, org_id)
+        }
+    else:
+        policy_map = policy_repo.get_by_ids(policy_ids, org_id)
     parameters: dict[uuid.UUID, QualityParameter] = {}
     rules: list[RequirementRule] = []
     allowed = ELIGIBLE_POLICY_STATUSES if allow_retired_policies else frozenset({"active"})
@@ -565,12 +572,16 @@ def load_packaging_policy(
     specification: QualitySpecification,
     inspection_date: date,
     allow_retired: bool = False,
+    for_share: bool = False,
 ) -> DeductionPolicy | None:
     if specification.packaging_policy_id is None:
         return None
-    policy = DeductionPolicyRepository(session).get_in_org(
-        specification.packaging_policy_id, org_id
-    )
+    policy_repo = DeductionPolicyRepository(session)
+    if for_share:
+        locked = policy_repo.get_many_for_share([specification.packaging_policy_id], org_id)
+        policy = locked[0] if locked else None
+    else:
+        policy = policy_repo.get_in_org(specification.packaging_policy_id, org_id)
     if policy is None:
         raise DeductionPolicyNotEligibleError()
     allowed = ELIGIBLE_POLICY_STATUSES if allow_retired else frozenset({"active"})
@@ -679,6 +690,7 @@ def prepare_evaluation(
         requirements=requirements_rows,
         inspection_date=inspection.inspection_date,
         allow_retired_policies=not require_active_documents,
+        lock_policies=require_active_documents,
     )
     packaging_policy = load_packaging_policy(
         session,
@@ -686,6 +698,7 @@ def prepare_evaluation(
         specification=specification,
         inspection_date=inspection.inspection_date,
         allow_retired=not require_active_documents,
+        for_share=require_active_documents,
     )
     observations = selected_observations(
         session,
