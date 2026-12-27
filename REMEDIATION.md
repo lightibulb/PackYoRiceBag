@@ -1682,3 +1682,43 @@ and recorded separately.
 - All P3.5-V1..V8 findings are FIXED with separate commits and CI evidence on
   head `82ddbe6`; independent owner review/acceptance remains pending (not
   self-claimed).
+
+---
+
+## Phase 3 Final Audit, Remediation & Production Acceptance (2026-12-27)
+
+### Baseline (recorded before application-code changes)
+
+- **Repository/branch:** `https://github.com/lightibulb/PackYoRiceBag`, branch
+  `main`; local HEAD `c1f2233ccc447ce3ebc5c92c0b7da2482b0def1e`; local branch
+  is 0 ahead / 0 behind `origin/main`.
+- **Audit date:** 2026-12-27.
+- **Working tree:** contains pre-existing unrelated local changes preserved
+  uncommitted (`.gate-logs/ci-evidence.json`, `.gate-logs/runs.json`,
+  `.gitignore`, `backend/alembic/versions/0030_*`, `0031_*`, several
+  `scripts/*`, untracked `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`). No
+  application changes were made before this baseline.
+- **Latest relevant CI:** GitHub Actions run `51386787221` on `c1f2233` —
+  completed/success on Python 3.12 and 3.14 / PostgreSQL 17 (documentation
+  head following P3.5 remediation). Prior authoritative code run
+  `51382650400` on `82ddbe6` passed 608 unit/architecture, 565 integration/db,
+  108 concurrency, 5 legacy-upgrade, marker-union 1276/1276, 0 skipped.
+- **Phase 3 components included in audit scope:** P3.1 procurement contracts
+  and purchase orders (migration 0036); P3.2 gate entry/weighbridge (0037);
+  P3.3 quality inspection/deductions (0038-0040); P3.4 purchase receipts and
+  minimal inventory receiving (0041-0043); P3.5 reconciliation/settlement
+  preparation (0044-0048); D10 abandoned-import expiry (0035); deployment/
+  operational artifacts and docs; complete migration chain 0001-0048; test
+  suites and CI workflow.
+- **Known unresolved items carried into audit (to verify, not assume):**
+  D11 live HTTPS ingress verification/deployment; D10 approval/retention
+  schedule and documentation consistency; backup/restore rehearsal and
+  operational recovery evidence; ADR-013 host profile Proposed; independent
+  owner acceptance pending; deferred branch-level grant provisioning
+  (ADR-029/D12 B3); no payment/AP/GL/tax/Phase 4 implementation (out of scope).
+- **Scope of review:** functional correctness, accounting-domain correctness,
+  database/data integrity, transaction and concurrency behavior, migration
+  safety, test quality, and production operations readiness for Phase 3.
+  Excluded: exploit-oriented vulnerability hunting/penetration testing,
+  offensive security research, actual payment/AP/GL/tax execution, and all
+  Phase 4 implementation.
