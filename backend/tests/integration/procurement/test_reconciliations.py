@@ -2969,3 +2969,95 @@ def test_rollback_boundaries_for_p3_5_operations(db_settings, db_engine, monkeyp
     prepared = _prepare(admin, seed, rec_id)
     assert prepared.status_code == 201, prepared.text
     assert prepared.json()["status"] == "prepared"
+
+
+def test_db_guards_block_cross_reconciliation_approval_and_resolved_insert(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    first = _create_commitment(seed, contracted="15000", ordered="15000")
+    first_spec = _create_spec(admin, seed, contract_id=first["contract_id"])
+    first_delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-GUARD1",
+        parameter_ids=first_spec[0],
+        spec_id=first_spec[1],
+        values={str(first_spec[0][0]): "14"},
+        contract_id=first["contract_id"],
+        po_id=first["po_id"],
+        po_line_id=first["po_line_id"],
+    )
+    _posted_receipt(admin, seed, first_delivery["inspection_id"])
+    rec1_id = _create_reconciliation(admin, seed, po_id=first["po_id"]).json()["id"]
+    assert _calculate(admin, seed, rec1_id).status_code == 200
+    body1 = _breakdown(admin, seed, rec1_id).json()
+    calc1_id = body1["calculation"]["id"]
+    discrepancy1 = body1["discrepancies"][0]
+
+    second = _create_commitment(seed, contracted="15000", ordered="15000")
+    second_spec = _create_spec(admin, seed, contract_id=second["contract_id"])
+    second_delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-GUARD2",
+        parameter_ids=second_spec[0],
+        spec_id=second_spec[1],
+        values={str(second_spec[0][0]): "14"},
+        contract_id=second["contract_id"],
+        po_id=second["po_id"],
+        po_line_id=second["po_line_id"],
+    )
+    _posted_receipt(admin, seed, second_delivery["inspection_id"])
+    rec2_id = _create_reconciliation(admin, seed, po_id=second["po_id"]).json()["id"]
+    assert _calculate(admin, seed, rec2_id).status_code == 200
+    calc2_id = _breakdown(admin, seed, rec2_id).json()["calculation"]["id"]
+
+    session = seed["factory"]()
+    try:
+        with pytest.raises(sa.exc.DBAPIError) as caught, session.begin_nested():
+            session.execute(
+                sa.text(
+                    "UPDATE procurement.reconciliation "
+                    "SET status = 'approved', approved_at = now(), "
+                    "approved_by_id = :user, approved_calculation_id = :calc "
+                    "WHERE id = :rec"
+                ),
+                {
+                    "user": seed["admin_id"],
+                    "calc": calc2_id,
+                    "rec": rec1_id,
+                },
+            )
+        assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+        session.rollback()
+    finally:
+        session.close()
+
+    session = seed["factory"]()
+    try:
+        with pytest.raises(sa.exc.DBAPIError) as caught, session.begin_nested():
+            session.execute(
+                sa.text(
+                    "INSERT INTO procurement.reconciliation_discrepancy "
+                    "(id, organization_id, branch_id, reconciliation_id, calculation_id, "
+                    " calculation_line_id, source_receipt_id, discrepancy_key, discrepancy_type, "
+                    " severity, description, expected_value, actual_value, difference, "
+                    " value_unit, value_kind, status, resolution_reason, resolved_at, "
+                    " resolved_by_id, version) "
+                    "SELECT gen_random_uuid(), organization_id, branch_id, reconciliation_id, "
+                    " calculation_id, calculation_line_id, source_receipt_id, "
+                    " 'guard-bad-resolved', 'source_evidence_invalid', severity, description, "
+                    " expected_value, actual_value, difference, value_unit, value_kind, "
+                    " 'resolved', 'bypass', now(), :user, 0 "
+                    "FROM procurement.reconciliation_discrepancy WHERE id = :id"
+                ),
+                {"user": seed["admin_id"], "id": discrepancy1["id"]},
+            )
+        assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+        session.rollback()
+    finally:
+        session.close()
+
+    assert calc1_id is not None
