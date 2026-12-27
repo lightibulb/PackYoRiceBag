@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
 from pyrb.config import Settings
 from pyrb.main import create_app
@@ -1719,3 +1720,42 @@ def test_void_idempotency_normalizes_reason_whitespace(db_settings, db_engine) -
     assert replay.status_code == 200, replay.text
     assert replay.json()["id"] == first.json()["id"]
     assert replay.json()["void_reason"] == "bad load"
+
+
+def test_runtime_role_cannot_mutate_weighment_history_or_finalized_ticket(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    weigher = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(weigher, seed, vehicle="LD-IMMUT")
+    ticket_id = _create_ticket(weigher, seed, gate_id)
+    _record_measurement(weigher, seed, ticket_id, "loaded", "18000")
+    _record_measurement(weigher, seed, ticket_id, "empty", "8000")
+    _finalize(weigher, seed, ticket_id)
+    session = seed["factory"]()
+    try:
+        event_id = (
+            session.execute(
+                text(
+                    "SELECT id FROM procurement.weighment_event "
+                    "WHERE organization_id = :o AND ticket_id = :t AND is_active"
+                ),
+                {"o": seed["org_id"], "t": ticket_id},
+            )
+            .scalars()
+            .first()
+        )
+        assert event_id is not None
+        for statement in (
+            text("UPDATE procurement.weighment_event SET weight_value = 19000 WHERE id = :id"),
+            text("UPDATE procurement.weighbridge_ticket SET net_load_weight = 1 WHERE id = :id"),
+            text("DELETE FROM procurement.weighment_event WHERE id = :id"),
+        ):
+            with pytest.raises(DBAPIError) as caught, session.begin_nested():
+                session.execute(
+                    statement, {"id": event_id if "event" in str(statement) else ticket_id}
+                )
+            assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+        session.rollback()
+    finally:
+        session.close()
