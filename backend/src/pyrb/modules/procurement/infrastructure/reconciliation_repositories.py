@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.procurement.domain.reconciliation_rules import (
@@ -101,7 +101,7 @@ class ReconciliationRepository:
         reconciliation_number: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
-        limit: int = 50,
+        limit: int | None = 50,
         offset: int = 0,
     ) -> list[Reconciliation]:
         stmt: Select[Any] = select(Reconciliation).where(Reconciliation.organization_id == org_id)
@@ -126,7 +126,10 @@ class ReconciliationRepository:
         if date_to is not None:
             stmt = stmt.where(Reconciliation.reconciliation_date <= date_to)
         stmt = stmt.order_by(Reconciliation.created_at.desc(), Reconciliation.id.desc())
-        stmt = stmt.limit(limit).offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        if offset:
+            stmt = stmt.offset(offset)
         return list(self._session.execute(stmt).scalars().all())
 
 
@@ -177,6 +180,25 @@ class ReconciliationCalculationRepository:
         )
         return list(self._session.execute(stmt).scalars().all())
 
+    def list_for_reconciliations(
+        self, org_id: uuid.UUID, reconciliation_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> list[ReconciliationCalculation]:
+        ordered = sorted(set(reconciliation_ids))
+        if not ordered:
+            return []
+        stmt = (
+            select(ReconciliationCalculation)
+            .where(
+                ReconciliationCalculation.organization_id == org_id,
+                ReconciliationCalculation.reconciliation_id.in_(ordered),
+            )
+            .order_by(
+                ReconciliationCalculation.reconciliation_id,
+                ReconciliationCalculation.version_no.desc(),
+            )
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
     def add(self, row: ReconciliationCalculation) -> None:
         self._session.add(row)
 
@@ -198,6 +220,22 @@ class ReconciliationLineRepository:
         )
         return list(self._session.execute(stmt).scalars().all())
 
+    def list_for_calculations(
+        self, org_id: uuid.UUID, calculation_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> list[ReconciliationLine]:
+        ordered = sorted(set(calculation_ids))
+        if not ordered:
+            return []
+        stmt = (
+            select(ReconciliationLine)
+            .where(
+                ReconciliationLine.organization_id == org_id,
+                ReconciliationLine.calculation_id.in_(ordered),
+            )
+            .order_by(ReconciliationLine.calculation_id, ReconciliationLine.line_sequence)
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
     def add(self, row: ReconciliationLine) -> None:
         self._session.add(row)
 
@@ -216,6 +254,27 @@ class ReconciliationReceiptRepository:
                 ReconciliationReceipt.calculation_id == calculation_id,
             )
             .order_by(
+                ReconciliationReceipt.receipt_date,
+                ReconciliationReceipt.receipt_number,
+                ReconciliationReceipt.id,
+            )
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
+    def list_for_calculations(
+        self, org_id: uuid.UUID, calculation_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> list[ReconciliationReceipt]:
+        ordered = sorted(set(calculation_ids))
+        if not ordered:
+            return []
+        stmt = (
+            select(ReconciliationReceipt)
+            .where(
+                ReconciliationReceipt.organization_id == org_id,
+                ReconciliationReceipt.calculation_id.in_(ordered),
+            )
+            .order_by(
+                ReconciliationReceipt.calculation_id,
                 ReconciliationReceipt.receipt_date,
                 ReconciliationReceipt.receipt_number,
                 ReconciliationReceipt.id,
@@ -284,13 +343,17 @@ class ReconciliationDiscrepancyRepository:
         self._session.add(row)
 
     def open_blocking_count(self, org_id: uuid.UUID, calculation_id: uuid.UUID) -> int:
-        stmt = select(ReconciliationDiscrepancy).where(
-            ReconciliationDiscrepancy.organization_id == org_id,
-            ReconciliationDiscrepancy.calculation_id == calculation_id,
-            ReconciliationDiscrepancy.severity == "blocking",
-            ReconciliationDiscrepancy.status == "open",
+        stmt = (
+            select(func.count())
+            .select_from(ReconciliationDiscrepancy)
+            .where(
+                ReconciliationDiscrepancy.organization_id == org_id,
+                ReconciliationDiscrepancy.calculation_id == calculation_id,
+                ReconciliationDiscrepancy.severity == "blocking",
+                ReconciliationDiscrepancy.status == "open",
+            )
         )
-        return len(list(self._session.execute(stmt).scalars().all()))
+        return int(self._session.execute(stmt).scalar_one())
 
     def list_for_calculation(
         self,
@@ -299,7 +362,7 @@ class ReconciliationDiscrepancyRepository:
         *,
         status: str | None = None,
         severity: str | None = None,
-        limit: int = 100,
+        limit: int | None = 100,
         offset: int = 0,
     ) -> list[ReconciliationDiscrepancy]:
         stmt = select(ReconciliationDiscrepancy).where(
@@ -314,7 +377,30 @@ class ReconciliationDiscrepancyRepository:
             ReconciliationDiscrepancy.created_at,
             ReconciliationDiscrepancy.discrepancy_key,
         )
-        stmt = stmt.limit(limit).offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        if offset:
+            stmt = stmt.offset(offset)
+        return list(self._session.execute(stmt).scalars().all())
+
+    def list_for_calculations(
+        self, org_id: uuid.UUID, calculation_ids: list[uuid.UUID] | set[uuid.UUID]
+    ) -> list[ReconciliationDiscrepancy]:
+        ordered = sorted(set(calculation_ids))
+        if not ordered:
+            return []
+        stmt = (
+            select(ReconciliationDiscrepancy)
+            .where(
+                ReconciliationDiscrepancy.organization_id == org_id,
+                ReconciliationDiscrepancy.calculation_id.in_(ordered),
+            )
+            .order_by(
+                ReconciliationDiscrepancy.calculation_id,
+                ReconciliationDiscrepancy.created_at,
+                ReconciliationDiscrepancy.discrepancy_key,
+            )
+        )
         return list(self._session.execute(stmt).scalars().all())
 
 
@@ -418,7 +504,7 @@ class SettlementPreparationRepository:
         preparation_number: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
-        limit: int = 50,
+        limit: int | None = 50,
         offset: int = 0,
     ) -> list[SettlementPreparation]:
         stmt: Select[Any] = select(SettlementPreparation).where(
@@ -452,7 +538,10 @@ class SettlementPreparationRepository:
             SettlementPreparation.prepared_at.desc(),
             SettlementPreparation.id.desc(),
         )
-        stmt = stmt.limit(limit).offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        if offset:
+            stmt = stmt.offset(offset)
         return list(self._session.execute(stmt).scalars().all())
 
     def prepared_sum_by_reconciliations(

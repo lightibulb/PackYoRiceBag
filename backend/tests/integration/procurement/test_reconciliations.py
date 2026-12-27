@@ -1058,6 +1058,64 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     _assert_inventory_quantity(seed, receipt["id"], "10000.000000000000")
 
 
+def test_reconciliation_audit_summary_is_not_capped_at_10000_discrepancies(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    ids = _create_commitment(seed, contracted="20000", ordered="20000")
+    parameter_ids, spec_id = _create_spec(admin, seed, contract_id=ids["contract_id"])
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-CAP",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "14"},
+        contract_id=ids["contract_id"],
+        po_id=ids["po_id"],
+        po_line_id=ids["po_line_id"],
+    )
+    _posted_receipt(admin, seed, delivery["inspection_id"])
+    rec_id = _create_reconciliation(admin, seed, po_id=ids["po_id"]).json()["id"]
+    assert _calculate(admin, seed, rec_id).status_code == 200
+    body = _breakdown(admin, seed, rec_id).json()
+    calc_id = body["calculation"]["id"]
+    discrepancy_id = body["discrepancies"][0]["id"]
+    session = seed["factory"]()
+    try:
+        session.execute(
+            sa.text(
+                "INSERT INTO procurement.reconciliation_discrepancy "
+                "(id, organization_id, branch_id, reconciliation_id, calculation_id, "
+                " calculation_line_id, source_receipt_id, discrepancy_key, discrepancy_type, "
+                " severity, description, expected_value, actual_value, difference, value_unit, "
+                " value_kind, status, version) "
+                "SELECT gen_random_uuid(), organization_id, branch_id, reconciliation_id, "
+                " calculation_id, calculation_line_id, source_receipt_id, "
+                " 'bulk-' || g::text, discrepancy_type, severity, description, "
+                " expected_value, actual_value, difference, value_unit, value_kind, 'open', 0 "
+                "FROM procurement.reconciliation_discrepancy, generate_series(1, 10005) g "
+                "WHERE id = :id"
+            ),
+            {"id": discrepancy_id},
+        )
+        session.commit()
+    finally:
+        session.close()
+    session = seed["factory"]()
+    try:
+        calculation = session.get(ReconciliationCalculation, UUID(calc_id))
+        assert calculation is not None
+        summary = reconciliation_commands._calculation_audit_summary(
+            session, seed["org_id"], calculation
+        )
+        assert summary["discrepancy_counts"]["total"] == 10006
+        assert len(summary["references"]["discrepancy_ids"]) == 10006
+    finally:
+        session.close()
+
+
 def test_contract_summary_includes_posted_receipts_before_reconciliation(
     db_settings, db_engine
 ) -> None:

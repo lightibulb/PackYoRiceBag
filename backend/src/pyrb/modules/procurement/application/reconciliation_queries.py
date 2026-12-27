@@ -80,7 +80,6 @@ from pyrb.modules.procurement.infrastructure.repositories import (
 )
 
 _ACTUAL_PAYMENTS_STATUS = "not_implemented"
-_SUMMARY_LIMIT = 100000
 
 
 def reconciliation_view(row: Reconciliation) -> ReconciliationView:
@@ -440,7 +439,7 @@ def get_reconciliation_breakdown(
         org_id, calculation.id
     )
     discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
-        org_id, calculation.id, limit=10000, offset=0
+        org_id, calculation.id, limit=None, offset=0
     )
     discrepancies_by_line: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(list)
     for discrepancy in discrepancies:
@@ -449,7 +448,7 @@ def get_reconciliation_breakdown(
     preparations = SettlementPreparationRepository(session).list_in_org(
         org_id,
         reconciliation_id=reconciliation.id,
-        limit=200,
+        limit=None,
         offset=0,
     )
     return ReconciliationBreakdownView(
@@ -619,7 +618,7 @@ def get_contract_reconciliation_summary(
             RECONCILIATION_STATUS_CALCULATED,
             RECONCILIATION_STATUS_APPROVED,
         ),
-        limit=_SUMMARY_LIMIT,
+        limit=None,
         offset=0,
     )
     reconciliations.sort(key=lambda row: (row.reconciliation_number, str(row.id)))
@@ -631,7 +630,7 @@ def get_contract_reconciliation_summary(
         org_id,
         contract_id=contract.id,
         statuses=("prepared",),
-        limit=_SUMMARY_LIMIT,
+        limit=None,
         offset=0,
     )
     preparations_by_reconciliation: dict[uuid.UUID, list[SettlementPreparation]] = defaultdict(list)
@@ -737,7 +736,7 @@ def get_contract_reconciliation_summary(
         calc_discrepancies = (
             []
             if calc is None
-            else discrepancy_repo.list_for_calculation(org_id, calc.id, limit=10000, offset=0)
+            else discrepancy_repo.list_for_calculation(org_id, calc.id, limit=None, offset=0)
         )
         discrepancies_by_line: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(list)
         for item in calc_discrepancies:
@@ -933,30 +932,11 @@ def get_contract_reconciliation_summary(
     )
 
 
-def _reconciliation_drilldown_refs(
-    session: SASession,
-    org_id: uuid.UUID,
-    calculation_id: uuid.UUID | None,
+def _drilldown_refs(
+    lines: list[ReconciliationLine],
+    receipts: list[ReconciliationReceipt],
+    discrepancies: list[ReconciliationDiscrepancy],
 ) -> dict[str, tuple[uuid.UUID, ...]]:
-    empty: dict[str, tuple[uuid.UUID, ...]] = {
-        "contract_line_ids": (),
-        "purchase_order_line_ids": (),
-        "receipt_ids": (),
-        "gate_entry_ids": (),
-        "weighbridge_ticket_ids": (),
-        "quality_inspection_ids": (),
-        "quality_decision_ids": (),
-        "quality_evaluation_ids": (),
-        "specification_ids": (),
-        "discrepancy_ids": (),
-    }
-    if calculation_id is None:
-        return empty
-    lines = ReconciliationLineRepository(session).list_for_calculation(org_id, calculation_id)
-    receipts = ReconciliationReceiptRepository(session).list_for_calculation(org_id, calculation_id)
-    discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
-        org_id, calculation_id, limit=10000, offset=0
-    )
     return {
         "contract_line_ids": tuple(
             sorted({line.contract_line_id for line in lines if line.contract_line_id is not None})
@@ -987,28 +967,6 @@ def _reconciliation_drilldown_refs(
         "specification_ids": tuple(sorted({receipt.specification_id for receipt in receipts})),
         "discrepancy_ids": tuple(sorted({item.id for item in discrepancies})),
     }
-
-
-def _reconciliation_calculation_amount(
-    session: SASession, reconciliation: Reconciliation
-) -> tuple[ReconciliationCalculation | None, Decimal]:
-    repo = ReconciliationCalculationRepository(session)
-    calculation = None
-    if (
-        reconciliation.status == RECONCILIATION_STATUS_APPROVED
-        and reconciliation.approved_calculation_id is not None
-    ):
-        calculation = repo.get_in_org(
-            reconciliation.approved_calculation_id, reconciliation.organization_id
-        )
-    if calculation is None:
-        calculation = repo.latest_for_reconciliation(
-            reconciliation.organization_id, reconciliation.id
-        )
-    amount = (
-        Decimal("0.00") if calculation is None else Decimal(calculation.proposed_payable_amount)
-    )
-    return calculation, amount
 
 
 @dataclass
@@ -1056,7 +1014,7 @@ def get_supplier_reconciliation_summary(
             RECONCILIATION_STATUS_CALCULATED,
             RECONCILIATION_STATUS_APPROVED,
         ),
-        limit=_SUMMARY_LIMIT,
+        limit=None,
         offset=0,
     )
     active_preparations = SettlementPreparationRepository(session).list_in_org(
@@ -1064,12 +1022,46 @@ def get_supplier_reconciliation_summary(
         supplier_party_id=supplier_party_id,
         branch_id=branch_id,
         statuses=("prepared",),
-        limit=_SUMMARY_LIMIT,
+        limit=None,
         offset=0,
     )
     preparations_by_reconciliation: dict[uuid.UUID, list[SettlementPreparation]] = defaultdict(list)
     for prep in active_preparations:
         preparations_by_reconciliation[prep.reconciliation_id].append(prep)
+
+    calc_repo = ReconciliationCalculationRepository(session)
+    line_repo = ReconciliationLineRepository(session)
+    receipt_repo = ReconciliationReceiptRepository(session)
+    discrepancy_repo = ReconciliationDiscrepancyRepository(session)
+    calculations = calc_repo.list_for_reconciliations(org_id, [r.id for r in reconciliations])
+    calculations_by_id = {item.id: item for item in calculations}
+    latest_calculation_by_reconciliation: dict[uuid.UUID, ReconciliationCalculation] = {}
+    for item in calculations:
+        latest_calculation_by_reconciliation.setdefault(item.reconciliation_id, item)
+    selected_calculation: dict[uuid.UUID, ReconciliationCalculation] = {}
+    for reconciliation in reconciliations:
+        calculation = None
+        if (
+            reconciliation.status == RECONCILIATION_STATUS_APPROVED
+            and reconciliation.approved_calculation_id is not None
+        ):
+            calculation = calculations_by_id.get(reconciliation.approved_calculation_id)
+        if calculation is None:
+            calculation = latest_calculation_by_reconciliation.get(reconciliation.id)
+        if calculation is not None:
+            selected_calculation[reconciliation.id] = calculation
+    calculation_ids = [item.id for item in selected_calculation.values()]
+    lines_by_calculation: dict[uuid.UUID, list[ReconciliationLine]] = defaultdict(list)
+    for item in line_repo.list_for_calculations(org_id, calculation_ids):
+        lines_by_calculation[item.calculation_id].append(item)
+    receipts_by_calculation: dict[uuid.UUID, list[ReconciliationReceipt]] = defaultdict(list)
+    for item in receipt_repo.list_for_calculations(org_id, calculation_ids):
+        receipts_by_calculation[item.calculation_id].append(item)
+    discrepancies_by_calculation: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(
+        list
+    )
+    for item in discrepancy_repo.list_for_calculations(org_id, calculation_ids):
+        discrepancies_by_calculation[item.calculation_id].append(item)
 
     currencies_buckets: dict[str, _CurrencyBucket] = {}
     contract_buckets: dict[uuid.UUID, _ScopeBucket] = {}
@@ -1098,7 +1090,10 @@ def get_supplier_reconciliation_summary(
         )
 
     for reconciliation in reconciliations:
-        calculation, amount = _reconciliation_calculation_amount(session, reconciliation)
+        calculation = selected_calculation.get(reconciliation.id)
+        amount = (
+            Decimal("0.00") if calculation is None else Decimal(calculation.proposed_payable_amount)
+        )
         bucket = currency_bucket(reconciliation.currency)
         if reconciliation.status == RECONCILIATION_STATUS_APPROVED:
             bucket.approved_count += 1
@@ -1136,9 +1131,14 @@ def get_supplier_reconciliation_summary(
         prep_ids = tuple(
             sorted(prep.id for prep in preparations_by_reconciliation.get(reconciliation.id, []))
         )
-        drilldown = _reconciliation_drilldown_refs(
-            session, org_id, None if calculation is None else calculation.id
-        )
+        if calculation is None:
+            drilldown = _drilldown_refs([], [], [])
+        else:
+            drilldown = _drilldown_refs(
+                lines_by_calculation.get(calculation.id, []),
+                receipts_by_calculation.get(calculation.id, []),
+                discrepancies_by_calculation.get(calculation.id, []),
+            )
         reconciliation_items.append(
             SupplierReconciliationItemView(
                 reconciliation_id=reconciliation.id,

@@ -912,7 +912,7 @@ def _calculation_audit_summary(
         org_id, calculation.id
     )
     discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
-        org_id, calculation.id, limit=10000, offset=0
+        org_id, calculation.id, limit=None, offset=0
     )
 
     def _total(attribute: str) -> str:
@@ -1007,7 +1007,7 @@ def _persist_calculation(
     if previous is not None:
         disc_repo = ReconciliationDiscrepancyRepository(session)
         for old in disc_repo.list_for_calculation(
-            org_id, previous.id, status="open", limit=10000, offset=0
+            org_id, previous.id, status="open", limit=None, offset=0
         ):
             old.status = "superseded"
             old.superseded_at = now
@@ -1799,7 +1799,7 @@ def _supporting_snapshot(
         org_id, calculation.id
     )
     discrepancies = ReconciliationDiscrepancyRepository(session).list_for_calculation(
-        org_id, calculation.id, status="open", limit=10000, offset=0
+        org_id, calculation.id, status="open", limit=None, offset=0
     )
     return {
         "reconciliation_id": str(reconciliation.id),
