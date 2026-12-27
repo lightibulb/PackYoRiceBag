@@ -228,7 +228,7 @@ def test_two_simultaneous_purges_are_serialized(db_engine) -> None:
         audit_count = s.execute(
             text(
                 "SELECT count(*) FROM audit.event "
-                "WHERE organization_id = :o AND action = 'mdm.import.payloads_purged'"
+                "WHERE org_id = :o AND action = 'mdm.import.payloads_purged'"
             ),
             {"o": ctx.org_id},
         ).scalar_one()
