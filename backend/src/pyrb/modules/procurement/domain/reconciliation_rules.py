@@ -27,7 +27,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from pyrb.modules.procurement.domain.errors import (
     InvalidTransitionError,
@@ -637,8 +637,8 @@ def _parse_adjustments(
                 policy_type=policy_type,
                 parameter_id=item.get("parameter_id"),
                 calculation_basis=calculation_basis,
-                basis_quantity=basis,
-                deduction_quantity=deduction,
+                basis_quantity=cast(Decimal, basis),
+                deduction_quantity=cast(Decimal, deduction),
                 explanation=str(item.get("explanation") or ""),
                 affects=affects,
             )
