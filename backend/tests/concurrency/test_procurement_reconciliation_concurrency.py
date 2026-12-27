@@ -39,6 +39,7 @@ from pyrb.modules.procurement.application.commands import (
 from pyrb.modules.procurement.domain.errors import (
     DiscrepancyAlreadyResolvedError,
     DuplicateSettlementPreparationError,
+    ReconciliationDuplicateError,
     ReconciliationNoPostedReceiptsError,
 )
 from pyrb.modules.procurement.infrastructure.models import Contract
@@ -952,6 +953,42 @@ def test_concurrent_create_reconciliation_same_idempotency_key(db_engine) -> Non
     results = _run_together([create, create])
     assert all(item[0] == "ok" for item in results), results
     assert len({item[1] for item in results}) == 1
+    session = seed["factory"]()
+    try:
+        assert (
+            session.execute(
+                select(func.count())
+                .select_from(Reconciliation)
+                .where(Reconciliation.purchase_order_id == po_id)
+            ).scalar_one()
+            == 1
+        )
+    finally:
+        session.close()
+
+
+def test_concurrent_create_reconciliation_different_keys_duplicate_scope(db_engine) -> None:
+    seed = _seed(db_engine)
+    _, _line, po_id, _po_line = _contract_po(seed)
+
+    def create():
+        session = seed["factory"]()
+        try:
+            return reconciliations.handle_create_reconciliation(
+                session,
+                seed["context"],
+                scope_type="purchase_order",
+                purchase_order_id=po_id,
+                idempotency_key=f"rec-{uuid7()}",
+            ).id
+        finally:
+            session.close()
+
+    results = _run_together([create, create])
+    successes = [item for item in results if item[0] == "ok"]
+    errors = [item[1] for item in results if item[0] == "error"]
+    assert len(successes) == 1, results
+    assert len(errors) == 1 and isinstance(errors[0], ReconciliationDuplicateError), results
     session = seed["factory"]()
     try:
         assert (

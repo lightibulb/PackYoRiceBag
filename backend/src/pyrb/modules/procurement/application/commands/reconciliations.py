@@ -881,7 +881,7 @@ def handle_create_reconciliation(
                 found = repo.get_in_org(record.resource_id, org_id)
                 if found is not None:
                     return found
-            raise IdempotencyConflictError() from exc
+                raise IdempotencyConflictError() from exc
         _raise_integrity(exc, key=key)
     return row
 
