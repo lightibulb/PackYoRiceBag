@@ -1034,10 +1034,10 @@ def get_supplier_reconciliation_summary(
     receipt_repo = ReconciliationReceiptRepository(session)
     discrepancy_repo = ReconciliationDiscrepancyRepository(session)
     calculations = calc_repo.list_for_reconciliations(org_id, [r.id for r in reconciliations])
-    calculations_by_id = {item.id: item for item in calculations}
+    calculations_by_id = {calc.id: calc for calc in calculations}
     latest_calculation_by_reconciliation: dict[uuid.UUID, ReconciliationCalculation] = {}
-    for item in calculations:
-        latest_calculation_by_reconciliation.setdefault(item.reconciliation_id, item)
+    for calc in calculations:
+        latest_calculation_by_reconciliation.setdefault(calc.reconciliation_id, calc)
     selected_calculation: dict[uuid.UUID, ReconciliationCalculation] = {}
     for reconciliation in reconciliations:
         calculation = None
@@ -1050,18 +1050,18 @@ def get_supplier_reconciliation_summary(
             calculation = latest_calculation_by_reconciliation.get(reconciliation.id)
         if calculation is not None:
             selected_calculation[reconciliation.id] = calculation
-    calculation_ids = [item.id for item in selected_calculation.values()]
+    calculation_ids = [calc.id for calc in selected_calculation.values()]
     lines_by_calculation: dict[uuid.UUID, list[ReconciliationLine]] = defaultdict(list)
-    for item in line_repo.list_for_calculations(org_id, calculation_ids):
-        lines_by_calculation[item.calculation_id].append(item)
+    for line in line_repo.list_for_calculations(org_id, calculation_ids):
+        lines_by_calculation[line.calculation_id].append(line)
     receipts_by_calculation: dict[uuid.UUID, list[ReconciliationReceipt]] = defaultdict(list)
-    for item in receipt_repo.list_for_calculations(org_id, calculation_ids):
-        receipts_by_calculation[item.calculation_id].append(item)
+    for receipt in receipt_repo.list_for_calculations(org_id, calculation_ids):
+        receipts_by_calculation[receipt.calculation_id].append(receipt)
     discrepancies_by_calculation: dict[uuid.UUID, list[ReconciliationDiscrepancy]] = defaultdict(
         list
     )
-    for item in discrepancy_repo.list_for_calculations(org_id, calculation_ids):
-        discrepancies_by_calculation[item.calculation_id].append(item)
+    for disc in discrepancy_repo.list_for_calculations(org_id, calculation_ids):
+        discrepancies_by_calculation[disc.calculation_id].append(disc)
 
     currencies_buckets: dict[str, _CurrencyBucket] = {}
     contract_buckets: dict[uuid.UUID, _ScopeBucket] = {}
