@@ -98,6 +98,8 @@ $$;
 """
 
 _TRIGGERS = """
+DROP TRIGGER IF EXISTS trg_reconciliation_discrepancy_resolution_guard
+    ON procurement.reconciliation_discrepancy;
 CREATE TRIGGER trg_reconciliation_discrepancy_resolution_guard
 BEFORE INSERT OR UPDATE OF status
 ON procurement.reconciliation_discrepancy
