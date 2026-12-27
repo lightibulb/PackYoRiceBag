@@ -8,7 +8,9 @@ provides ``postgresql://`` connection strings while the application accepts only
 * runs the existing Alembic upgrade and least-privilege role provisioning;
 * builds a ``pyrb_app`` URL for the API/worker/bootstrap processes and removes
   owner/report/role-secret environment variables before exec;
-* starts one uvicorn worker bound to ``0.0.0.0:$PORT`` with proxy headers.
+* starts one uvicorn worker bound to ``0.0.0.0:$PORT`` with proxy headers;
+* provides a ``default`` container command that selects Render serve/worker on
+  Render and preserves the loopback-only local container default off Render.
 
 It never prints, logs, or writes credentials. The Compose commands in
 ``docker-compose.yml`` remain unchanged and do not use this adapter.
@@ -25,9 +27,13 @@ from pathlib import Path
 from sqlalchemy.engine import URL, make_url
 
 OWNER_URL_ENV = "PYRB_RENDER_OWNER_URL"
+OWNER_URL_FALLBACK_ENV = "DATABASE_URL"
 APP_PASSWORD_ENV = "PYRB_APP_PASSWORD"
 REPORT_PASSWORD_ENV = "PYRB_REPORT_PASSWORD"
 BOOTSTRAP_PASSWORD_ENV = "PYRB_BOOTSTRAP_PASSWORD"
+ROLE_ENV = "PYRB_RENDER_ROLE"
+RENDER_ENV = "RENDER"
+SERVICE_TYPE_ENV = "RENDER_SERVICE_TYPE"
 APP_ROLE = "pyrb_app"
 DB_URL_ENV = "PYRB_DATABASE__URL"
 DEFAULT_PORT = 10000
@@ -35,7 +41,7 @@ DEFAULT_PORT = 10000
 BACKEND_ROOT = Path(__file__).resolve().parent.parent / "backend"
 SCRIPTS_ROOT = Path(__file__).resolve().parent
 PROVISION_SCRIPT = SCRIPTS_ROOT / "provision_ci_roles.py"
-_COMMANDS = ("migrate", "serve", "worker", "bootstrap")
+_COMMANDS = ("default", "migrate", "serve", "worker", "bootstrap")
 
 
 class RenderConfigError(RuntimeError):
@@ -56,6 +62,17 @@ def _parse_postgres_url(raw: str, *, source: str) -> URL:
             f"{source} must include user, password, host, and database"
         )
     return url
+
+
+def _owner_url_from_env(env: Mapping[str, str]) -> str:
+    """Return the owner connection URL from the Blueprint or manual Render env."""
+    for key in (OWNER_URL_ENV, OWNER_URL_FALLBACK_ENV):
+        value = env.get(key, "")
+        if value:
+            return value
+    raise RenderConfigError(
+        f"{OWNER_URL_ENV} (or {OWNER_URL_FALLBACK_ENV}) must be set"
+    )
 
 
 def normalize_owner_url(owner_url: str) -> str:
@@ -110,6 +127,23 @@ def build_uvicorn_command(port: int) -> list[str]:
     ]
 
 
+def build_local_uvicorn_command() -> list[str]:
+    """Loopback-only single worker preserved for local non-Render containers."""
+    return [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "pyrb.main:create_app",
+        "--factory",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--workers",
+        "1",
+    ]
+
+
 def build_migrate_environment(
     base_env: Mapping[str, str],
     owner_url: str,
@@ -117,7 +151,8 @@ def build_migrate_environment(
     """Environment for Alembic + role provisioning (owner connection only)."""
     env = dict(base_env)
     env[DB_URL_ENV] = normalize_owner_url(owner_url)
-    env.pop(OWNER_URL_ENV, None)
+    for owner_key in (OWNER_URL_ENV, OWNER_URL_FALLBACK_ENV):
+        env.pop(owner_key, None)
     env.pop(BOOTSTRAP_PASSWORD_ENV, None)
     return env
 
@@ -132,7 +167,12 @@ def build_app_environment(
     """Environment for the runtime application (pyrb_app, no owner/report secrets)."""
     env = dict(base_env)
     env[DB_URL_ENV] = build_app_database_url(owner_url, app_password)
-    for secret_key in (OWNER_URL_ENV, APP_PASSWORD_ENV, REPORT_PASSWORD_ENV):
+    for secret_key in (
+        OWNER_URL_ENV,
+        OWNER_URL_FALLBACK_ENV,
+        APP_PASSWORD_ENV,
+        REPORT_PASSWORD_ENV,
+    ):
         env.pop(secret_key, None)
     if not keep_bootstrap_password:
         env.pop(BOOTSTRAP_PASSWORD_ENV, None)
@@ -141,7 +181,7 @@ def build_app_environment(
 
 def run_migrate(base_env: Mapping[str, str]) -> int:
     try:
-        env = build_migrate_environment(base_env, base_env.get(OWNER_URL_ENV, ""))
+        env = build_migrate_environment(base_env, _owner_url_from_env(base_env))
     except RenderConfigError as exc:
         sys.stderr.write(f"render configuration error: {exc}\n")
         return 1
@@ -172,7 +212,7 @@ def _runtime_env_and_port(
     try:
         runtime_env = build_app_environment(
             base_env,
-            base_env.get(OWNER_URL_ENV, ""),
+            _owner_url_from_env(base_env),
             base_env.get(APP_PASSWORD_ENV, ""),
         )
         port = parse_port(base_env)
@@ -197,7 +237,7 @@ def run_worker(base_env: Mapping[str, str]) -> int:
     try:
         runtime_env = build_app_environment(
             base_env,
-            base_env.get(OWNER_URL_ENV, ""),
+            _owner_url_from_env(base_env),
             base_env.get(APP_PASSWORD_ENV, ""),
         )
     except RenderConfigError as exc:
@@ -213,7 +253,7 @@ def run_bootstrap(base_env: Mapping[str, str], bootstrap_args: Sequence[str]) ->
     try:
         runtime_env = build_app_environment(
             base_env,
-            base_env.get(OWNER_URL_ENV, ""),
+            _owner_url_from_env(base_env),
             base_env.get(APP_PASSWORD_ENV, ""),
             keep_bootstrap_password=True,
         )
@@ -226,15 +266,46 @@ def run_bootstrap(base_env: Mapping[str, str], bootstrap_args: Sequence[str]) ->
     return 0  # pragma: no cover - exec does not return
 
 
+def run_default(base_env: Mapping[str, str]) -> int:
+    """Container default: Render service type wins; otherwise local loopback."""
+    role = base_env.get(ROLE_ENV, "").strip().lower()
+    if role:
+        if role in {"serve", "api"}:
+            return run_serve(base_env)
+        if role == "worker":
+            return run_worker(base_env)
+        sys.stderr.write(
+            f"render configuration error: {ROLE_ENV} must be serve or worker\n"
+        )
+        return 2
+    on_render = base_env.get(RENDER_ENV, "").lower() == "true" or bool(
+        base_env.get("RENDER_SERVICE_ID")
+    )
+    if on_render:
+        if base_env.get(SERVICE_TYPE_ENV, "").strip().lower() == "worker":
+            return run_worker(base_env)
+        return run_serve(base_env)
+    command = build_local_uvicorn_command()
+    os.chdir(BACKEND_ROOT)
+    os.execvpe(command[0], command, dict(base_env))
+    return 0  # pragma: no cover - exec does not return
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] not in _COMMANDS:
         sys.stderr.write(
-            "usage: render_entrypoint.py {migrate|serve|worker|bootstrap} [args...]\n"
+            "usage: render_entrypoint.py {default|migrate|serve|worker|bootstrap} "
+            "[args...]\n"
         )
         return 2
     command, rest = args[0], args[1:]
     base_env = dict(os.environ)
+    if command == "default":
+        if rest:
+            sys.stderr.write("default does not accept arguments\n")
+            return 2
+        return run_default(base_env)
     if command == "migrate":
         if rest:
             sys.stderr.write("migrate does not accept arguments\n")

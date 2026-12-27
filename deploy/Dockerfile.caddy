@@ -16,4 +16,7 @@ FROM caddy:2-alpine
 
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY deploy/render/Caddyfile /etc/caddy/render.Caddyfile
+COPY deploy/caddy-entrypoint.sh /usr/local/bin/caddy-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/caddy-entrypoint.sh
 COPY --from=frontend-build /app/frontend/dist /srv/frontend
+CMD ["/usr/local/bin/caddy-entrypoint.sh"]

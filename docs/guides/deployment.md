@@ -182,12 +182,31 @@ Artifacts:
   `postgresql+psycopg://`, runs migrations and role provisioning for the API
   pre-deploy, builds the least-privilege `pyrb_app` URL for API/worker/bootstrap
   and removes owner/report/role/bootstrap secrets before `exec` (the bootstrap
-  command keeps `PYRB_BOOTSTRAP_PASSWORD` only for its own process).
-- `deploy/Dockerfile.caddy` copies both Caddyfiles (Compose still runs
-  `/etc/caddy/Caddyfile`; Render's `dockerCommand` selects
-  `/etc/caddy/render.Caddyfile`); `Dockerfile` copies the Render entrypoint,
-  gives the non-root `pyrb` user a shell and `/app/.ssh` (0700) for Render
-  Shell/SSH operator access, and runs no SSH server.
+  command keeps `PYRB_BOOTSTRAP_PASSWORD` only for its own process). It accepts
+  the Blueprint `PYRB_RENDER_OWNER_URL` or Render's standard `DATABASE_URL`
+  owner connection string. Its `default` command selects `serve` for Render
+  web/private services and `worker` for Render workers (using documented
+  `RENDER`/`RENDER_SERVICE_TYPE`), while non-Render local containers keep the
+  loopback-only single-worker default.
+- `deploy/Dockerfile.caddy` copies both Caddyfiles and a default entrypoint
+  (`deploy/caddy-entrypoint.sh`): Compose runs `/etc/caddy/Caddyfile`, while
+  Render (`RENDER=true` or `PYRB_API_UPSTREAM` set) runs
+  `/etc/caddy/render.Caddyfile` even if the Dashboard Docker Command is unset.
+  `Dockerfile` copies the Render entrypoint and defaults to
+  `python /app/scripts/render_entrypoint.py default`, gives the non-root `pyrb`
+  user a shell and `/app/.ssh` (0700) for Render Shell/SSH operator access, and
+  runs no SSH server.
+
+Render's Blueprint still sets explicit `dockerCommand`/`preDeployCommand`
+values; the image defaults are a fallback for deployments where Docker Command
+is not applied. If an API log shows direct
+`uvicorn pyrb.main:create_app` startup and
+`pydantic ... DatabaseSettings ... url Field required`, the service is running
+the old/default command without the Render entrypoint: redeploy the current
+commit, confirm the service is managed by the Blueprint (so
+`PYRB_RENDER_OWNER_URL`, role passwords, and the pre-deploy migrate step are
+applied), and do not fix it by pointing the app at owner credentials or
+skipping migrations.
 
 ### Render prerequisites and plans
 

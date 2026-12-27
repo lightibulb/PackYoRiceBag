@@ -39,7 +39,7 @@ USER pyrb
 
 EXPOSE 8000
 
-# Safe local-container default: loopback-only single worker. Compose overrides
-# the bind address to its private network and enables trusted Caddy proxy headers.
-CMD ["python", "-m", "uvicorn", "pyrb.main:create_app", "--factory", \
-     "--host", "127.0.0.1", "--port", "8000", "--workers", "1"]
+# Default command delegates to the entrypoint adapter: on Render it selects the
+# service role/port ($PORT, proxy headers); elsewhere it preserves the safe
+# loopback-only single worker. Compose still overrides the command explicitly.
+CMD ["python", "/app/scripts/render_entrypoint.py", "default"]

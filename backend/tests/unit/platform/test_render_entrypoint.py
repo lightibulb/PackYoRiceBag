@@ -286,3 +286,87 @@ def test_run_serve_execs_single_uvicorn_with_scrubbed_environment(
     ):
         assert stripped not in env
     assert env["PORT"] == "4321"
+
+
+def test_render_database_url_alias_is_supported_and_scrubbed(
+    entrypoint: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[dict[str, str]] = []
+
+    def fake_exec(executable: str, command: list[str], env: dict[str, str]) -> None:
+        calls.append(env)
+        raise RuntimeError("stop-after-exec")
+
+    monkeypatch.setattr(entrypoint.os, "chdir", lambda _path: None)
+    monkeypatch.setattr(entrypoint.os, "execvpe", fake_exec)
+    base = {
+        "DATABASE_URL": "postgresql://pyrb_owner:owner-secret@db.internal:5432/pyrb",
+        "PYRB_APP_PASSWORD": "app-secret-" + "a" * 24,
+        "PYRB_REPORT_PASSWORD": "report-secret-" + "b" * 24,
+    }
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.run_serve(base)
+    env = calls[0]
+    assert env["PYRB_DATABASE__URL"].startswith("postgresql+psycopg://pyrb_app:")
+    assert "DATABASE_URL" not in env
+    assert "PYRB_RENDER_OWNER_URL" not in env
+    migrate_env = entrypoint.build_migrate_environment(base, base["DATABASE_URL"])
+    assert migrate_env["PYRB_DATABASE__URL"].startswith("postgresql+psycopg://pyrb_owner:")
+    assert "DATABASE_URL" not in migrate_env
+    assert "PYRB_RENDER_OWNER_URL" not in migrate_env
+
+
+def test_default_command_selects_render_worker_private_and_local_modes(
+    entrypoint: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[list[str], dict[str, str]]] = []
+
+    def fake_exec(executable: str, command: list[str], env: dict[str, str]) -> None:
+        calls.append((command, env))
+        raise RuntimeError("stop-after-exec")
+
+    monkeypatch.setattr(entrypoint.os, "chdir", lambda _path: None)
+    monkeypatch.setattr(entrypoint.os, "execvpe", fake_exec)
+    runtime_env = {
+        "PYRB_RENDER_OWNER_URL": ("postgresql://pyrb_owner:owner-secret@db.internal:5432/pyrb"),
+        "PYRB_APP_PASSWORD": "app-secret-" + "a" * 24,
+        "PORT": "4321",
+    }
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.run_default({**runtime_env, "RENDER": "true", "RENDER_SERVICE_TYPE": "pserv"})
+    command, env = calls.pop()
+    assert command[1:4] == ["-m", "uvicorn", "pyrb.main:create_app"]
+    assert command[command.index("--port") + 1] == "4321"
+    assert env["PYRB_DATABASE__URL"].startswith("postgresql+psycopg://pyrb_app:")
+
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.run_default({**runtime_env, "RENDER": "true", "RENDER_SERVICE_TYPE": "worker"})
+    command, _env = calls.pop()
+    assert command[1:] == ["-m", "pyrb.worker"]
+
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.run_default({"PATH": "/usr/bin"})
+    command, env = calls.pop()
+    assert command[1:4] == ["-m", "uvicorn", "pyrb.main:create_app"]
+    assert command[command.index("--host") + 1] == "127.0.0.1"
+    assert command[command.index("--port") + 1] == "8000"
+    assert command[command.index("--workers") + 1] == "1"
+    assert "--proxy-headers" not in command
+    assert env == {"PATH": "/usr/bin"}
+
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.run_default({"PYRB_RENDER_ROLE": "serve", **runtime_env})
+    command, _env = calls.pop()
+    assert command[1:4] == ["-m", "uvicorn", "pyrb.main:create_app"]
+    assert entrypoint.run_default({"PYRB_RENDER_ROLE": "bogus", **runtime_env}) == 2
+
+
+def test_main_exposes_default_command_and_rejects_bad_usage(
+    entrypoint: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(entrypoint, "run_default", lambda _env: seen.append(["default"]) or 0)
+    assert entrypoint.main(["default"]) == 0
+    assert seen == [["default"]]
+    assert entrypoint.main(["default", "extra"]) == 2
+    assert entrypoint.main([]) == 2

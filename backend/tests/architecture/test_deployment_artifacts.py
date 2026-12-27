@@ -80,7 +80,7 @@ def test_dockerfile_is_non_root_and_uses_locked_dependencies() -> None:
     assert "scripts/purge_import_payloads.py" in dockerfile
     assert "USER pyrb" in dockerfile
     assert "useradd" in dockerfile
-    assert "CMD" in dockerfile and '"--workers", "1"' in dockerfile
+    assert 'CMD ["python", "/app/scripts/render_entrypoint.py", "default"]' in dockerfile
     assert "PASSWORD=" not in dockerfile
     dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert ".env" in dockerignore
@@ -290,6 +290,12 @@ def test_render_caddyfile_enforces_ingress_and_overwrites_forwarding_headers() -
     dockerfile_caddy = (ROOT / "deploy" / "Dockerfile.caddy").read_text(encoding="utf-8")
     assert "deploy/render/Caddyfile" in dockerfile_caddy
     assert "/etc/caddy/render.Caddyfile" in dockerfile_caddy
+    assert "deploy/caddy-entrypoint.sh" in dockerfile_caddy
+    assert 'CMD ["/usr/local/bin/caddy-entrypoint.sh"]' in dockerfile_caddy
+    caddy_entrypoint = (ROOT / "deploy" / "caddy-entrypoint.sh").read_text(encoding="utf-8")
+    assert "RENDER:-" in caddy_entrypoint and "PYRB_API_UPSTREAM:-" in caddy_entrypoint
+    assert "exec caddy run --config /etc/caddy/render.Caddyfile" in caddy_entrypoint
+    assert "exec caddy run --config /etc/caddy/Caddyfile" in caddy_entrypoint
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "scripts/render_entrypoint.py" in dockerfile
     assert "/app/scripts/render_entrypoint.py" in dockerfile
@@ -307,6 +313,9 @@ def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
         "scripts/render_entrypoint.py migrate",
         "scripts/render_entrypoint.py serve",
         "scripts/render_entrypoint.py bootstrap",
+        "python /app/scripts/render_entrypoint.py default",
+        "DATABASE_URL",
+        "deploy/caddy-entrypoint.sh",
         "CF-Connecting-IP",
         "ipAllowList: []",
         "CREATEROLE",
