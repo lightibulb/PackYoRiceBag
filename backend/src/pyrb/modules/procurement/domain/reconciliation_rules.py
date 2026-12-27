@@ -577,18 +577,14 @@ def _parse_adjustments(
             if isinstance(raw_version, bool) or isinstance(raw_sequence, bool):
                 raise ValueError
             policy_version = int(raw_version) if raw_version is not None else 0
-            sequence_no = (
-                int(raw_sequence) if raw_sequence is not None else len(adjustments) + 1
-            )
+            sequence_no = int(raw_sequence) if raw_sequence is not None else len(adjustments) + 1
         except (TypeError, ValueError):
             policy_version = 0
             sequence_no = 0
         policy_code = "" if item.get("policy_code") is None else str(item.get("policy_code"))
         policy_type = "" if item.get("policy_type") is None else str(item.get("policy_type"))
         calculation_basis = (
-            ""
-            if item.get("calculation_basis") is None
-            else str(item.get("calculation_basis"))
+            "" if item.get("calculation_basis") is None else str(item.get("calculation_basis"))
         )
         affects = "" if item.get("affects") is None else str(item.get("affects"))
         invalid = (
@@ -766,6 +762,57 @@ def calculate_reconciliation(
                     receipt_id=receipt.receipt_id,
                     expected="reconciliation_scope_line",
                     actual=str(line_id),
+                )
+            )
+            physical = Decimal(receipt.physical_quantity)
+            inventory = Decimal(receipt.inventory_quantity)
+            adjusted = Decimal(receipt.quality_adjusted_quantity)
+            snapshot = dict(receipt.quality_snapshot or {})
+            accepted_outcome = snapshot.get("outcome") in _ELIGIBLE_OUTCOMES
+            accepted_physical = physical if accepted_outcome and physical > 0 else Decimal("0")
+            commercial = (
+                adjusted
+                if accepted_outcome and Decimal("0") <= adjusted <= accepted_physical
+                else Decimal("0")
+            )
+            safe_inventory = inventory if inventory >= 0 else Decimal("0")
+            weighed = (
+                Decimal(receipt.ticket_physical_quantity)
+                if receipt.ticket_physical_quantity is not None
+                else Decimal("0")
+            )
+            if weighed < 0:
+                weighed = Decimal("0")
+            deduction = (
+                physical - adjusted
+                if accepted_outcome and Decimal("0") <= adjusted <= physical
+                else Decimal("0")
+            )
+            receipt_snapshots.append(
+                ReceiptSnapshot(
+                    receipt_id=receipt.receipt_id,
+                    receipt_number=receipt.receipt_number,
+                    receipt_date=receipt.receipt_date,
+                    supplier_party_id=receipt.supplier_party_id,
+                    product_id=receipt.product_id,
+                    product_variant_id=receipt.product_variant_id,
+                    contract_id=receipt.contract_id,
+                    purchase_order_id=receipt.purchase_order_id,
+                    purchase_order_line_id=receipt.purchase_order_line_id,
+                    contract_line_id=receipt.contract_line_id,
+                    weighed_quantity_kg=_quantize_display_kg(weighed),
+                    accepted_physical_quantity_kg=_quantize_display_kg(accepted_physical),
+                    posted_inventory_quantity_kg=_quantize_display_kg(safe_inventory),
+                    commercial_payable_quantity_kg=_quantize_display_kg(commercial),
+                    quality_deduction_quantity_kg=_quantize_display_kg(deduction),
+                    source_evidence_valid=receipt.source_evidence_valid,
+                    source_snapshot={
+                        "receipt_line_mismatch": True,
+                        "quality_snapshot": snapshot,
+                        "physical_quantity": _format_decimal(physical),
+                        "inventory_quantity": _format_decimal(inventory),
+                        "quality_adjusted_quantity": _format_decimal(adjusted),
+                    },
                 )
             )
             continue

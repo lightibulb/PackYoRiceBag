@@ -728,3 +728,8 @@ def test_unmatched_receipt_line_is_blocking() -> None:
     assert len(mismatched) == 1
     assert mismatched[0].severity == SEVERITY_BLOCKING
     assert result.proposed_payable_amount == Decimal("0.00")
+    # The unmatched posted receipt remains visible as pinned evidence; its
+    # snapshot row satisfies the DB discrepancy/receipt consistency guard.
+    assert len(result.receipts) == 1
+    assert result.receipts[0].receipt_id == other_line.receipt_id
+    assert result.receipts[0].source_snapshot["receipt_line_mismatch"] is True
