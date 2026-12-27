@@ -37,6 +37,7 @@ class InventoryLot(Base):
     __tablename__ = "lot"
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_lot_org_id"),
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_lot_branch_id"),
         UniqueConstraint("organization_id", "lot_code", name="uq_lot_org_code"),
         UniqueConstraint(
             "organization_id",
@@ -132,6 +133,9 @@ class StockTransaction(Base):
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_stock_transaction_org_id"),
         UniqueConstraint(
+            "organization_id", "branch_id", "id", name="uq_stock_transaction_branch_id"
+        ),
+        UniqueConstraint(
             "organization_id",
             "source_module",
             "source_document_id",
@@ -159,6 +163,16 @@ class StockTransaction(Base):
             ["organization_id", "reversal_of_transaction_id"],
             ["inventory.stock_transaction.organization_id", "inventory.stock_transaction.id"],
             name="fk_stock_transaction_reversal_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "reversal_of_transaction_id"],
+            [
+                "inventory.stock_transaction.organization_id",
+                "inventory.stock_transaction.branch_id",
+                "inventory.stock_transaction.id",
+            ],
+            name="fk_stock_transaction_reversal_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -198,6 +212,7 @@ class StockMovement(Base):
     __tablename__ = "stock_movement"
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_stock_movement_org_id"),
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_stock_movement_branch_id"),
         UniqueConstraint(
             "transaction_id",
             "sequence_no",
@@ -247,6 +262,16 @@ class StockMovement(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "transaction_id"],
+            [
+                "inventory.stock_transaction.organization_id",
+                "inventory.stock_transaction.branch_id",
+                "inventory.stock_transaction.id",
+            ],
+            name="fk_stock_movement_transaction_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "location_id"],
             ["org.storage_location.organization_id", "org.storage_location.id"],
             name="fk_stock_movement_location_org",
@@ -268,6 +293,12 @@ class StockMovement(Base):
             ["organization_id", "lot_id"],
             ["inventory.lot.organization_id", "inventory.lot.id"],
             name="fk_stock_movement_lot_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "lot_id"],
+            ["inventory.lot.organization_id", "inventory.lot.branch_id", "inventory.lot.id"],
+            name="fk_stock_movement_lot_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -375,6 +406,12 @@ class StockBalance(Base):
             ["organization_id", "lot_id"],
             ["inventory.lot.organization_id", "inventory.lot.id"],
             name="fk_stock_balance_lot_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "lot_id"],
+            ["inventory.lot.organization_id", "inventory.lot.branch_id", "inventory.lot.id"],
+            name="fk_stock_balance_lot_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(

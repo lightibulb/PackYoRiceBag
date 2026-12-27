@@ -163,9 +163,29 @@ class PurchaseReceipt(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "contract_id"],
+            [
+                "procurement.contract.organization_id",
+                "procurement.contract.branch_id",
+                "procurement.contract.id",
+            ],
+            name="fk_purchase_receipt_contract_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "purchase_order_id"],
             ["procurement.purchase_order.organization_id", "procurement.purchase_order.id"],
             name="fk_purchase_receipt_purchase_order_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "purchase_order_id"],
+            [
+                "procurement.purchase_order.organization_id",
+                "procurement.purchase_order.branch_id",
+                "procurement.purchase_order.id",
+            ],
+            name="fk_purchase_receipt_purchase_order_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -260,9 +280,25 @@ class PurchaseReceipt(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "lot_id"],
+            ["inventory.lot.organization_id", "inventory.lot.branch_id", "inventory.lot.id"],
+            name="fk_purchase_receipt_lot_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "inventory_transaction_id"],
             ["inventory.stock_transaction.organization_id", "inventory.stock_transaction.id"],
             name="fk_purchase_receipt_inventory_transaction_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "inventory_transaction_id"],
+            [
+                "inventory.stock_transaction.organization_id",
+                "inventory.stock_transaction.branch_id",
+                "inventory.stock_transaction.id",
+            ],
+            name="fk_purchase_receipt_inventory_transaction_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -272,15 +308,45 @@ class PurchaseReceipt(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "inventory_movement_id"],
+            [
+                "inventory.stock_movement.organization_id",
+                "inventory.stock_movement.branch_id",
+                "inventory.stock_movement.id",
+            ],
+            name="fk_purchase_receipt_inventory_movement_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "reversal_transaction_id"],
             ["inventory.stock_transaction.organization_id", "inventory.stock_transaction.id"],
             name="fk_purchase_receipt_reversal_transaction_org",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "reversal_transaction_id"],
+            [
+                "inventory.stock_transaction.organization_id",
+                "inventory.stock_transaction.branch_id",
+                "inventory.stock_transaction.id",
+            ],
+            name="fk_purchase_receipt_reversal_transaction_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "reversal_movement_id"],
             ["inventory.stock_movement.organization_id", "inventory.stock_movement.id"],
             name="fk_purchase_receipt_reversal_movement_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "reversal_movement_id"],
+            [
+                "inventory.stock_movement.organization_id",
+                "inventory.stock_movement.branch_id",
+                "inventory.stock_movement.id",
+            ],
+            name="fk_purchase_receipt_reversal_movement_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(

@@ -41,6 +41,7 @@ class Contract(Base):
     __tablename__ = "contract"
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_contract_org_id"),
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_contract_branch_id"),
         UniqueConstraint("organization_id", "contract_number", name="uq_contract_org_number"),
         CheckConstraint(
             "status IN ('draft','pending_approval','approved','closed','cancelled')",
@@ -314,6 +315,7 @@ class PurchaseOrder(Base):
     __tablename__ = "purchase_order"
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_purchase_order_org_id"),
+        UniqueConstraint("organization_id", "branch_id", "id", name="uq_purchase_order_branch_id"),
         UniqueConstraint("organization_id", "order_number", name="uq_purchase_order_org_number"),
         CheckConstraint(
             "status IN ('draft','pending_approval','approved','issued','cancelled')",

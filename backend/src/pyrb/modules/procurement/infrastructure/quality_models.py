@@ -629,9 +629,29 @@ class QualityInspection(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
+            ["organization_id", "branch_id", "contract_id"],
+            [
+                "procurement.contract.organization_id",
+                "procurement.contract.branch_id",
+                "procurement.contract.id",
+            ],
+            name="fk_quality_inspection_contract_branch",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["organization_id", "purchase_order_id"],
             ["procurement.purchase_order.organization_id", "procurement.purchase_order.id"],
             name="fk_quality_inspection_purchase_order_org",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "branch_id", "purchase_order_id"],
+            [
+                "procurement.purchase_order.organization_id",
+                "procurement.purchase_order.branch_id",
+                "procurement.purchase_order.id",
+            ],
+            name="fk_quality_inspection_purchase_order_branch",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(

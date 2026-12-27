@@ -3060,4 +3060,29 @@ def test_db_guards_block_cross_reconciliation_approval_and_resolved_insert(
     finally:
         session.close()
 
+    session = seed["factory"]()
+    try:
+        with pytest.raises(sa.exc.DBAPIError) as caught, session.begin_nested():
+            session.execute(
+                sa.text(
+                    "INSERT INTO procurement.gate_entry "
+                    "(id, organization_id, branch_id, gate_entry_number, "
+                    " vehicle_registration_display, vehicle_registration_normalized, "
+                    " supplier_party_id, contract_id, status, version, created_by_id, "
+                    " updated_by_id) "
+                    "VALUES (gen_random_uuid(), :org, :branch, 'GE-CROSS', 'X-1', 'X1', "
+                    " :supplier, :contract, 'registered', 0, :user, :user)"
+                ),
+                {
+                    "org": seed["org_id"],
+                    "branch": seed["other_branch_id"],
+                    "supplier": seed["supplier_id"],
+                    "contract": first["contract_id"],
+                    "user": seed["admin_id"],
+                },
+            )
+        assert getattr(caught.value.orig, "sqlstate", None) == "23503"
+        session.rollback()
+    finally:
+        session.close()
     assert calc1_id is not None
