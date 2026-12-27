@@ -17,6 +17,7 @@ import sys
 from collections.abc import Mapping
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 
 ROLE_ENV_VARS: Mapping[str, str] = {
@@ -24,6 +25,7 @@ ROLE_ENV_VARS: Mapping[str, str] = {
     "pyrb_report": "PYRB_REPORT_PASSWORD",
 }
 MIN_PASSWORD_LENGTH = 16
+TEMPLATE_PLACEHOLDER_PREFIX = "replace-with-"
 FORBIDDEN_PASSWORDS = frozenset(
     {
         "pyrb_app",
@@ -245,8 +247,14 @@ def load_role_passwords(environ: Mapping[str, str] | None = None) -> dict[str, s
         value = source.get(env_name, "")
         if not value:
             raise CredentialConfigError(f"{env_name} must be set to a non-empty secret")
-        if value in FORBIDDEN_PASSWORDS or value == role:
-            raise CredentialConfigError(f"{env_name} must not use a default password")
+        if (
+            value in FORBIDDEN_PASSWORDS
+            or value == role
+            or value.lower().startswith(TEMPLATE_PLACEHOLDER_PREFIX)
+        ):
+            raise CredentialConfigError(
+                f"{env_name} must not use a default or template password"
+            )
         if len(value) < MIN_PASSWORD_LENGTH:
             raise CredentialConfigError(
                 f"{env_name} must be at least {MIN_PASSWORD_LENGTH} characters"
@@ -255,6 +263,21 @@ def load_role_passwords(environ: Mapping[str, str] | None = None) -> dict[str, s
     if passwords["pyrb_app"] == passwords["pyrb_report"]:
         raise CredentialConfigError("role passwords must be distinct")
     return passwords
+
+
+def validate_database_url_secret(url: str) -> None:
+    """Reject the template owner password from .env.example before provisioning."""
+    try:
+        parsed = make_url(url)
+    except Exception as exc:  # SQLAlchemy raises ArgumentError for malformed URLs.
+        raise CredentialConfigError(
+            "PYRB_DATABASE__URL must be a valid database URL"
+        ) from exc
+    password = parsed.password or ""
+    if password.lower().startswith(TEMPLATE_PLACEHOLDER_PREFIX):
+        raise CredentialConfigError(
+            "PYRB_DATABASE__URL must not use a template placeholder password"
+        )
 
 
 def build_statements() -> tuple[str, ...]:
@@ -384,6 +407,7 @@ def main() -> int:
         sys.stderr.write("PYRB_DATABASE__URL must be the OWNER connection.\n")
         return 1
     try:
+        validate_database_url_secret(url)
         passwords = load_role_passwords()
     except CredentialConfigError as exc:
         sys.stderr.write(f"credential configuration error: {exc}\n")

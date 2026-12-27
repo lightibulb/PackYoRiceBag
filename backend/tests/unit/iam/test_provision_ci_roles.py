@@ -43,6 +43,27 @@ def test_default_weak_and_duplicate_passwords_rejected(provision_script: ModuleT
         )
 
 
+def test_template_placeholder_passwords_and_database_url_are_rejected(
+    provision_script: ModuleType,
+) -> None:
+    for env_name in ("PYRB_APP_PASSWORD", "PYRB_REPORT_PASSWORD"):
+        credentials = {
+            "PYRB_APP_PASSWORD": "a" * 24,
+            "PYRB_REPORT_PASSWORD": "b" * 24,
+        }
+        credentials[env_name] = f"replace-with-strong-url-safe-{env_name.lower()}"
+        with pytest.raises(provision_script.CredentialConfigError):
+            provision_script.load_role_passwords(credentials)
+    with pytest.raises(provision_script.CredentialConfigError):
+        provision_script.validate_database_url_secret(
+            "postgresql+psycopg://pyrb_owner:"
+            "replace-with-strong-url-safe-owner-password@postgres:5432/pyrb"
+        )
+    provision_script.validate_database_url_secret(
+        "postgresql+psycopg://pyrb_owner:real-owner-secret@postgres:5432/pyrb"
+    )
+
+
 def test_strong_distinct_passwords_accepted(provision_script: ModuleType) -> None:
     passwords = provision_script.load_role_passwords(
         {"PYRB_APP_PASSWORD": "a" * 24, "PYRB_REPORT_PASSWORD": "b" * 24}
