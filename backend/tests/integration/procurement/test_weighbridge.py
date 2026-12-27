@@ -1357,6 +1357,25 @@ def test_lifecycle_bypass_rejected(db_settings, db_engine) -> None:
     assert after_departure.status_code == 409, after_departure.text
 
 
+def test_gate_entry_is_locked_once_ticket_exists(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LLOCK-1")
+    _create_ticket(client, seed, gate_id)
+    identity = client.patch(
+        f"/api/v1/procurement/gate-entries/{gate_id}",
+        params=_params(seed),
+        json={"vehicle_registration": "LLOCK-2"},
+    )
+    assert identity.status_code == 409, identity.text
+    metadata = client.patch(
+        f"/api/v1/procurement/gate-entries/{gate_id}",
+        params=_params(seed),
+        json={"remarks": "changed after ticket"},
+    )
+    assert metadata.status_code == 409, metadata.text
+
+
 def test_measurement_timestamp_policy(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     client = _client(db_settings, seed["weigher"])

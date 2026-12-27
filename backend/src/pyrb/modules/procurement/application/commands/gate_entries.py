@@ -299,13 +299,12 @@ def handle_update_gate_entry(
     if gate.status in (GATE_ENTRY_STATUS_DEPARTED, GATE_ENTRY_STATUS_CANCELLED):
         raise InvalidTransitionError("Departed or cancelled gate entries cannot be edited.")
     identity_fields = set(changes) & set(_IDENTITY_FIELDS)
-    if gate.status != GATE_ENTRY_STATUS_REGISTERED:
-        if identity_fields:
-            raise InvalidTransitionError(
-                "Identity and procurement references are locked after weighing starts."
-            )
-        if WeighbridgeTicketRepository(session).active_for_gate_entry(gate.id, org_id) is not None:
-            raise InvalidTransitionError("Gate entry metadata is locked while a ticket is active.")
+    if WeighbridgeTicketRepository(session).active_for_gate_entry(gate.id, org_id) is not None:
+        raise InvalidTransitionError("Gate entry is locked while a ticket is active.")
+    if gate.status != GATE_ENTRY_STATUS_REGISTERED and identity_fields:
+        raise InvalidTransitionError(
+            "Identity and procurement references are locked after weighing starts."
+        )
 
     changed: list[str] = []
     if "vehicle_registration" in changes:
