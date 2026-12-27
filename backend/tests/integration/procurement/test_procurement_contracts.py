@@ -10,6 +10,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -874,3 +875,61 @@ def test_http_standalone_po_and_maund_unit_contract(db_settings, db_engine) -> N
         assert allocated == (Decimal("100") / MAUND_FACTOR).quantize(Decimal("0.000000000001"))
     finally:
         admin.__exit__(None, None, None)
+
+
+def test_create_idempotency_returns_original_after_master_data_deactivation(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["admin"])
+    params = {"org_id": str(seed["org_id"])}
+    contract_key = f"contract-deact-{uuid7()}"
+    contract_body = _contract_payload(seed)
+    first = client.post(
+        "/api/v1/procurement/contracts",
+        params=params,
+        json=contract_body,
+        headers={"Idempotency-Key": contract_key},
+    )
+    assert first.status_code == 201, first.text
+
+    def set_supplier_status(status: str) -> None:
+        session = seed["factory"]()
+        try:
+            session.execute(
+                sa.text("UPDATE mdm.party SET status = :status WHERE id = :id"),
+                {"status": status, "id": seed["supplier_id"]},
+            )
+            session.commit()
+        finally:
+            session.close()
+
+    set_supplier_status("inactive")
+    replay = client.post(
+        "/api/v1/procurement/contracts",
+        params=params,
+        json=contract_body,
+        headers={"Idempotency-Key": contract_key},
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == first.json()["id"]
+
+    set_supplier_status("active")
+    po_key = f"po-deact-{uuid7()}"
+    po_body = _po_payload(seed)
+    po_first = client.post(
+        "/api/v1/procurement/purchase-orders",
+        params=params,
+        json=po_body,
+        headers={"Idempotency-Key": po_key},
+    )
+    assert po_first.status_code == 201, po_first.text
+    set_supplier_status("inactive")
+    po_replay = client.post(
+        "/api/v1/procurement/purchase-orders",
+        params=params,
+        json=po_body,
+        headers={"Idempotency-Key": po_key},
+    )
+    assert po_replay.status_code == 201, po_replay.text
+    assert po_replay.json()["id"] == po_first.json()["id"]

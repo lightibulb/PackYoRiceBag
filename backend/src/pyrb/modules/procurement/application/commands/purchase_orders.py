@@ -304,8 +304,6 @@ def handle_create_purchase_order(
     if not context.has(perms.PURCHASE_ORDERS_CREATE):
         raise AuthorizationDeniedError()
     org_id = common.require_org_write(session, context)
-    common.validate_branch(session, org_id, branch_id)
-    common.validate_supplier(session, org_id, supplier_party_id)
     common.validate_line_dates(delivery_window_start_date, delivery_window_end_date)
     cleaned_currency = normalize_currency(currency)
     cleaned_external = common.normalize_external_ref(external_ref)
@@ -313,16 +311,6 @@ def handle_create_purchase_order(
     cleaned_delivery = common.normalize_terms(delivery_terms, "delivery_terms")
     cleaned_payment = common.normalize_terms(payment_terms, "payment_terms")
     cleaned_commercial = common.normalize_terms(commercial_terms, "commercial_terms")
-    _validate_contract_link(
-        session,
-        org_id,
-        contract_id=contract_id,
-        supplier_party_id=supplier_party_id,
-        branch_id=branch_id,
-        currency=cleaned_currency,
-        order_date=order_date,
-        require_available=True,
-    )
     key = _normalize_idempotency_key(idempotency_key)
     payload = {
         "branch_id": branch_id,
@@ -349,6 +337,18 @@ def handle_create_purchase_order(
             if row is None:
                 raise IdempotencyConflictError()
             return row
+    common.validate_branch(session, org_id, branch_id)
+    common.validate_supplier(session, org_id, supplier_party_id)
+    _validate_contract_link(
+        session,
+        org_id,
+        contract_id=contract_id,
+        supplier_party_id=supplier_party_id,
+        branch_id=branch_id,
+        currency=cleaned_currency,
+        order_date=order_date,
+        require_available=True,
+    )
     period_key = str(order_date.year)
     sequence = DocumentSequenceRepository(session).next_number(org_id, "purchase_order", period_key)
     po = PurchaseOrder(

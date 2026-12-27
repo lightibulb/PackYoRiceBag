@@ -106,6 +106,11 @@ _DECISION_INSPECTION_UQ = "uq_quality_decision_inspection"
 _DECISION_TICKET_INDEX = "uq_quality_decision_authoritative_ticket"
 
 
+def _normalized_percentage_text(value: Any) -> str:
+    parsed = validate_percentage(value, field="value")
+    return format(parsed.normalize(), "f")
+
+
 def _audit(
     session: SASession,
     context: AuthorizationContext,
@@ -247,12 +252,15 @@ def handle_create_inspection(
     key = common.normalize_idempotency_key(idempotency_key)
     inspected = quality_common.validate_inspected_at(inspected_at)
     business_date = quality_common.validate_inspection_date(inspection_date, inspected)
+    cleaned_method = quality_common.normalize_optional_method(
+        inspection_method, field="inspection_method"
+    )
     payload = {
         "weighbridge_ticket_id": str(weighbridge_ticket_id),
         "specification_id": None if specification_id is None else str(specification_id),
         "inspection_date": None if inspection_date is None else business_date.isoformat(),
         "inspected_at": None if inspected_at is None else inspected.isoformat(),
-        "inspection_method": inspection_method,
+        "inspection_method": cleaned_method,
         "supplier_party_id": None if supplier_party_id is None else str(supplier_party_id),
         "product_id": None if product_id is None else str(product_id),
         "product_variant_id": None if product_variant_id is None else str(product_variant_id),
@@ -342,9 +350,7 @@ def handle_create_inspection(
         status=INSPECTION_STATUS_DRAFT,
         inspection_date=business_date,
         inspected_at=inspected,
-        inspection_method=quality_common.normalize_optional_method(
-            inspection_method, field="inspection_method"
-        ),
+        inspection_method=cleaned_method,
         version=0,
         created_by_id=context.user_id,
         updated_by_id=context.user_id,
@@ -398,10 +404,11 @@ def handle_record_sample(
     org_id = common.require_org_write(session, context)
     key = common.normalize_idempotency_key(idempotency_key)
     collected = quality_common.validate_collected_at(collected_at)
+    cleaned_notes = normalize_optional_text(notes, field="notes", max_length=2000)
     payload = {
         "inspection_id": str(inspection_id),
         "collected_at": None if collected_at is None else collected.isoformat(),
-        "notes": notes,
+        "notes": cleaned_notes,
     }
     digest = common.request_hash(payload)
     existing = common.idempotency_lookup(session, org_id, "quality_sample.record", key, digest)
@@ -431,7 +438,7 @@ def handle_record_sample(
         sequence_no=repo.next_sequence_no(inspection.id, org_id),
         collected_at=collected,
         collected_by_id=context.user_id,
-        notes=normalize_optional_text(notes, field="notes", max_length=2000),
+        notes=cleaned_notes,
     )
     repo.add(row)
     _flush_translated(
@@ -524,13 +531,16 @@ def handle_record_observation(
     org_id = common.require_org_write(session, context)
     key = common.normalize_idempotency_key(idempotency_key)
     measured = quality_common.validate_measured_at(measured_at)
+    cleaned_method = quality_common.normalize_optional_method(
+        measurement_method, field="measurement_method"
+    )
     payload = {
         "inspection_id": str(inspection_id),
         "sample_id": str(sample_id),
         "parameter_id": str(parameter_id),
-        "value": str(value),
+        "value": _normalized_percentage_text(value),
         "measured_at": None if measured_at is None else measured.isoformat(),
-        "measurement_method": measurement_method,
+        "measurement_method": cleaned_method,
     }
     digest = common.request_hash(payload)
     existing = common.idempotency_lookup(session, org_id, "quality_observation.record", key, digest)
@@ -578,9 +588,7 @@ def handle_record_observation(
         parameter_id=parameter.id,
         sequence_no=observation_repo.next_sequence_no(inspection.id, org_id),
         observed_value=observed,
-        measurement_method=quality_common.normalize_optional_method(
-            measurement_method, field="measurement_method"
-        ),
+        measurement_method=cleaned_method,
         is_active=True,
         supersedes_observation_id=None,
         correction_reason=None,
@@ -656,13 +664,16 @@ def handle_correct_observation(
     key = common.normalize_idempotency_key(idempotency_key)
     cleaned_reason = normalize_required_text(reason, field="reason", max_length=2000)
     measured = quality_common.validate_measured_at(measured_at)
+    cleaned_method = quality_common.normalize_optional_method(
+        measurement_method, field="measurement_method"
+    )
     payload = {
         "inspection_id": str(inspection_id),
         "observation_id": str(observation_id),
-        "value": str(value),
+        "value": _normalized_percentage_text(value),
         "reason": cleaned_reason,
         "measured_at": None if measured_at is None else measured.isoformat(),
-        "measurement_method": measurement_method,
+        "measurement_method": cleaned_method,
     }
     digest = common.request_hash(payload)
     existing = common.idempotency_lookup(
@@ -714,10 +725,7 @@ def handle_correct_observation(
         parameter_id=previous.parameter_id,
         sequence_no=repo.next_sequence_no(inspection.id, org_id),
         observed_value=observed,
-        measurement_method=quality_common.normalize_optional_method(
-            measurement_method, field="measurement_method"
-        )
-        or previous.measurement_method,
+        measurement_method=cleaned_method or previous.measurement_method,
         is_active=True,
         supersedes_observation_id=previous.id,
         correction_reason=cleaned_reason,

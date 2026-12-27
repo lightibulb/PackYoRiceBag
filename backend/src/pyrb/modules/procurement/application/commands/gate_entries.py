@@ -161,7 +161,6 @@ def handle_register_gate_entry(
     if not context.has(perms.GATE_ENTRIES_REGISTER):
         raise AuthorizationDeniedError()
     org_id = common.require_org_write(session, context)
-    common.validate_branch(session, org_id, branch_id)
     display, normalized = normalize_vehicle_registration(vehicle_registration)
     trailer_display, trailer_normalized = normalize_optional_vehicle_registration(
         trailer_registration
@@ -171,6 +170,36 @@ def handle_register_gate_entry(
     )
     cleaned_purpose = normalize_optional_text(entry_purpose, field="entry_purpose", max_length=64)
     cleaned_remarks = normalize_optional_text(remarks, field="remarks", max_length=2000)
+    key = common.normalize_idempotency_key(idempotency_key)
+    payload = {
+        "branch_id": str(branch_id),
+        "vehicle_registration_display": display,
+        "vehicle_registration_normalized": normalized,
+        "vehicle_type": cleaned_vehicle_type,
+        "trailer_registration": trailer_display,
+        "trailer_registration_normalized": trailer_normalized,
+        "transporter_party_id": None if transporter_party_id is None else str(transporter_party_id),
+        "supplier_party_id": None if supplier_party_id is None else str(supplier_party_id),
+        "contract_id": None if contract_id is None else str(contract_id),
+        "purchase_order_id": None if purchase_order_id is None else str(purchase_order_id),
+        "purchase_order_line_id": None
+        if purchase_order_line_id is None
+        else str(purchase_order_line_id),
+        "expected_product_id": None if expected_product_id is None else str(expected_product_id),
+        "expected_product_variant_id": None
+        if expected_product_variant_id is None
+        else str(expected_product_variant_id),
+        "entry_purpose": cleaned_purpose,
+        "remarks": cleaned_remarks,
+    }
+    digest = common.request_hash(payload)
+    existing = common.idempotency_lookup(session, org_id, "gate_entry.register", key, digest)
+    if existing is not None:
+        row = GateEntryRepository(session).get_in_org(existing.resource_id, org_id)
+        if row is None:
+            raise IdempotencyConflictError()
+        return row
+    common.validate_branch(session, org_id, branch_id)
     if transporter_party_id is not None:
         common.validate_transporter(session, org_id, transporter_party_id)
     refs = common.resolve_procurement_references(
@@ -184,26 +213,6 @@ def handle_register_gate_entry(
         expected_product_id=expected_product_id,
         expected_product_variant_id=expected_product_variant_id,
     )
-    key = common.normalize_idempotency_key(idempotency_key)
-    payload = {
-        "branch_id": str(branch_id),
-        "vehicle_registration_display": display,
-        "vehicle_registration_normalized": normalized,
-        "vehicle_type": cleaned_vehicle_type,
-        "trailer_registration": trailer_display,
-        "trailer_registration_normalized": trailer_normalized,
-        "transporter_party_id": None if transporter_party_id is None else str(transporter_party_id),
-        **{field: None if value is None else str(value) for field, value in refs.items()},
-        "entry_purpose": cleaned_purpose,
-        "remarks": cleaned_remarks,
-    }
-    digest = common.request_hash(payload)
-    existing = common.idempotency_lookup(session, org_id, "gate_entry.register", key, digest)
-    if existing is not None:
-        row = GateEntryRepository(session).get_in_org(existing.resource_id, org_id)
-        if row is None:
-            raise IdempotencyConflictError()
-        return row
     gate_repo = GateEntryRepository(session)
     duplicate = gate_repo.active_for_vehicle(org_id, branch_id, normalized)
     if duplicate is not None:

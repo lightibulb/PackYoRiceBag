@@ -149,8 +149,6 @@ def handle_create_contract(
     if not context.has(perms.CONTRACTS_CREATE):
         raise AuthorizationDeniedError()
     org_id = common.require_org_write(session, context)
-    common.validate_branch(session, org_id, branch_id)
-    common.validate_supplier(session, org_id, supplier_party_id)
     validate_date_order(
         effective_date,
         expiry_date,
@@ -187,6 +185,8 @@ def handle_create_contract(
             if row is None:
                 raise IdempotencyConflictError()
             return row
+    common.validate_branch(session, org_id, branch_id)
+    common.validate_supplier(session, org_id, supplier_party_id)
     period_key = str(contract_date.year)
     sequence = DocumentSequenceRepository(session).next_number(org_id, "contract", period_key)
     contract = Contract(

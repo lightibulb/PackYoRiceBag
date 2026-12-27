@@ -735,7 +735,8 @@ def handle_void_ticket(
     org_id = common.require_org_write(session, context)
 
     key = common.normalize_idempotency_key(idempotency_key)
-    digest = common.request_hash({"ticket_id": str(ticket_id), "reason": reason})
+    cleaned_reason = normalize_required_text(reason, field="void_reason", max_length=2000)
+    digest = common.request_hash({"ticket_id": str(ticket_id), "reason": cleaned_reason})
     existing = common.idempotency_lookup(session, org_id, "weighbridge_ticket.void", key, digest)
     if existing is not None:
         row = WeighbridgeTicketRepository(session).get_in_org(existing.resource_id, org_id)
@@ -753,8 +754,6 @@ def handle_void_ticket(
     if ticket.status == TICKET_STATUS_VOIDED:
         return ticket
     assert_transition(ticket.status, TICKET_STATUS_VOIDED, TICKET_TRANSITIONS)
-
-    cleaned_reason = normalize_required_text(reason, field="void_reason", max_length=2000)
 
     now = datetime.now(UTC)
     ticket.status = TICKET_STATUS_VOIDED

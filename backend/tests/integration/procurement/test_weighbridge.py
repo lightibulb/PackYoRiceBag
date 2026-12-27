@@ -15,7 +15,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from pyrb.config import Settings
 from pyrb.main import create_app
@@ -1658,3 +1658,64 @@ def test_audit_events_persisted(db_settings, db_engine) -> None:
     ):
         assert expected in actions, expected
     assert branch_ids == {seed["branch_id"]}
+
+
+def test_gate_register_idempotency_survives_transporter_deactivation(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    key = f"gate-deact-{uuid7()}"
+    payload = {
+        "branch_id": str(seed["branch_id"]),
+        "vehicle_registration": "LD-IDEM-1",
+        "transporter_party_id": str(seed["transporter_id"]),
+    }
+    first = client.post(
+        "/api/v1/procurement/gate-entries",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": key},
+    )
+    assert first.status_code == 201, first.text
+    session = seed["factory"]()
+    try:
+        session.execute(
+            text("UPDATE mdm.party SET status = 'inactive' WHERE id = :id"),
+            {"id": seed["transporter_id"]},
+        )
+        session.commit()
+    finally:
+        session.close()
+    replay = client.post(
+        "/api/v1/procurement/gate-entries",
+        params=_params(seed),
+        json=payload,
+        headers={"Idempotency-Key": key},
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == first.json()["id"]
+
+
+def test_void_idempotency_normalizes_reason_whitespace(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LD-VOID-IDEM")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    key = f"void-idem-{uuid7()}"
+    first = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/void",
+        params=_params(seed),
+        json={"reason": "  bad   load  "},
+        headers={"Idempotency-Key": key},
+    )
+    assert first.status_code == 200, first.text
+    replay = client.post(
+        f"/api/v1/procurement/tickets/{ticket_id}/void",
+        params=_params(seed),
+        json={"reason": "bad load"},
+        headers={"Idempotency-Key": key},
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["id"] == first.json()["id"]
+    assert replay.json()["void_reason"] == "bad load"

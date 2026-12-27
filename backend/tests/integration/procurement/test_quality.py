@@ -2854,3 +2854,105 @@ def test_scenario_l_negative_adjusted_quantity_rejected_via_api(db_settings, db_
     )
     assert r.status_code == 422, r.text
     assert "procurement.negative_adjusted_quantity" in r.text
+
+
+def test_idempotent_quality_retries_normalize_request_fields(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="NORMALIZE")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QNORM")
+    create_key = f"qi-norm-{uuid7()}"
+    first = admin.post(
+        "/api/v1/procurement/quality-inspections",
+        params=_params(seed),
+        json={
+            "weighbridge_ticket_id": str(ticket_id),
+            "specification_id": str(setup["specification_id"]),
+            "inspection_method": "  lab   hand ",
+        },
+        headers={"Idempotency-Key": create_key},
+    )
+    assert first.status_code == 201, first.text
+    replay = admin.post(
+        "/api/v1/procurement/quality-inspections",
+        params=_params(seed),
+        json={
+            "weighbridge_ticket_id": str(ticket_id),
+            "specification_id": str(setup["specification_id"]),
+            "inspection_method": "lab hand",
+        },
+        headers={"Idempotency-Key": create_key},
+    )
+    assert replay.status_code == 201, replay.text
+    assert replay.json()["id"] == first.json()["id"]
+    inspection_id = UUID(first.json()["id"])
+
+    sample_key = f"qs-norm-{uuid7()}"
+    sample_first = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/samples",
+        params=_params(seed),
+        json={"notes": "  mix   well "},
+        headers={"Idempotency-Key": sample_key},
+    )
+    assert sample_first.status_code == 201, sample_first.text
+    sample_replay = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/samples",
+        params=_params(seed),
+        json={"notes": "mix well"},
+        headers={"Idempotency-Key": sample_key},
+    )
+    assert sample_replay.status_code == 201, sample_replay.text
+    assert sample_replay.json()["id"] == sample_first.json()["id"]
+    sample_id = sample_first.json()["id"]
+
+    obs_key = f"qo-norm-{uuid7()}"
+    obs_first = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations",
+        params=_params(seed),
+        json={
+            "sample_id": sample_id,
+            "parameter_id": str(setup["parameter_id"]),
+            "value": "18.0",
+            "measurement_method": " meter ",
+        },
+        headers={"Idempotency-Key": obs_key},
+    )
+    assert obs_first.status_code == 201, obs_first.text
+    obs_replay = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations",
+        params=_params(seed),
+        json={
+            "sample_id": sample_id,
+            "parameter_id": str(setup["parameter_id"]),
+            "value": "18",
+            "measurement_method": "meter",
+        },
+        headers={"Idempotency-Key": obs_key},
+    )
+    assert obs_replay.status_code == 201, obs_replay.text
+    assert obs_replay.json()["id"] == obs_first.json()["id"]
+
+    correct_key = f"qoc-norm-{uuid7()}"
+    correct_first = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations/{obs_first.json()['id']}/correct",
+        params=_params(seed),
+        json={
+            "value": "16.0",
+            "reason": "  meter   drifted ",
+            "measurement_method": " bench ",
+        },
+        headers={"Idempotency-Key": correct_key},
+    )
+    assert correct_first.status_code == 201, correct_first.text
+    correct_replay = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/observations/{obs_first.json()['id']}/correct",
+        params=_params(seed),
+        json={
+            "value": "16",
+            "reason": "meter drifted",
+            "measurement_method": "bench",
+        },
+        headers={"Idempotency-Key": correct_key},
+    )
+    assert correct_replay.status_code == 201, correct_replay.text
+    assert correct_replay.json()["id"] == correct_first.json()["id"]
