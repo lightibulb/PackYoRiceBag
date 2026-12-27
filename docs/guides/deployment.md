@@ -63,11 +63,13 @@ From the repository root on the host:
     docker compose up -d --build
     docker compose ps
 
-The `migrate` service runs before `app`/`worker`; `app` becomes healthy at
-`/healthz`; Caddy starts after `app` is healthy. Check the stack:
+The `migrate` service runs before `app`/`worker`; `app` becomes healthy when
+`/readyz` confirms PostgreSQL readiness; Caddy starts after `app` is healthy.
+`/healthz` remains the database-independent liveness probe. Check the stack:
 
     docker compose logs --tail=100 migrate app worker caddy
     curl -fsS "https://${PYRB_SITE_ADDRESS}/healthz"
+    curl -fsS "https://${PYRB_SITE_ADDRESS}/readyz"
 
 Create the first installation/admin once after migrating (secrets are read from
 the mounted service environment; do not put the password in shell history on a

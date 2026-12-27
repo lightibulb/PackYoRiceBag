@@ -46,6 +46,8 @@ def test_app_command_is_single_worker_and_trusts_only_caddy_ip() -> None:
     assert command[command.index("--forwarded-allow-ips") + 1] == caddy_ip
     assert "127.0.0.1" not in joined, "Compose app listens on private network, not loopback"
     assert services["worker"]["command"] == ["python", "-m", "pyrb.worker"]
+    healthcheck = " ".join(str(part) for part in services["app"]["healthcheck"]["test"])
+    assert "/readyz" in healthcheck and "/healthz" not in healthcheck
     migrate_command = " ".join(str(part) for part in services["migrate"]["command"])
     assert "alembic upgrade head" in migrate_command
     assert "provision_ci_roles.py" in migrate_command
