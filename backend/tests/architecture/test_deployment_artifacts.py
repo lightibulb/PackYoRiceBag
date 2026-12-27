@@ -92,3 +92,5 @@ def test_deployment_guide_has_exact_d11_operator_verification() -> None:
     assert "INGRESS_VERIFIED" in guide
     assert "D11 remains OPEN" in guide
     assert "http_status=413 host=erp.example.com loopback=False" in guide
+    assert "PYRB_BOOTSTRAP_PASSWORD" in guide
+    assert "interactive TTY" in guide

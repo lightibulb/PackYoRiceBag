@@ -71,9 +71,10 @@ The `migrate` service runs before `app`/`worker`; `app` becomes healthy when
     curl -fsS "https://${PYRB_SITE_ADDRESS}/healthz"
     curl -fsS "https://${PYRB_SITE_ADDRESS}/readyz"
 
-Create the first installation/admin once after migrating (secrets are read from
-the mounted service environment; do not put the password in shell history on a
-shared host):
+Create the first installation/admin once after migrating. The bootstrap command
+prompts twice through an interactive TTY (or reads `PYRB_BOOTSTRAP_PASSWORD`
+when explicitly provided to that one-shot container); do not put the password in
+shell history on a shared host:
 
     docker compose run --rm app python -m pyrb.modules.iam.bootstrap \
       --login owner@example.com --name Owner \
