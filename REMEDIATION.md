@@ -1783,7 +1783,7 @@ and recorded separately.
 | F-30 | Medium | BLOCKED | D10/D1 retention has no deployed scheduler; worker/Compose rely on documented operator cron (`0cbc9c0`) | Operations/infrastructure owner must install and verify scheduled job; policy accepted |
 | F-31 | High | BLOCKED | Backup/restore rehearsal and restore evidence absent; repository runbook and pre-migration backup step added (`0cbc9c0`) | Infrastructure owner must perform/record scratch restore drill; `docs/guides/backup-recovery.md` says NOT YET REHEARSED |
 | F-32 | Medium | BLOCKED | External monitoring/alerting not deployed; Compose now preloads/creates `pg_stat_statements` and deployment docs define checks (`0cbc9c0`) | Deployment owner must provision alerts/uptime monitoring and verify production observability |
-| F-33 | Blocking | BLOCKED | D11 live HTTPS ingress verification not executed; no deployed endpoint | Deploy stack and run `verify_ingress_limit.py` to exit 0; CI only validates Compose/Dockerfile/Caddy artifacts |
+| F-33 | Blocking | BLOCKED | D11 live HTTPS ingress verification not executed; no deployed endpoint | Deploy stack (Compose or additional Render target) and run `verify_ingress_limit.py` to exit 0; CI only validates Compose/Dockerfile/Caddy artifacts; Render artifact commit `9d38f8a` does not close D11 |
 | F-34 | Medium | BLOCKED | Reporting-role raw payload/PII grants/default privileges and runtime image dev lockfile packages | Separate authorized security review and owner policy decision |
 | F-35 | Low | FIXED | D10 wording/acceptance status drift; stale evidence script missing P3 procurement suites; STATUS CI snapshot predates audit | `3659721` docs reconciliation; `f632706` P3 suites in `scripts/verify_ci_evidence.py`; final STATUS/evidence updates in this documentation commit; pre-existing local `.gate-logs` working changes preserved uncommitted |
 
@@ -1876,6 +1876,54 @@ and recorded separately.
   live HTTPS, restore rehearsal, external monitoring, and scheduler installation
   remain blocked operational gates.
 
+### Additional Render deployment target (2026-12-27)
+
+- **Commit:** `9d38f8a23e2a18d61bc63e1f9e0748ff5efb386a` — additive Render
+  Blueprint target; `docker-compose.yml` and the Compose workflow remain
+  supported and unchanged. Preceded by operator-console commit `1b70d31` and
+  Compose/Caddy SPA integration commit `a547b2c`.
+- **Artifacts:**
+  - `render.yaml` — public `pyrb-web` Caddy web service, private `pyrb-api`
+    (`pserv`, single uvicorn worker, pre-deploy migrate/provision), private
+    `pyrb-worker`, and private PostgreSQL 17 `pyrb-postgres` (`ipAllowList: []`,
+    `pyrb_owner`), paid plans in `oregon`; `pyrb-secrets` env group uses
+    `generateValue: true` for `PYRB_APP_PASSWORD`/`PYRB_REPORT_PASSWORD`;
+    production guards enforced for API/worker; `/healthz` web health check.
+  - `deploy/render/Caddyfile` — `auto_https off`, `:{$PORT:10000}`, 1 MiB body
+    limit, SPA fallback, `/api/*` + `/healthz` + `/readyz` proxy, security
+    headers, JSON stdout logs, and trusted client-IP mapping/forwarding-header
+    rewrite/strip for Render's `CF-Connecting-IP` edge.
+  - `scripts/render_entrypoint.py` — `migrate`, `serve`, `worker`, `bootstrap`
+    commands; normalizes `postgresql://` to `postgresql+psycopg://`, builds
+    URL-encoded least-privilege `pyrb_app` URLs, scrubs owner/app/report/
+    bootstrap secrets before runtime exec, validates `PORT`, and runs single
+    worker uvicorn with proxy headers; `Dockerfile` copies it and gives the
+    non-root user Render Shell/SSH compatibility; `deploy/Dockerfile.caddy`
+    copies the Render Caddyfile; CI validates the Render Caddyfile.
+  - Docs updated: `docs/guides/deployment.md` (Render topology, prerequisites,
+    pre-deploy, role/`pg_stat_statements` verification gates, bootstrap
+    security, trusted proxy/client-IP contract, D11 probe),
+    `docs/guides/backup-recovery.md`, `docs/project/STATUS.md`,
+    `docs/project/OPEN-ISSUES.md`.
+- **Tests/verification:** `pytest backend/tests/unit/platform/test_render_entrypoint.py
+  backend/tests/architecture/test_deployment_artifacts.py -q` → **21 passed**
+  (entrypoint URL normalization/encoding, env scrubbing across commands,
+  uvicorn args, port validation, migrate ordering/failure, bootstrap dispatch;
+  Render Blueprint/Caddy/CI/guide architecture assertions); earlier full
+  architecture suite 47 passed; `ruff check` and `ruff format --check` clean on
+  touched Python files; YAML/AST parse and `git diff --check` clean.
+  `render.yaml` structurally validated against Render's Blueprint schema.
+  Local environment has no `caddy`, `docker`, or PostgreSQL; Render Caddyfile
+  validation runs in CI via `caddy validate`.
+- **Unchanged blockers:** D11 remains **OPEN** (F-33 **BLOCKED**); no Render
+  deployment exists and the live probe
+  `python scripts/verify_ingress_limit.py --base-url https://<render-domain>`
+  has not been run. Render default-user `CREATEROLE`, `pg_stat_statements`
+  preload/extension, backup restore rehearsal (F-31), external monitoring
+  (F-32), scheduler installation (F-30), and live private-network/client-IP
+  behavior remain unverified operator gates. Production remains **NOT READY**;
+  Phase 4 must wait.
+
 ### D10 and D11 status
 
 - **D10:** Owner-approved 90-day policy recorded in
@@ -1885,8 +1933,9 @@ and recorded separately.
   scheduler is installed; scheduling is **BLOCKED** pending operations owner
   (F-30). **ACCEPTED policy / VERIFIED implementation / BLOCKED deployment
   scheduling**.
-- **D11:** Artifacts complete; static middleware/Compose/Caddy checks and CI
-  validation (Compose config, Dockerfile build, Caddy validate) pass, but no
+- **D11:** Artifacts complete (Compose and additional Render target `9d38f8a`);
+  static middleware/Compose/Caddy checks and CI validation (Compose config,
+  Dockerfile build, Caddy validate including Render Caddyfile) pass, but no
   deployed public HTTPS endpoint or `verify_ingress_limit.py` exit-0 output
   exists — **OPEN / BLOCKED production blocker** (F-33). Requires
   deployment/infrastructure owner execution and confirmation of DNS/ACME,
