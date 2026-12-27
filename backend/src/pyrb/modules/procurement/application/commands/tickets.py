@@ -533,10 +533,9 @@ def handle_reweigh_measurement(
     )
     canonical = canonical_weight(weight, unit_factor)
 
-    # Supersede the previous active event for this role.
+    # Supersede the previous active event for this role without rewriting its
+    # own supersession provenance/reason from any earlier reweigh.
     existing_active.is_active = False
-    existing_active.supersedes_event_id = None  # remains the root
-    existing_active.reweigh_reason = None
     ticket.version += 1
     ticket.updated_by_id = context.user_id
 

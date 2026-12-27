@@ -505,6 +505,46 @@ def test_scenario_c_incorrect_measurement_reweigh(db_settings, db_engine) -> Non
         session.close()
 
 
+def test_reweigh_preserves_prior_reweigh_provenance(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    client = _client(db_settings, seed["weigher"])
+    gate_id = _register_gate(client, seed, vehicle="LC-PROV")
+    ticket_id = _create_ticket(client, seed, gate_id)
+    _record_measurement(client, seed, ticket_id, "loaded", "18000")
+    original = next(e for e in _db_events(seed["factory"], ticket_id) if e.is_active)
+
+    def reweigh(weight: str, reason: str) -> None:
+        response = client.post(
+            f"/api/v1/procurement/tickets/{ticket_id}/reweigh",
+            params=_params(seed),
+            json={
+                "measurement_role": "loaded",
+                "weight_value": weight,
+                "unit_id": str(seed["kg_id"]),
+                "measured_at": datetime.now(UTC).isoformat(),
+                "reweigh_reason": reason,
+            },
+            headers={"Idempotency-Key": f"rw-{uuid7()}"},
+        )
+        assert response.status_code == 200, response.text
+
+    reweigh("18100", "First correction")
+    first_reweigh = next(
+        e
+        for e in _db_events(seed["factory"], ticket_id)
+        if e.measurement_role == "loaded" and e.is_active
+    )
+    reweigh("18200", "Second correction")
+    events = _db_events(seed["factory"], ticket_id)
+    preserved = next(e for e in events if e.id == first_reweigh.id)
+    assert preserved.is_active is False
+    assert preserved.supersedes_event_id == original.id
+    assert preserved.reweigh_reason == "First correction"
+    active = next(e for e in events if e.measurement_role == "loaded" and e.is_active)
+    assert active.supersedes_event_id == first_reweigh.id
+    assert active.reweigh_reason == "Second correction"
+
+
 # --- Scenario D: invalid weight pair rejected at finalization ---
 
 
