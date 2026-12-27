@@ -77,6 +77,7 @@ def test_dockerfile_is_non_root_and_uses_locked_dependencies() -> None:
     assert "FROM python:3.12-slim" in dockerfile
     assert "libpq5" in dockerfile
     assert "backend/requirements.lock" in dockerfile
+    assert "scripts/purge_import_payloads.py" in dockerfile
     assert "USER pyrb" in dockerfile
     assert "useradd" in dockerfile
     assert "CMD" in dockerfile and '"--workers", "1"' in dockerfile
@@ -95,6 +96,19 @@ def test_deployment_guide_has_exact_d11_operator_verification() -> None:
     assert "http_status=413 host=erp.example.com loopback=False" in guide
     assert "PYRB_BOOTSTRAP_PASSWORD" in guide
     assert "interactive TTY" in guide
+    backup = (ROOT / "docs" / "guides" / "backup-recovery.md").read_text(encoding="utf-8")
+    assert "pg_dump" in backup and "pg_restore" in backup
+    assert "RPO" in backup and "RTO" in backup
+    assert "NOT YET REHEARSED" in backup
+    compose = _compose()
+    assert "pg_stat_statements" in " ".join(compose["services"]["postgres"]["command"])
+    assert any(
+        "docker-entrypoint-initdb.d" in str(item)
+        for item in compose["services"]["postgres"]["volumes"]
+    )
+    assert "backup-recovery.md" in guide
+    assert "Scheduled D10/D1 retention" in guide
+    assert "Monitoring and observability" in guide
 
 
 def test_deployment_config_references_all_required_env_example_keys() -> None:

@@ -25,6 +25,7 @@ COPY backend/src /app/backend/src
 COPY backend/alembic /app/backend/alembic
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY scripts/provision_ci_roles.py /app/scripts/provision_ci_roles.py
+COPY scripts/purge_import_payloads.py /app/scripts/purge_import_payloads.py
 
 RUN pip install --no-cache-dir -r /app/backend/requirements.lock \
     && pip install --no-cache-dir --no-deps /app/backend \

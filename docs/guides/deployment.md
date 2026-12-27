@@ -82,14 +82,54 @@ shell history on a shared host:
 
 ## Upgrades and restarts
 
+Take a verified encrypted database backup immediately before every production
+migration (see `docs/guides/backup-recovery.md`):
+
     git pull
     docker compose build
+    # backup postgres using docs/guides/backup-recovery.md
     docker compose run --rm migrate
     docker compose up -d app worker caddy
 
 The `migrate` command is idempotent for migrations and role provisioning. Keep
 the `.env` secrets stable across upgrades; rotating them requires re-running the
-migrate service so the role passwords match the app connection URL.
+migrate service so the role passwords match the app connection URL. If a
+migration fails, keep the app stopped and follow the failed-migration recovery
+section of `docs/guides/backup-recovery.md`; do not use downgrade as a
+production rollback strategy.
+
+## Scheduled D10/D1 retention
+
+The worker process does not register a scheduler. Production operations must
+install the documented daily off-peak cron (or equivalent scheduler) using the
+retention CLI, which is included in the application image:
+
+    15 3 * * * cd /srv/pyrb && docker compose run --rm \
+      -e PYRB_BASE_URL=https://<deployed-domain> \
+      -e PYRB_LOGIN=<retention-operator> \
+      -e PYRB_PASSWORD=<retention-password> \
+      app python /app/scripts/purge_import_payloads.py \
+      --org-id <organization-uuid> --older-than-days 30
+
+Use a secret-injected environment rather than shell history on shared hosts.
+The call applies D1 retryable-row purging and D10 fixed 90-day abandonment
+expiration together. Record a successful `purge_ok ...` line daily.
+
+## Monitoring and observability
+
+- Liveness: `GET /healthz` (never touches PostgreSQL).
+- Readiness: `GET /readyz` (returns 503 when PostgreSQL is unavailable).
+- Logs: structured JSON on stdout/stderr for `app` and `worker`; collect them
+  with the host log stack and configure retention/rotation.
+- PostgreSQL: Compose preloads `pg_stat_statements` and the first-time init
+  script creates the extension. Verify with `SHOW shared_preload_libraries;`,
+  `SHOW compute_query_id;`, and `SELECT count(*) FROM pg_stat_statements;`
+  (see `docs/architecture/P0.F1/07-pg-stat-statements-provisioning.md`).
+- External uptime/error alerting is an infrastructure-owner prerequisite
+  (ADR-016): configure alerts on `/healthz`, `/readyz`, HTTP 5xx logs, disk
+  space, PostgreSQL availability, and missed nightly backups. No Prometheus
+  stack is bundled in this repository; do not claim production observability
+  until the external monitor and alert routing are verified.
 
 ## Trusted proxy/client-IP contract (P11C-11)
 
@@ -144,4 +184,8 @@ Failure output formats (do not close D11):
 Record the exact command, exit code, full stdout/stderr, deployed commit, URL,
 and Caddy configuration with the D11 evidence. Until that operator run exits
 `0`, leave D11 stated as **OPEN — deployment artifacts complete; live HTTPS
-verification pending deployment**.
+verification pending deployment**. The deployment/infrastructure owner must
+also confirm public DNS/ACME issuance, host firewall 80/443 reachability,
+non-loopback Caddy 413 behavior (without the application problem code), access
+log visibility for rejected bodies, and that port 8000 is unreachable from the
+public network.
