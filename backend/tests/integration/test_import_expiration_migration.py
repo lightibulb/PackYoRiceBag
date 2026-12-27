@@ -249,3 +249,42 @@ def test_populated_0034_upgrades_to_head_preserving_data(privileged_pg_url) -> N
             assert getattr(caught.value.orig, "sqlstate", None) == "23514"
         finally:
             engine.dispose()
+
+
+def test_populated_0035_downgrade_to_0034_fails_atomically_with_expired_job(
+    privileged_pg_url,
+) -> None:
+    with _scratch_database(privileged_pg_url) as url:
+        _alembic(url, "upgrade", "0035")
+        engine = sa.create_engine(url)
+        try:
+            with engine.begin() as conn:
+                user_id, org_id = _seed_base(conn)
+                job_id = _insert_job(conn, user_id, org_id, "uploaded")
+                conn.execute(
+                    sa.text("UPDATE mdm.import_job SET status = 'expired' WHERE id = :i"),
+                    {"i": job_id},
+                )
+        finally:
+            engine.dispose()
+
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            _alembic(url, "downgrade", "0034")
+        assert "ck_import_job_status_allowed" in caught.value.stderr
+
+        engine = sa.create_engine(url)
+        try:
+            with engine.connect() as conn:
+                assert (
+                    conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+                    == "0035"
+                )
+                assert (
+                    conn.execute(
+                        sa.text("SELECT status FROM mdm.import_job WHERE id = :i"),
+                        {"i": job_id},
+                    ).scalar_one()
+                    == "expired"
+                )
+        finally:
+            engine.dispose()
