@@ -59,6 +59,8 @@ def test_allowed_commitment_kg_uses_snapshot_factor_and_approved_tolerance() -> 
         allowed_commitment_kg("10000", "1", tolerance_percent="101")
     with pytest.raises(PurchaseReceiptInvalidError):
         allowed_commitment_kg("0", "1")
+    with pytest.raises(PurchaseReceiptInvalidError):
+        allowed_commitment_kg("1000000", "1")
 
 
 def test_remaining_quantity_prevents_over_receipt_without_rounding_up() -> None:

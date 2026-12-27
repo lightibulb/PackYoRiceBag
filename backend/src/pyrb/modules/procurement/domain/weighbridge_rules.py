@@ -108,6 +108,7 @@ WEIGHT_INPUT_SCALE: Final = 3
 CANONICAL_WEIGHT_SCALE: Final = 12
 _ROUNDING_MODE: Final = "half_even"
 _MAX_WEIGHT: Final = Decimal("1000000000000")
+_MAX_CANONICAL_WEIGHT: Final = Decimal("1000000")
 _MAX_FACTOR: Final = Decimal("1000000000000")
 _WEIGHT_QUANTUM: Final = Decimal("0.001")
 _CANONICAL_QUANTUM: Final = Decimal("0.000000000001")
@@ -197,7 +198,7 @@ def canonical_weight(weight: Decimal, factor_to_canonical: Decimal) -> Decimal:
         exact = weight * factor_to_canonical
         if exact <= 0:
             raise WeightInvalidError("Canonical weight must be strictly positive.")
-        if exact >= _MAX_WEIGHT:
+        if exact >= _MAX_CANONICAL_WEIGHT:
             raise WeightInvalidError("Canonical weight exceeds the supported envelope.")
         try:
             result = exact.quantize(_CANONICAL_QUANTUM, rounding=ROUND_HALF_EVEN)
@@ -216,7 +217,7 @@ def compute_net_load(loaded_canonical: Decimal, empty_canonical: Decimal) -> Dec
     with localcontext() as ctx:
         ctx.prec = CALC_PRECISION
         net = loaded_canonical - empty_canonical
-    if net <= 0 or net >= _MAX_WEIGHT:
+    if net <= 0 or net >= _MAX_CANONICAL_WEIGHT:
         raise InvalidMeasurementPairError()
     return net
 

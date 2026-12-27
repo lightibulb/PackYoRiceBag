@@ -177,9 +177,12 @@ def test_percentage_range_and_positive_mass_validation() -> None:
             min_value=Decimal("0"), max_value=Decimal("100"), decimal_places=7
         )
     assert validate_positive_mass("0.050000000000", field="tare") == Decimal("0.05")
-    for bad in ("0", "-1", "NaN", "Infinity", 0.5, True):
+    for bad in ("0", "-1", "NaN", "Infinity", 0.5, True, "1000000"):
         with pytest.raises(InvalidDeductionBasisError):
             validate_positive_mass(bad, field="tare")
+    assert validate_positive_mass("999999.999999999999", field="tare") == Decimal(
+        "999999.999999999999"
+    )
 
 
 def test_quality_code_normalization() -> None:

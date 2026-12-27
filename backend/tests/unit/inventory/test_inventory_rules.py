@@ -27,7 +27,7 @@ def test_validate_positive_quantity_accepts_decimal_strings_and_scale_12() -> No
 
 @pytest.mark.parametrize(
     "bad",
-    [True, False, 1.5, "0", "-1", "NaN", "Infinity", "1.0000000000001", 10**13],
+    [True, False, 1.5, "0", "-1", "NaN", "Infinity", "1.0000000000001", 10**13, "1000000"],
 )
 def test_validate_positive_quantity_rejects_invalid_values(bad) -> None:
     with pytest.raises(InventoryInvalidError):

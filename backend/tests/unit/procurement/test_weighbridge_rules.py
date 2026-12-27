@@ -94,6 +94,11 @@ def test_canonical_weight_and_net() -> None:
     empty_t = canonical_weight(Decimal("8"), TONNE)
     assert compute_net_load(loaded_t, empty_t) == Decimal("10000.000000000000")
 
+    with pytest.raises(WeightInvalidError):
+        canonical_weight(Decimal("1000000"), KG)
+    assert canonical_weight(Decimal("999999.999999999999"), KG) == Decimal("999999.999999999999")
+    with pytest.raises(InvalidMeasurementPairError):
+        compute_net_load(Decimal("1000001"), Decimal("1"))
     with pytest.raises(InvalidMeasurementPairError):
         compute_net_load(Decimal("7000"), Decimal("8000"))
     with pytest.raises(InvalidMeasurementPairError):

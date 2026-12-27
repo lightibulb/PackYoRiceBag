@@ -41,7 +41,7 @@ RECEIPT_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
 CALC_PRECISION: Final = 28
 KG_SCALE: Final = 12
 _KG_QUANTUM: Final = Decimal("0.000000000001")
-_MAX_KG: Final = Decimal("1000000000000")
+_MAX_KG: Final = Decimal("1000000")
 
 
 def assert_receipt_transition(current: str, target: str) -> None:
