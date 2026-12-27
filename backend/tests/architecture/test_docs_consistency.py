@@ -81,3 +81,18 @@ def test_superseded_decision_records_are_marked() -> None:
     for name in ("P1.5-DECISIONS.md", "P1-FOUNDATION-ASSESSMENT.md"):
         text = (ROOT / "docs" / "project" / name).read_text(encoding="utf-8")
         assert text.startswith(">"), f"{name} is superseded but unmarked"
+
+
+def test_d12_gate_status_is_consistent_across_documents() -> None:
+    status = (ROOT / "docs" / "project" / "STATUS.md").read_text(encoding="utf-8")
+    gates = (ROOT / "docs" / "project" / "PHASE3-GATES.md").read_text(encoding="utf-8")
+    decisions = (ROOT / "docs" / "project" / "PHASE2-DECISIONS.md").read_text(encoding="utf-8")
+    adr = (ROOT / "docs" / "adr" / "ADR-029-branch-authorization-implementation.md").read_text(
+        encoding="utf-8"
+    )
+    if "Status: Proposed" in adr:
+        assert "Status: **OPEN**" in gates
+        assert "OPEN — hard Phase 3 gate" in decisions
+        assert "D12 closed" not in status.lower()
+        assert "entry gate passed (D12 closed)" not in status
+        assert "branch-level authorization **CLOSED" not in status

@@ -24,7 +24,10 @@ An **approved** architecture must cover all seven areas:
 Rejected shortcuts: endpoint-only checks; treating an org-wide grant as branch
 authority; declaring the gate met because organization isolation tests pass.
 
-Status: **OPEN**. A proposal is not an approval.
+Status: **OPEN**. A proposal is not an approval. ADR-029 B1–B5 branch schema
+and config-scope implementation exists, but ADR-029 remains **Proposed** and
+procurement/inventory branch-scoped grant adoption is deferred (ADR-029 §5/B3);
+owner acceptance is still required before the hard entry gate is closed.
 
 ## FEATURE GATE — D10 abandoned-import expiration (WITHIN Phase 3)
 
@@ -36,21 +39,25 @@ and is corrected here.
 - Its implementation is **scheduled inside Phase 3**.
 - It must be completed and verified **before any Phase 3 feature is enabled that
   relies on automatic abandonment expiry**.
-- **Status: IMPLEMENTED (2026-12-21) — owner review/acceptance pending.**
+- **Status: IMPLEMENTED — 90-day policy owner-approved 2026-12-16; implementation
+  verified by the Phase 3 final audit; production scheduling remains an
+  operational dependency.**
   Migration `0035_mdm_import_expiration.py` adds the explicit terminal `expired`
   job state and legal transitions; the existing daily retention operation
   expires abandoned `uploaded`/`preview_ready` jobs after the fixed 90-day
   window under the parent-job lock, records same-transaction audit, and removes
-  only payload bytes while preserving job/row/audit history. Fresh and populated
-  migration tests plus integration/concurrency coverage are in CI.
+  raw payload bytes only (pending rows transition to `failed` with
+  `mdm.import_payload_expired`; job/row/audit history is preserved). Fresh and
+  populated migration tests plus integration/concurrency coverage are in CI.
 
 Phase 3 delivery requirements for D10:
 
 1. An explicit terminal `expired` job transition — a real lifecycle state.
 2. Auditable expiration in the same transaction as the transition.
 3. Lifecycle-safe concurrency using the established lock order.
-4. Preservation of `ImportJob`, `ImportRow` and audit metadata; only payload bytes
-   are removed.
+4. Preservation of `ImportJob`, `ImportRow` and audit metadata; raw payload
+   bytes are removed (pending rows change to `failed` with
+   `mdm.import_payload_expired`, preserving job/row/audit history).
 5. A forward-only migration tested on fresh **and** populated databases.
 
 ## Not a Phase 3 gate

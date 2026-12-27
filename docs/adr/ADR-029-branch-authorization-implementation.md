@@ -1,6 +1,6 @@
 # ADR-029: Branch-Level Authorization Implementation Plan
 
-Status: Proposed (awaiting owner approval for B2-B5 implementation)
+Status: Proposed (B1–B5 branch schema/config implementation exists; owner approval for procurement/inventory branch-scope adoption not granted)
 Date: 2026-12-20
 Refines: ADR-010, ADR-014, ADR-019, ADR-020, ADR-025. Supersedes ADR-025's deferral upon approval.
 

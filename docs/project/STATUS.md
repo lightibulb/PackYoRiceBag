@@ -3,7 +3,9 @@
 ## Current snapshot (2026-12-23)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
-  entry gate passed (D12 closed); P3.1 procurement contracts/purchase orders
+  procurement/inventory implemented (D12 B1–B5 branch schema/config complete;
+  procurement/inventory branch grant provisioning deferred and owner acceptance
+  pending); P3.1 procurement contracts/purchase orders
   implemented and CI-green, independent review pending; P3.2 gate entry and
   weighbridge operations implemented (migration 0037) and CI-green on real
   PostgreSQL, independent review pending; P3.3 quality inspection and
@@ -53,7 +55,10 @@
   `deploy/Caddyfile.example`, minimal `backend/src/pyrb/worker.py`, and
   `docs/guides/deployment.md`. No deployed runtime has been verified; CI
   role/grant and static artifact tests prove configuration only.
-- **Phase 3 entry gate:** branch-level authorization **CLOSED (D12 B1–B5 complete)**.
+- **Phase 3 entry gate:** branch-level authorization **OPEN — B1–B5 branch schema/
+  config completed, but ADR-029 remains Proposed and procurement/inventory
+  branch-scoped grant provisioning is deferred (ADR-029 B3); owner acceptance
+  required before claiming the gate closed.**
 
 Everything below this snapshot is a dated chronological record. Earlier entries
 describing migration head `0029` / 77 capabilities or claiming the deployment
@@ -650,8 +655,9 @@ Migration head: **0035** (`0035_mdm_import_expiration.py`). Permission registry:
   preview/approval from being expired. Approved/processing jobs are never
   expired or purged.
 - Expiration records one `mdm.import.expired` audit event per job in the same
-  transaction, clears only payload bytes (pending rows become `failed` with
-  `mdm.import_payload_expired`), and preserves job/row/audit history.
+  transaction, removes raw payload bytes only (pending rows transition to
+  `failed` with `mdm.import_payload_expired`), and preserves job/row/audit
+  history.
 - API/CLI counters expose abandonment window and expired job/row counts; CLI
   structured output updated; guide cron schedule runs both D1 and D10.
 - Updated docs: `OPEN-ISSUES.md`, `PHASE2-DECISIONS.md`, `PHASE3-GATES.md`,
