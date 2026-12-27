@@ -43,6 +43,15 @@ REQUIRED_SUITES: tuple[str, ...] = (
     "test_import_parity_extra",
     "test_import_lock_capacity",
     "test_retention_cli_cookies",
+    "test_reconciliation_happy_path_approval_settlement_and_supplier_summary",
+    "test_contract_summary_includes_posted_receipts_before_reconciliation",
+    "test_database_immutability_and_constraint_guards",
+    "test_database_immutability_append_only_and_receipt_guards",
+    "test_database_immutability_and_append_only_guards",
+    "test_runtime_role_cannot_mutate_weighment_history_or_finalized_ticket",
+    "test_post_receipt_creates_inventory_lot_movement_balance_and_progress",
+    "test_concurrent_approval_single_audit_and_state",
+    "test_populated_0051_upgrade_to_0052_backfills_numeric_value_kind",
 )
 
 
