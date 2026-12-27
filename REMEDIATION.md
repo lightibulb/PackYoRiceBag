@@ -1757,7 +1757,7 @@ and recorded separately.
 | F-04 | Medium | FIXED | `receipt_line_mismatch` could not persist under 0047 receipt-evidence guard | `819d877`; `test_unmatched_receipt_line_is_blocking` asserts evidence snapshot |
 | F-05 | Medium | FIXED | Settlement list `date_to` excluded entire end day | `33dfeb4`; `test_settlement_preparation_date_filters_include_entire_end_day` |
 | F-06 | High | FIXED | Settlement-only reader could request arbitrary non-approved calculation snapshot | `64cbf54`; assertions in `test_contract_amendment_stale_blocking_over_receipt_resolution_and_history` |
-| F-07 | Medium | FIXED | Create idempotency branch masked duplicate-scope race as idempotency conflict | `c8828c1`; `test_concurrent_create_reconciliation_different_keys_duplicate_scope` |
+| F-07 | Medium | FIXED | Create idempotency branch masked duplicate-scope race as idempotency conflict | `c8828c1` + precheck recheck follow-up `0dae490`; concurrency tests `test_concurrent_create_reconciliation_same_idempotency_key`, `test_concurrent_create_reconciliation_different_keys_duplicate_scope` |
 | F-08 | High | FIXED | Second reweigh erased prior reweigh supersession provenance/reason | `8b33356`; `test_reweigh_preserves_prior_reweigh_provenance` |
 | F-09 | Medium | FIXED | Registered gate entry with active ticket accepted identity/reference edits | `050a991`; `test_gate_entry_is_locked_once_ticket_exists` |
 | F-10 | Medium | FIXED | Quality `submit-review` allowed `ready_for_evaluation` without evaluation | `9508ecc`; `test_document_and_inspection_transitions`, `test_submit_review_requires_evaluated_inspection` |
@@ -1823,7 +1823,8 @@ and recorded separately.
 - `5e6f867` — include specification in reinspection idempotency digest.
 - `9f7e469` — align quality inspection index metadata with migration.
 - `64cbf54` — restrict settlement-only breakdown to approved calculation.
-- `c8828c1` — map duplicate-scope create race to duplicate error.
+- `c8828c1` — map duplicate-scope create race to duplicate error;
+  `0dae490` — recheck idempotency before duplicate-scope rejection (same-key race).
 - `803e407` — reject template placeholder secrets during provisioning.
 - `aa4191e` — use database readiness check for app health.
 - `8e9d902` — import all Phase 3 models for Alembic metadata.
@@ -1840,7 +1841,12 @@ and recorded separately.
 - CI (GitHub Actions matrix Python 3.12 & 3.14 / PostgreSQL 17):
   - First remediation run `52104016643` on `bf6529e`: **failure at mypy** (two
     nullable Decimal errors in new validation code; no tests reached).
-  - Final code remediation run **`52104679821` on `2733bab`**: **SUCCESS** on
+  - Documentation-only head run `52106155874` on `d864e8b`: **failure at
+    concurrency** — the F-07 error-mapping change exposed a pre-existing
+    same-key create race (loser hit duplicate precheck after winner commit);
+    fixed in `0dae490` by rechecking idempotency before duplicate-scope
+    rejection.
+  - Final code remediation run **`52107720194` on `0dae490`**: **SUCCESS** on
     both Python 3.12 and 3.14 (PostgreSQL 17). Exact suite counts per Python
     version: 614 unit/architecture, 571 integration/db, 109 concurrency,
     5 legacy-upgrade, marker-union **1289/1289 executed, 0 skipped/xfailed**.
@@ -1866,9 +1872,9 @@ and recorded separately.
 
 ### Outstanding decisions and final summary
 
-- **Final audited code commit:** `2733bab` (subsequent documentation-only commit(s)
+- **Final audited code commit:** `0dae490` (subsequent documentation-only commit(s)
   carry this REMEDIATION/report/checklist; no application code changed after it).
-- **Final CI run:** `52104679821` on `2733bab` — **SUCCESS** on Python
+- **Final CI run:** `52107720194` on `0dae490` — **SUCCESS** on Python
   3.12/3.14 + PostgreSQL 17; 614 unit/architecture, 571 integration/db, 109
   concurrency, 5 legacy-upgrade, marker-union 1289/1289, 0 skipped/xfailed.
 - **Deliverables:** `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
@@ -1883,9 +1889,9 @@ and recorded separately.
 
 ### Final CI evidence
 
-- **Commit tested:** `2733bab` (`fix(procurement): narrow validated deduction
-  quantities for mypy`), branch `main`.
-- **Run:** GitHub Actions `52104679821` — conclusion `success`, both matrix jobs
+- **Commit tested:** `0dae490` (`fix(procurement): recheck idempotency before
+  duplicate-scope rejection`), branch `main`.
+- **Run:** GitHub Actions `52107720194` — conclusion `success`, both matrix jobs
   `backend (3.12)` and `backend (3.14)` successful; PostgreSQL 17 service.
 - **Commands/outcomes:** exact repository CI workflow commands in
   `.github/workflows/ci.yml`: `ruff format --check`, `ruff check`, `mypy`,
