@@ -977,7 +977,6 @@ def calculate_reconciliation(
         if (
             snapshot_physical is not None
             and snapshot_adjusted is not None
-            and parsed_adjustments
             and adjustment_sum != snapshot_physical - snapshot_adjusted
         ):
             discrepancies.append(

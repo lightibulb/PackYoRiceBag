@@ -492,6 +492,30 @@ def test_reversed_receipt_is_excluded_and_recorded_as_information() -> None:
     assert info[0].severity == SEVERITY_INFO
 
 
+def test_missing_deduction_components_with_nonzero_deduction_are_blocking() -> None:
+    line = _line()
+    supplier = uuid7()
+    snapshot = {
+        "outcome": "accepted",
+        "evaluation_id": str(uuid7()),
+        "physical_net_load": "10000",
+        "quality_adjusted_quantity": "9700",
+        "total_deduction": "300",
+        "deduction_lines": [],
+    }
+    receipt = _receipt(line, supplier_id=supplier, snapshot=snapshot)
+    result = _calc([line], [receipt], supplier_party_id=supplier)
+    mismatches = [
+        item
+        for item in result.discrepancies
+        if item.discrepancy_type == DISCREPANCY_QUALITY_RECEIPT_MISMATCH
+    ]
+    assert mismatches
+    assert all(item.severity == SEVERITY_BLOCKING for item in mismatches)
+    assert any("deduction lines" in item.description for item in mismatches)
+    assert not result.adjustments
+
+
 def test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice() -> None:
     line = _line()
     supplier = uuid7()
