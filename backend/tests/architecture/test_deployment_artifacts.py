@@ -150,3 +150,171 @@ def test_ci_validates_compose_dockerfile_and_caddy_configuration() -> None:
     assert "docker compose --env-file .env.example config --quiet" in workflow
     assert "docker build -t pyrb:ci ." in workflow
     assert "caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile" in workflow
+
+
+def _render() -> dict:
+    return yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))
+
+
+def _render_service(blueprint: dict, name: str) -> dict:
+    matches = [service for service in blueprint["services"] if service["name"] == name]
+    assert len(matches) == 1, f"expected exactly one Render service named {name}"
+    return matches[0]
+
+
+def _render_env(service: dict, key: str) -> dict:
+    matches = [entry for entry in service.get("envVars", []) if entry.get("key") == key]
+    assert len(matches) == 1, f"expected exactly one env var {key} on {service['name']}"
+    return matches[0]
+
+
+def _render_env_keys(service: dict) -> set[str]:
+    return {str(entry["key"]) for entry in service.get("envVars", []) if "key" in entry}
+
+
+def test_render_blueprint_is_additive_private_and_production_guarded() -> None:
+    blueprint = _render()
+    assert (ROOT / "docker-compose.yml").is_file(), "Compose remains the primary target"
+    assert len(blueprint["databases"]) == 1
+    database = blueprint["databases"][0]
+    assert database["name"] == "pyrb-postgres"
+    assert database["databaseName"] == "pyrb"
+    assert database["user"] == "pyrb_owner"
+    assert database["postgresMajorVersion"] == "17"
+    assert database["plan"] != "free"
+    assert database["ipAllowList"] == [], "Render Postgres must be private-only"
+    region = database["region"]
+
+    groups = {group["name"]: group for group in blueprint["envVarGroups"]}
+    secrets = groups["pyrb-secrets"]
+    by_key = {entry["key"]: entry for entry in secrets["envVars"]}
+    assert set(by_key) == {"PYRB_APP_PASSWORD", "PYRB_REPORT_PASSWORD"}
+    for entry in by_key.values():
+        assert entry.get("generateValue") is True
+        assert "value" not in entry, "role passwords must not be committed in render.yaml"
+
+    services = {service["name"]: service for service in blueprint["services"]}
+    assert {name: service["type"] for name, service in services.items()} == {
+        "pyrb-web": "web",
+        "pyrb-api": "pserv",
+        "pyrb-worker": "worker",
+    }
+    for service in services.values():
+        assert service["runtime"] == "docker"
+        assert service["plan"] != "free"
+        assert service["region"] == region, "all services must share the DB region"
+        assert service["numInstances"] == 1
+
+    web = services["pyrb-web"]
+    assert web["dockerfilePath"] == "./deploy/Dockerfile.caddy"
+    assert web["dockerContext"] == "."
+    assert web["dockerCommand"] == (
+        "caddy run --config /etc/caddy/render.Caddyfile --adapter caddyfile"
+    )
+    assert web["healthCheckPath"] == "/healthz"
+    assert web["autoDeployTrigger"] == "checksPass"
+    assert _render_env_keys(web) == {"PYRB_API_UPSTREAM"}
+    upstream = _render_env(web, "PYRB_API_UPSTREAM")
+    assert upstream["fromService"] == {
+        "name": "pyrb-api",
+        "type": "pserv",
+        "property": "hostport",
+    }
+
+    production_env = {
+        "PYRB_APP__ENVIRONMENT": "production",
+        "PYRB_APP__DOCS_ENABLED": "false",
+        "PYRB_SECURITY__COOKIE_SECURE": "true",
+        "PYRB_LOGGING__FORMAT": "json",
+    }
+    for name, command in (
+        ("pyrb-api", "python /app/scripts/render_entrypoint.py serve"),
+        ("pyrb-worker", "python /app/scripts/render_entrypoint.py worker"),
+    ):
+        service = services[name]
+        assert service["dockerfilePath"] == "./Dockerfile"
+        assert service["dockerContext"] == "."
+        assert service["dockerCommand"] == command
+        assert service["autoDeployTrigger"] == "checksPass"
+        assert {"fromGroup": "pyrb-secrets"} in service["envVars"]
+        owner = _render_env(service, "PYRB_RENDER_OWNER_URL")
+        assert owner["fromDatabase"] == {
+            "name": "pyrb-postgres",
+            "property": "connectionString",
+        }
+        keys = _render_env_keys(service)
+        assert "PYRB_DATABASE__URL" not in keys, (
+            "the entrypoint must derive the least-privilege URL at runtime"
+        )
+        for key, value in production_env.items():
+            assert _render_env(service, key)["value"] == value
+
+    api = services["pyrb-api"]
+    assert api["preDeployCommand"] == "python /app/scripts/render_entrypoint.py migrate"
+    assert "preDeployCommand" not in services["pyrb-worker"]
+    assert "healthCheckPath" not in api, "private services use Render TCP health only"
+
+
+def test_render_caddyfile_enforces_ingress_and_overwrites_forwarding_headers() -> None:
+    raw = (ROOT / "deploy" / "render" / "Caddyfile").read_text(encoding="utf-8")
+    stripped = "\n".join(line for line in raw.splitlines() if not line.lstrip().startswith("#"))
+    assert stripped.count("{") == stripped.count("}")
+    assert "auto_https off" in stripped
+    assert ":{$PORT:10000}" in stripped
+    assert "request_body {" in stripped
+    assert "max_size 1MiB" in stripped
+    assert "reverse_proxy http://{$PYRB_API_UPSTREAM}" in stripped
+    assert "path /api/* /healthz /readyz" in stripped
+    assert "try_files {path} /index.html" in stripped
+    assert "CF-Connecting-IP" in stripped
+    assert '"" {remote_host}' in stripped
+    assert "header_up X-Forwarded-For {pyrb_client_ip}" in stripped
+    assert "header_up X-Real-IP {pyrb_client_ip}" in stripped
+    assert "header_up X-Forwarded-Proto https" in stripped
+    assert "header_up X-Forwarded-Host {host}" in stripped
+    for removed in (
+        "-Forwarded",
+        "-CF-Connecting-IP",
+        "-True-Client-IP",
+        "-X-Client-IP",
+    ):
+        assert f"header_up {removed}" in stripped
+    for header in (
+        "Strict-Transport-Security",
+        "X-Content-Type-Options",
+        "Referrer-Policy",
+        "-Server",
+    ):
+        assert header in stripped
+
+    dockerfile_caddy = (ROOT / "deploy" / "Dockerfile.caddy").read_text(encoding="utf-8")
+    assert "deploy/render/Caddyfile" in dockerfile_caddy
+    assert "/etc/caddy/render.Caddyfile" in dockerfile_caddy
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "scripts/render_entrypoint.py" in dockerfile
+    assert "/app/scripts/render_entrypoint.py" in dockerfile
+    assert "--shell /bin/sh" in dockerfile
+    assert "mkdir -p /app/.ssh" in dockerfile
+    assert "chmod 0700 /app/.ssh" in dockerfile
+
+
+def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
+    guide = (ROOT / "docs" / "guides" / "deployment.md").read_text(encoding="utf-8")
+    for expected in (
+        "Render (additional deployment target)",
+        "render.yaml",
+        "deploy/render/Caddyfile",
+        "scripts/render_entrypoint.py migrate",
+        "scripts/render_entrypoint.py serve",
+        "scripts/render_entrypoint.py bootstrap",
+        "CF-Connecting-IP",
+        "ipAllowList: []",
+        "CREATEROLE",
+        "pg_stat_statements",
+        "python scripts/verify_ingress_limit.py --base-url https://<render-domain>",
+        "D11 remains OPEN",
+    ):
+        assert expected in guide, f"deployment guide missing Render fact: {expected}"
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "PYRB_API_UPSTREAM=pyrb-api:10000" in workflow
+    assert "caddy validate --config /etc/caddy/render.Caddyfile --adapter caddyfile" in workflow

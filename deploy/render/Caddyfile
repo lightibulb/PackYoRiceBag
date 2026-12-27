@@ -1,0 +1,69 @@
+# PackYoRiceBag Render ingress (ADDITIONAL deployment target).
+# Render terminates public TLS at its managed edge and forwards plain HTTP to
+# this container on $PORT. auto_https is OFF because Render owns certificates;
+# do not enable Caddy ACME here.
+#
+# Render injects CF-Connecting-IP on every public request and rejects
+# caller-supplied CF-Connecting-IP with HTTP 403. The map below trusts that
+# header when present and falls back to the direct peer for private/local
+# probes. The API is a private service; Caddy overwrites forwarding headers so
+# the backend sees exactly one trusted client IP, never caller-supplied values.
+
+{
+	auto_https off
+}
+
+:{$PORT:10000} {
+	log {
+		output stdout
+		format json
+	}
+
+	encode zstd gzip
+
+	root * /srv/frontend
+
+	# Hard ceiling for the whole API. The CSV import cap is 1 MiB.
+	request_body {
+		max_size 1MiB
+	}
+
+	map {http.request.header.CF-Connecting-IP} {pyrb_client_ip} {
+		"" {remote_host}
+		default {http.request.header.CF-Connecting-IP}
+	}
+
+	@backend path /api/* /healthz /readyz
+	handle @backend {
+		# PYRB_API_UPSTREAM is a Render fromService hostport value (host:port).
+		reverse_proxy http://{$PYRB_API_UPSTREAM} {
+			transport http {
+				read_timeout 120s
+				write_timeout 120s
+			}
+			header_up X-Forwarded-For {pyrb_client_ip}
+			header_up X-Real-IP {pyrb_client_ip}
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-Host {host}
+			header_up -Forwarded
+			header_up -CF-Connecting-IP
+			header_up -True-Client-IP
+			header_up -X-Client-IP
+		}
+	}
+
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

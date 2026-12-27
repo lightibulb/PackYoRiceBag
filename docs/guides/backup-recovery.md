@@ -114,6 +114,22 @@ Drop `pyrb_restore_check` after recording evidence.
   permission references, or duplicate gate receipts. Recover by restoring the
   verified backup and deploying the prior application image.
 
+## Render deployment target (additional)
+
+The Render Blueprint (`render.yaml`, see `docs/guides/deployment.md`) is an
+additional target and uses the same `pg_dump`/`pg_restore` policy above.
+Render Postgres has `ipAllowList: []` (no public connections), so logical
+dumps/restores must run through Render's managed backup/logical export
+facility or from a same-region Render service on the private network; do not
+open public database access for ad hoc dumps. Paid Render Postgres provides
+managed backups/PITR/logical exports, while the free plan expires after 30
+days without backups; confirm the workspace plan and retention in Render and
+record backups offsite with the same encryption/checksum/monitoring controls.
+Render's pre-deploy migration (`scripts/render_entrypoint.py migrate`) does
+not replace taking a verified pre-migration backup. Managed backups do not
+satisfy the restore drill requirement: **Current rehearsal status remains NOT
+YET REHEARSED** until a scratch restore is performed and recorded.
+
 ## Preflight checks for populated upgrades
 
 Before upgrading a populated pre-Phase-3 database to current head, run these

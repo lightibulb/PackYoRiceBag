@@ -14,7 +14,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system pyrb \
     && useradd --system --gid pyrb --no-create-home --home-dir /app \
-       --shell /usr/sbin/nologin pyrb
+       --shell /bin/sh pyrb \
+    && mkdir -p /app/.ssh \
+    && chmod 0700 /app/.ssh \
+    && chown pyrb:pyrb /app/.ssh
 
 WORKDIR /app/backend
 
@@ -26,6 +29,7 @@ COPY backend/alembic /app/backend/alembic
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY scripts/provision_ci_roles.py /app/scripts/provision_ci_roles.py
 COPY scripts/purge_import_payloads.py /app/scripts/purge_import_payloads.py
+COPY scripts/render_entrypoint.py /app/scripts/render_entrypoint.py
 
 RUN pip install --no-cache-dir -r /app/backend/requirements.lock \
     && pip install --no-cache-dir --no-deps /app/backend \

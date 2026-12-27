@@ -1415,6 +1415,15 @@ with a clear error rather than silently inventing roles.
   directives, non-root locked Dockerfile, and exact operator verification docs;
   `tests/unit/platform/test_worker_entrypoint.py` covers worker DB check,
   dispose/failure/clean shutdown.
+- Additional Render target (2026-12-27): `render.yaml` Blueprint +
+  `deploy/render/Caddyfile` + `scripts/render_entrypoint.py` deploy a public
+  Caddy web service, private API `pserv`, worker, and private-only PostgreSQL
+  17 with Render-managed TLS/private networking. `CF-Connecting-IP` is mapped
+  and forwarding headers overwritten by Caddy; API runs as least-privilege
+  `pyrb_app` via entrypoint with migrations/role provisioning in `preDeployCommand`.
+  Compose remains unchanged. Render default-user `CREATEROLE` and
+  `pg_stat_statements` preload/extension behavior are unverified operator
+  prerequisites; Render static tests/CI validation do not close D11.
 - Live verification remains OPEN until the operator deploys the stack and the
   real public HTTPS probe exits 0. Static artifact tests and CI do not close D11.
 

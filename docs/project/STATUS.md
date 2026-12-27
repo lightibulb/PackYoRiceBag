@@ -56,9 +56,12 @@
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
   `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
   `deploy/Caddyfile.example`, minimal `backend/src/pyrb/worker.py`, and
-  `docs/guides/deployment.md`. No deployed runtime has been verified; CI
-  role/grant, Compose config, Dockerfile build, Caddy validation, and artifact
-  tests prove repository configuration only.
+  `docs/guides/deployment.md`, plus an **additional Render Blueprint target**
+  (`render.yaml`, `deploy/render/Caddyfile`, `scripts/render_entrypoint.py`).
+  No deployed runtime has been verified; CI role/grant, Compose config,
+  Dockerfile build, Caddy validation (Compose + Render configs), and artifact
+  tests prove repository configuration only. Render PostgreSQL `CREATEROLE`
+  and `pg_stat_statements` behavior remain unverified deployment prerequisites.
 - **Phase 3 entry gate:** branch-level authorization **OPEN — B1–B5 branch schema/
   config completed, but ADR-029 remains Proposed and procurement/inventory
   branch-scoped grant provisioning is deferred (ADR-029 B3); owner acceptance

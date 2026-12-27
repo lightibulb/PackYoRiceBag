@@ -4,7 +4,8 @@
 deployment. D11 remains OPEN.** No deployed production endpoint has been
 verified by the authoring environment. ADR-013's host profile (cloud VPS vs
 on-prem mini-PC + UPS) also remains Proposed; this single-host topology is
-identical for either profile.
+identical for either profile. An **additional Render Blueprint target** is
+documented below; it does not replace the Compose stack.
 
 ## Topology
 
@@ -150,6 +151,242 @@ expiration together. Record a successful `purge_ok ...` line daily.
 For a non-Compose host process, the equivalent contract remains
 `--host 127.0.0.1 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1`
 with Caddy on the same host.
+
+## Render (additional deployment target)
+
+Render is an **additional** deployment target. `render.yaml` defines a Render
+Blueprint for the same repository; `docker-compose.yml` and the Compose
+workflow above remain supported and unchanged. All Render resources are kept in
+one region (`oregon`) so the private network and managed PostgreSQL work. Only
+`pyrb-web` is internet-facing; the API and worker are private Render services.
+
+    Internet -> Render edge (managed TLS, Cloudflare; injects CF-Connecting-IP)
+             -> pyrb-web (Caddy web service on $PORT, 1 MiB limit, SPA + /api proxy)
+             -> Render private network -> pyrb-api (pserv, single uvicorn worker)
+                                     -> pyrb-worker (worker, same app image)
+                                     -> pyrb-postgres (Render Postgres 17, private only)
+
+Artifacts:
+
+- `render.yaml` — Blueprint with `pyrb-postgres` (PostgreSQL 17, `ipAllowList:
+  []`, private connection string only), the `pyrb-secrets` env group
+  (`generateValue: true` for `PYRB_APP_PASSWORD` and `PYRB_REPORT_PASSWORD`),
+  public `pyrb-web`, private `pyrb-api` (`pserv`), and `pyrb-worker`.
+- `deploy/render/Caddyfile` — Render-specific Caddy config: `auto_https off`
+  (Render manages public TLS), listens on `:{$PORT:10000}`, keeps the 1 MiB
+  `request_body` ceiling, serves `/srv/frontend`, proxies `/api/*`, `/healthz`,
+  and `/readyz` to `http://{$PYRB_API_UPSTREAM}`, and rewrites forwarding
+  headers for the client-IP contract below.
+- `scripts/render_entrypoint.py` — entrypoint adapter baked into the images. It
+  normalizes Render's `postgresql://` connection string to
+  `postgresql+psycopg://`, runs migrations and role provisioning for the API
+  pre-deploy, builds the least-privilege `pyrb_app` URL for API/worker/bootstrap
+  and removes owner/report/role/bootstrap secrets before `exec` (the bootstrap
+  command keeps `PYRB_BOOTSTRAP_PASSWORD` only for its own process).
+- `deploy/Dockerfile.caddy` copies both Caddyfiles (Compose still runs
+  `/etc/caddy/Caddyfile`; Render's `dockerCommand` selects
+  `/etc/caddy/render.Caddyfile`); `Dockerfile` copies the Render entrypoint,
+  gives the non-root `pyrb` user a shell and `/app/.ssh` (0700) for Render
+  Shell/SSH operator access, and runs no SSH server.
+
+### Render prerequisites and plans
+
+1. A Render account/workspace linked to the GitHub repository, with the
+   Blueprint created from `main`. Review the plans/region before applying.
+2. The Blueprint intentionally uses paid plans: `0.5c-512mb` for the web, API,
+   and worker services and `0.1c-256mb` for PostgreSQL. Private services and
+   pre-deploy commands require paid services, and free Render Postgres expires
+   after 30 days without backups. Confirm current pricing, plan limits, and
+   backup/PITR retention in Render before production use. Keep the database and
+   all services in the same region.
+3. Render managed TLS terminates HTTPS at the Render edge for the generated
+   `onrender.com` hostname and custom domains; Caddy never runs ACME. Add a
+   custom domain in the Render Dashboard (service **Settings → Custom Domains**)
+   or via the Blueprint `domains` field. Keep the generated domain and/or add
+   the required DNS records as Render instructs.
+4. Do not add public IP ranges to `pyrb-postgres`: `ipAllowList: []` blocks all
+   public connections and internal connections use the Blueprint
+   `fromDatabase` `connectionString` over the private network. Do not manually
+   switch the database's default user to a Render-managed credential without
+   planning ownership: Blueprint `fromDatabase` references follow the default
+   user, and migrations/roles must remain owned consistently. Keep secrets out
+   of git; the env group generates role passwords and the owner connection
+   string comes from `fromDatabase`.
+5. Render injects service environment variables as Docker build arguments. The
+   project Dockerfiles do not declare `ARG` for any secret and never copy
+   credentials into layers; do not add secret `ARG` instructions. When the
+   Render CLI is installed, `render blueprints validate render.yaml` validates
+   the Blueprint before syncing.
+
+### First Render deployment
+
+1. Push the repository (including `render.yaml`) and create/sync the Blueprint
+   in Render. Render builds `pyrb-web` from `deploy/Dockerfile.caddy` and
+   `pyrb-api`/`pyrb-worker` from the root `Dockerfile`, and provisions
+   `pyrb-postgres` and the `pyrb-secrets` env group.
+2. `pyrb-api` has a `preDeployCommand`:
+   `python /app/scripts/render_entrypoint.py migrate`. It runs in a separate
+   paid instance after the image build and before the API starts, with
+   `PYRB_RENDER_OWNER_URL` (from `fromDatabase`), `PYRB_APP_PASSWORD`, and
+   `PYRB_REPORT_PASSWORD`. It normalizes the URL, runs
+   `python -m alembic upgrade head` from `/app/backend`, then runs
+   `/app/scripts/provision_ci_roles.py` to create/validate least-privilege
+   `pyrb_app`/`pyrb_report` roles. If migration or provisioning fails the
+   deployment does not start the new API. Inspect the pre-deploy log, fix the
+   cause, and redeploy; never bypass provisioning by running the app as the
+   owner.
+3. **Verify Render PostgreSQL role permissions before relying on the deploy.**
+   Render does not provide superuser access, and the default user's `CREATEROLE`
+   privilege is not documented as guaranteed. Because `ipAllowList: []` blocks
+   external database clients and the app image does not install `psql`, run
+   the checks from a Render Shell/SSH session on `pyrb-api` using Python and
+   `PYRB_RENDER_OWNER_URL` (never print the URL):
+
+       python - <<'PY'
+       import os
+       from sqlalchemy import create_engine, text
+       from sqlalchemy.engine import make_url
+
+       url = make_url(os.environ["PYRB_RENDER_OWNER_URL"]).set(
+           drivername="postgresql+psycopg"
+       )
+       engine = create_engine(url)
+       with engine.connect() as conn:
+           rows = conn.execute(text(
+               "SELECT current_user, rolsuper, rolcreaterole, rolcreatedb "
+               "FROM pg_roles WHERE rolname = current_user"
+           ))
+           for row in rows:
+               print(row)
+       engine.dispose()
+       PY
+
+   If `rolcreaterole` is false, provisioning will fail (typically SQLSTATE
+   `42501`); do not point `PYRB_DATABASE__URL` at the owner as a workaround.
+   Treat this as a deployment blocker and resolve the database role privilege
+   with Render support/an approved mechanism, or use the Compose target. After
+   a successful pre-deploy, verify the runtime roles (all privilege flags must
+   be false, login true) by running this query with the same Python/SQLAlchemy
+   pattern:
+
+       SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+              rolinherit, rolcanlogin
+       FROM pg_roles WHERE rolname IN ('pyrb_app', 'pyrb_report');
+
+4. Verify the deployment. Render's web health check is `/healthz` through
+   `pyrb-web`; `/readyz` verifies PostgreSQL readiness. `pyrb-api` is a private
+   service with no public URL; do not expose it publicly. On first deploy
+   `pyrb-worker` may race ahead of API role provisioning; if its startup check
+   fails, restart/redeploy the worker after the API pre-deploy succeeds. The
+   worker does not schedule jobs (see retention below).
+5. Create the first installation/admin once after migration succeeds. Use a
+   Render Dashboard Shell or SSH session on the paid `pyrb-api` private service
+   (prefer an ephemeral instance, e.g. `render ssh <service-id> --ephemeral`, so
+   the live API instance is untouched). The session is an interactive TTY; run
+   the helper so it builds the least-privilege `pyrb_app` connection and strips
+   owner/report secrets before running the bootstrap:
+
+       python /app/scripts/render_entrypoint.py bootstrap \
+         --login owner@example.com --name Owner \
+         --org-code MILL01 --org-name 'My Mill'
+
+   The prompt reads the password twice through an interactive TTY. If a
+   one-shot non-interactive environment is unavoidable, inject
+   `PYRB_BOOTSTRAP_PASSWORD` for that single command only; never put passwords
+   in shell history or commit them. The helper removes that variable from
+   API/worker/migrate environments. If Shell/SSH is unavailable in the
+   workspace, treat bootstrap as blocked and run it only from a temporary
+   same-region Render service on the private network with the least-privilege
+   `pyrb_app` URL; never use owner credentials or open public database access.
+   Do not automate bootstrap on every deploy.
+
+### Render upgrades, retention, backup, and observability
+
+- Pushes to `main` auto-deploy when CI checks pass (`autoDeployTrigger:
+  checksPass`). `pyrb-api`'s pre-deploy runs migrations and role provisioning
+  before the new API instance receives traffic; `pyrb-web`/`pyrb-worker` are
+  separate Render services. Take a verified backup before production
+  migrations. If a pre-deploy fails, the prior deployment remains; do not use
+  downgrade as rollback—follow `docs/guides/backup-recovery.md` (restore the
+  pre-migration backup/PITR).
+- Render-managed paid PostgreSQL supports backups/PITR and logical exports;
+  free Postgres does not. Verify actual backup retention and restore behavior
+  in Render and keep the backup/recovery runbook authoritative. Because
+  `ipAllowList: []` blocks public database clients, use Render's logical
+  export/PITR or run `pg_dump`/`pg_restore` from a same-region Render
+  service/private network; do not open public database access. Managed backups
+  are not a substitute for the required restore drill: `NOT YET REHEARSED`
+  remains until a scratch restore is recorded.
+- The worker still registers no scheduler. Configure the documented daily D10/D1
+  retention command as an independent Render Cron Job/service or external
+  scheduler with secret-injected credentials; it is not included in the
+  Blueprint and scheduling remains an operator gate.
+- Render collects service stdout/stderr; the Render Caddyfile enables JSON
+  access logs on stdout and the app/worker emit structured logs. Verify `/healthz`
+  (liveness), `/readyz` (readiness), Render logs, and external uptime/error
+  alerts. `postgresql` metrics are not complete until external monitoring is
+  configured (ADR-016).
+- `pg_stat_statements` is not provisioned by the Blueprint and must not be
+  assumed enabled from Render's supported-extension list. The repository
+  procedure (`docs/architecture/P0.F1/07-pg-stat-statements-provisioning.md`)
+  requires `shared_preload_libraries` preloading and privileged extension
+  creation; Render does not expose postmaster configuration or superuser
+  through this Blueprint. Verify the following queries:
+
+      SHOW shared_preload_libraries;
+      SHOW compute_query_id;
+      SHOW pg_stat_statements.max;
+      SELECT extname FROM pg_extension WHERE extname = 'pg_stat_statements';
+      SELECT count(*) FROM pg_stat_statements;
+
+  Run these through a Render Shell's Python/SQLAlchemy session (same pattern as
+  the role check above) or a temporary same-region service; `psql` is not in
+  the image and external DB access is blocked. Record the actual output. If not
+  preloaded/installed, treat PostgreSQL query observability as an unverified
+  prerequisite and resolve it with Render support/an approved provisioning
+  mechanism; do not grant the runtime role elevated privileges.
+
+### Render trusted proxy/client-IP contract
+
+- Render's public ingress sets `CF-Connecting-IP` for every public request and
+  rejects caller-supplied `CF-Connecting-IP` with HTTP 403. Private-network
+  traffic does not traverse Cloudflare and does not carry that header; Caddy's
+  `map` uses `{remote_host}` only when the header is absent.
+- `deploy/render/Caddyfile` overwrites `X-Forwarded-For` and `X-Real-IP` with
+  the mapped client IP, sets `X-Forwarded-Proto https` and `X-Forwarded-Host`,
+  and strips `Forwarded`, `CF-Connecting-IP`, `True-Client-IP`, and
+  `X-Client-IP` before proxying to `pyrb-api`. Incoming forwarding headers from
+  clients are not passed through.
+- `scripts/render_entrypoint.py serve` starts exactly one uvicorn worker with
+  `--host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips *`.
+  The wildcard is used only because `pyrb-api` is a
+  private service with no public ingress and Render does not publish a fixed
+  private proxy CIDR/static IP for a narrower allowlist; Caddy sanitizes the
+  headers first. Do not expose `pyrb-api` publicly, do not place untrusted
+  services in the same workspace private network, and do not add replicas:
+  login rate limiting is per-process and scaling requires shared limiter
+  storage plus an Accepted ADR (DB-backed failed-login throttling remains shared
+  through PostgreSQL). After deploy, verify login audit `client_ip` reflects
+  the real public client and confirm the limiter keys on it.
+- The client-IP header/edge behavior and Render's private-network boundary
+  cannot be exercised in local tests; only static artifact checks and CI Caddy
+  validation run here. D11 still requires the live probe below.
+
+### Render D11 verification
+
+After the Render stack is live, run the same public probe against the Render
+HTTPS endpoint (generated `onrender.com` hostname or custom domain):
+
+    python scripts/verify_ingress_limit.py --base-url https://<render-domain>
+
+Replace `<render-domain>` with the real public host. The command must exit `0`
+with `http_status=413 host=<host> loopback=False` and
+`INGRESS_VERIFIED: the deployed ingress rejected the oversized body.` Record
+the exact command, exit code, stdout/stderr, deployed commit, Render URL, and
+`deploy/render/Caddyfile` with the D11 evidence. Application-only 413/422
+(`platform.request_body_too_large`), loopback, or no rejection exits `2` (NOT
+PROVEN); unreachable exits `1`. Static Render Blueprint/Caddy validation in CI
+does not close D11, and `D11 remains OPEN` until the live probe exits `0`.
 
 ## D11 live ingress verification (operator must run)
 

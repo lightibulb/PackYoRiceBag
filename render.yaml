@@ -1,0 +1,111 @@
+# PackYoRiceBag Render Blueprint — ADDITIONAL deployment target.
+# The original single-host Compose stack (docker-compose.yml + deploy/Caddyfile)
+# remains supported and unchanged; this file deploys the same images/topology on
+# Render's private network with Render-managed TLS and PostgreSQL 17.
+#
+# D11 remains OPEN until scripts/verify_ingress_limit.py exits 0 against the
+# deployed public HTTPS endpoint. Static validation does not close D11.
+#
+# Paid plans are intentional: a paid private service/worker/DB is required for
+# this topology, and free Render Postgres expires after 30 days without backups.
+# Confirm current pricing and backup retention in the Render Dashboard before sync.
+
+databases:
+  - name: pyrb-postgres
+    databaseName: pyrb
+    user: pyrb_owner
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17"
+    region: oregon
+    # Empty list = no public IPs; only same-region private-network connections.
+    ipAllowList: []
+
+envVarGroups:
+  - name: pyrb-secrets
+    envVars:
+      # Render generates 256-bit base64 values. The Render entrypoint URL-encodes
+      # them when building PostgreSQL connections and removes them before exec
+      # of the API/worker processes. Keep these values stable across deploys;
+      # rotating them requires re-running the API pre-deploy provisioning.
+      - key: PYRB_APP_PASSWORD
+        generateValue: true
+      - key: PYRB_REPORT_PASSWORD
+        generateValue: true
+
+services:
+  # Public ingress: Caddy serves the built SPA and proxies /api, /healthz and
+  # /readyz to the private API over Render's private network.
+  - type: web
+    name: pyrb-web
+    runtime: docker
+    plan: 0.5c-512mb
+    region: oregon
+    numInstances: 1
+    dockerfilePath: ./deploy/Dockerfile.caddy
+    dockerContext: .
+    dockerCommand: caddy run --config /etc/caddy/render.Caddyfile --adapter caddyfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PYRB_API_UPSTREAM
+        fromService:
+          name: pyrb-api
+          type: pserv
+          property: hostport
+
+  # Private API: no public URL, no Render-assigned public domain. The pre-deploy
+  # command normalizes the owner URL, migrates, and provisions least-privilege
+  # pyrb_app/pyrb_report roles; runtime starts as pyrb_app via the entrypoint.
+  - type: pserv
+    name: pyrb-api
+    runtime: docker
+    plan: 0.5c-512mb
+    region: oregon
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python /app/scripts/render_entrypoint.py serve
+    preDeployCommand: python /app/scripts/render_entrypoint.py migrate
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: pyrb-secrets
+      - key: PYRB_RENDER_OWNER_URL
+        fromDatabase:
+          name: pyrb-postgres
+          property: connectionString
+      - key: PYRB_APP__ENVIRONMENT
+        value: production
+      - key: PYRB_APP__DOCS_ENABLED
+        value: "false"
+      - key: PYRB_SECURITY__COOKIE_SECURE
+        value: "true"
+      - key: PYRB_LOGGING__FORMAT
+        value: json
+
+  # Minimal worker (same app image); validates config/DB and waits for SIGTERM.
+  # It does not register a scheduler; D10/D1 retention remains the documented
+  # operator schedule/CLI.
+  - type: worker
+    name: pyrb-worker
+    runtime: docker
+    plan: 0.5c-512mb
+    region: oregon
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python /app/scripts/render_entrypoint.py worker
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: pyrb-secrets
+      - key: PYRB_RENDER_OWNER_URL
+        fromDatabase:
+          name: pyrb-postgres
+          property: connectionString
+      - key: PYRB_APP__ENVIRONMENT
+        value: production
+      - key: PYRB_APP__DOCS_ENABLED
+        value: "false"
+      - key: PYRB_SECURITY__COOKIE_SECURE
+        value: "true"
+      - key: PYRB_LOGGING__FORMAT
+        value: json

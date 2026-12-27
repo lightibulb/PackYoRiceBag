@@ -179,6 +179,11 @@ jobs:
           docker build -t pyrb:ci .
           docker build -f deploy/Dockerfile.caddy -t pyrb-caddy:ci .
           docker run --rm             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"             caddy:2-alpine             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm \
+            -e PYRB_API_UPSTREAM=pyrb-api:10000 \
+            -v "$PWD/deploy/render/Caddyfile:/etc/caddy/render.Caddyfile:ro" \
+            caddy:2-alpine \
+            caddy validate --config /etc/caddy/render.Caddyfile --adapter caddyfile
 
       - name: Final gate — every mandatory test ran, none skipped
         working-directory: backend
