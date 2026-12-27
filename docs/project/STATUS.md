@@ -1,6 +1,6 @@
 # Project Status
 
-## Current snapshot (2026-12-23)
+## Current snapshot (2026-12-27)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   procurement/inventory implemented (D12 B1–B5 branch schema/config complete;
@@ -16,9 +16,9 @@
   receipts, gate-level receipt uniqueness, destination/branch and owner/custody
   DB guards) and CI-green on real PostgreSQL, independent review pending;
   P3.5 procurement reconciliation and settlement preparation implemented and
-  verification remediated (migrations 0044-0048) and CI-green on real
-  PostgreSQL, independent review pending; D11 deployment artifacts complete,
-  live HTTPS verification pending deployment.**
+  verification and final-audit remediated (migrations 0044-0052) and CI-green on
+  real PostgreSQL, independent review pending; D11 deployment artifacts complete
+  and CI-validated, live HTTPS verification pending deployment.**
 - **Migration head:** **0052**
   (`0052_procurement_backfill_discrepancy_value_kind.py`; 0044 adds P3.5
   reconciliation/settlement preparation, 0045 splits live/approved scope
@@ -33,13 +33,16 @@
   migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6
   P3.4 purchase-receipt capabilities, and migration 0044 seeds 10 P3.5
   reconciliation/settlement capabilities (135 total).
-- **Latest full-suite CI evidence:** run `51382650400` on commit `82ddbe6` —
-  success on Python 3.12 and 3.14 / PostgreSQL 17 (P3.5 verification
-  remediation): 608 unit/architecture, 565 integration/db, 108 concurrency, 5
-  legacy-upgrade, marker-union gate 1276/1276 executed, 0 skipped/xfailed
-  (format, lint, mypy, import-linter, bandit, dependency audit, least-privilege
-  role probe, fresh/mid-revision/populated migrations, schema parity, OpenAPI
-  export all passed). Prior P3.5 green: run `51340488960` on `f23064a`
+- **Latest full-suite CI evidence:** run `52126102930` on final audited code
+  commit `7d09746` — success on Python 3.12 and 3.14 / PostgreSQL 17 (Phase 3
+  final audit remediation): 617 unit/architecture, 582 integration/db, 111
+  concurrency, 8 legacy-upgrade, marker-union gate 1305/1305 executed, 0
+  skipped/xfailed (format, lint, mypy, import-linter, bandit, dependency audit,
+  least-privilege role probe, fresh/mid-revision/populated migrations, schema
+  parity, OpenAPI export, Compose config validation, Dockerfile build, and
+  Caddy validation all passed). Prior final-audit intermediate green run was
+  `52109355202` on `6d34a26`; prior P3.5 green: run `51382650400` on `82ddbe6`
+  (608/565/108/5, marker-union 1276/1276) and `51340488960` on `f23064a`
   (603/564/108/5, marker-union 1270/1270). Prior P3.4 green: run `51273931076` on
   `032eb5f` (584/547/99/5, marker-union 1225/1225). Prior P3.3 green: run `51163424450` on `92baaae` (567/519/90/5,
   marker-union 1171/1171); prior P3.3 green `51070538914` on `681fe2f`
@@ -54,7 +57,8 @@
   `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
   `deploy/Caddyfile.example`, minimal `backend/src/pyrb/worker.py`, and
   `docs/guides/deployment.md`. No deployed runtime has been verified; CI
-  role/grant and static artifact tests prove configuration only.
+  role/grant, Compose config, Dockerfile build, Caddy validation, and artifact
+  tests prove repository configuration only.
 - **Phase 3 entry gate:** branch-level authorization **OPEN — B1–B5 branch schema/
   config completed, but ADR-029 remains Proposed and procurement/inventory
   branch-scoped grant provisioning is deferred (ADR-029 B3); owner acceptance
@@ -801,7 +805,11 @@ Final audit baseline was `a57a346` on `main`; findings register, fix commits,
 verification evidence, D10/D11 status, and final decision are in
 `REMEDIATION.md` and `docs/phase-3/PHASE_3_AUDIT_REPORT.md` /
 `docs/phase-3/PHASE_3_ACCEPTANCE_CHECKLIST.md`. Verdict: **NOT READY**.
-Eighteen confirmed defects were remediated with regression tests; D11 live
-HTTPS ingress verification, backup/restore rehearsal, D10/D1 scheduling,
-observability provisioning, D12 disposition, and remaining confirmed DB/
-concurrency/reporting/migration findings remain blockers. Phase 4 must wait.
+All 29 repository-actionable confirmed findings are FIXED with regression tests
+(final code CI run `52126102930` on `7d09746` green: 617/582/111/8,
+marker-union 1305/1305, 0 skipped; Compose/Dockerfile/Caddy validation passed).
+Six operational/governance gates remain BLOCKED: D11 live HTTPS ingress
+verification (F-33), backup/restore rehearsal (F-31), D10 scheduling and
+external monitoring/alerting (F-30/F-32), D12/ADR-029 owner disposition and
+branch-grant adoption (F-19), plus separate security review (F-34). Phase 4
+must wait.

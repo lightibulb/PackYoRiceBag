@@ -1,8 +1,8 @@
 {
-  "run_id": "50472192336",
-  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/50472192336",
-  "run_sha": "eec0dd8394d7dffb4dd400fc3f48c1b976bfe1be",
-  "expected_head": "eec0dd8394d7dffb4dd400fc3f48c1b976bfe1be",
+  "run_id": "52126102930",
+  "url": "https://github.com/lightibulb/PackYoRiceBag/actions/runs/52126102930",
+  "run_sha": "7d0974689f9de6de59e38c984b6a5f6da1185a3d",
+  "expected_head": "7d0974689f9de6de59e38c984b6a5f6da1185a3d",
   "conclusion": "success",
   "status": "completed",
   "junit_artifacts": true,
@@ -24,14 +24,19 @@
     "test_retention_bootstrap_provisioning",
     "test_import_parity_extra",
     "test_import_lock_capacity",
-    "test_retention_cli_cookies"
+    "test_retention_cli_cookies",
+    "test_reconciliation_happy_path_approval_settlement_and_supplier_summary",
+    "test_contract_summary_includes_posted_receipts_before_reconciliation",
+    "test_database_immutability_and_constraint_guards",
+    "test_database_immutability_append_only_and_receipt_guards",
+    "test_database_immutability_and_append_only_guards",
+    "test_runtime_role_cannot_mutate_weighment_history_or_finalized_ticket",
+    "test_post_receipt_creates_inventory_lot_movement_balance_and_progress",
+    "test_concurrent_approval_single_audit_and_state",
+    "test_populated_0051_upgrade_to_0052_backfills_numeric_value_kind"
   ],
-  "missing_suites": [
-    "test_retention_bootstrap_provisioning"
-  ],
+  "missing_suites": [],
   "marker_union_gate_observed": true,
-  "verification": "FAIL",
-  "failures": [
-    "1 required suite(s) absent from junit"
-  ]
+  "verification": "FULL",
+  "failures": []
 }

@@ -234,12 +234,16 @@ inventory movement, preserving quality-adjusted commercial quantity separately.
 
 ## P3.5 procurement reconciliation and settlement preparation (2026-12-23)
 
-P3.5 is implemented on top of P3.1-P3.4 with migrations **0044-0048**
+P3.5 is implemented on top of P3.1-P3.4 with migrations **0044-0052**
 (`0044_procurement_reconciliation_settlement.py`,
 `0045_procurement_reconciliation_scope_uniqueness.py`,
 `0046_procurement_discrepancy_resolution_guard.py`,
 `0047_procurement_reconciliation_integrity_guards.py`,
-`0048_procurement_remove_currency_mismatch_category.py`). It reconciles one
+`0048_procurement_remove_currency_mismatch_category.py`,
+`0049_procurement_weighbridge_immutability_guards.py`,
+`0050_procurement_reconciliation_guard_fixes.py`,
+`0051_procurement_branch_reference_fks.py`,
+`0052_procurement_backfill_discrepancy_value_kind.py`). It reconciles one
 commitment scope (purchase order, or direct contract receipts) against posted
 P3.4 receipts, preserves physical/inventory/commercial quantities separately,
 applies P3.1 pricing snapshots and P3.3 quality-adjusted quantities exactly once,
@@ -255,6 +259,14 @@ prepares idempotent proposed settlement obligations without payment execution.
   lifecycle guards. **Migration 0045** splits per-scope live and approved
   uniqueness so an approved reconciliation can be superseded by a new draft
   while preserving the prior approved snapshot.
+- **Final-audit remediation (2026-12-27):** 0049 adds P3.2 weighbridge
+  immutability triggers, 0050 closes P3.5 approval/discrepancy DB guard gaps,
+  0051 adds branch-scoped composite FKs/line guards, and 0052 backfills
+  discrepancy `value_kind`; final audited code CI run `52126102930` on `7d09746`
+  passed 617/582/111/8, marker-union 1305/1305, 0 skipped. Full findings and
+  operational blockers are in `REMEDIATION.md` and
+  `docs/phase-3/PHASE_3_AUDIT_REPORT.md`; verdict remains **NOT READY** pending
+  D11/backup-scheduling-monitoring/D12 owner gates.
 - **Verification status:** **CI-GREEN after verification remediation;
   independent owner review pending.** Eight verification findings P3.5-V1..V8
   fixed separately (upstream-correction guard, audit enrichment, line

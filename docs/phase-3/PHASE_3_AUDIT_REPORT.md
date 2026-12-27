@@ -2,7 +2,10 @@
 
 **Audit date:** 2026-12-27  
 **Repository:** `https://github.com/lightibulb/PackYoRiceBag`, branch `main`  
-**Audit baseline:** `a57a346` (descendant of `c1f2233`, the P3.5 verification head)  
+**Audit baseline:** `c1f2233` (recorded baseline commit `a57a346`)  
+**Final audited code commit:** `7d0974689f9de6de59e38c984b6a5f6da1185a3d`  
+**Final code CI:** GitHub Actions run `52126102930` — **SUCCESS** on Python
+3.12/3.14 and PostgreSQL 17  
 **Final decision:** **NOT READY**
 
 This is a closeout audit, not a Phase 4 implementation. No payment execution,
@@ -12,75 +15,95 @@ AP/GL/tax execution, or Phase 4 workflow was implemented.
 
 ## 1. Executive summary
 
-Phase 3.1–3.5 implementation is substantial, deterministic, and guarded by
-real-PostgreSQL tests, immutable snapshots, transaction-scoped audit, and
-least-privilege runtime roles. Independent source review and targeted unit
-tests found and fixed **18 confirmed defects** in P3.2–P3.5, deployment
-configuration, and migration metadata (see §5 and `REMEDIATION.md`). The fixes
-are separate commits with regression tests; the final CI matrix is recorded in
-`REMEDIATION.md`.
+Phase 3.1–3.5 implementation is substantial and verified on real PostgreSQL:
+deterministic Decimal accounting, immutable calculation/history snapshots,
+transaction-scoped audit, row locks and concurrency proofs, composite
+organization/branch integrity, runtime least-privilege grants, and a complete
+linear migration chain through `0052`.
+
+Independent source review and reproducible tests confirmed **35 findings**:
+**29 are FIXED** with separate remediation commits and regression tests, **0
+remain OPEN**, and **6 are BLOCKED** by owner, deployment, operations, or
+security-review decisions that cannot be fabricated in a repository (F-19,
+F-30, F-31, F-32, F-33, F-34). All repository-actionable correctness, database,
+concurrency, reporting, migration, test-quality, documentation, and runbook
+gaps were remediated. Fixes include branch composite FKs, P3.2 weighbridge
+immutability triggers, P3.5 approval/discrepancy guards, evaluation share
+locks, reporting cap removal and posted-delivery aggregation, idempotency
+normalization, populated migration backfill/preflight proof, runtime-role
+probes, and deployment artifact validation in CI.
 
 The implementation is **not ready for production acceptance**. Mandatory
-operational gates remain blocked: D11 live HTTPS ingress verification has no
-deployed endpoint, backup/restore is not documented as a runnable runbook or
-rehearsed, monitoring/alerting is not provisioned, D10/D1 retention remains an
-operator cron rather than a deployed scheduled job, and the D12 branch
-authorization gate is recorded as simultaneously OPEN and CLOSED with
-procurement/inventory branch grant provisioning explicitly deferred. Several
-confirmed functional, database-integrity, migration, concurrency, and reporting
-findings also remain open because they require larger schema/query changes or
-an owner decision; they are listed rather than hidden.
+operational/governance gates remain blocked: D11 live HTTPS ingress has no
+deployed endpoint, backup/restore is documented but not rehearsed, external
+monitoring/alerting and daily D10/D1 scheduling require the infrastructure
+owner, and D12/ADR-029 owner acceptance/branch-grant adoption remains open.
+Green CI is not a substitute for those gates.
 
 ## 2. Audit methodology
 
-- Inspected actual source, not prompt/commit-message claims: procurement
-  P3.1–P3.5 domain rules, command handlers, queries, repositories, ORM models,
-  API routes, inventory receiving subset, and migrations `0001`–`0048`.
-- Ran independent, read-only code audits in parallel across P3.5, P3.1–P3.4,
-  test quality/migration/operations, then reproduced domain defects directly
-  and verified fixes with narrow tests before running the complete no-DB suite.
-- Inspected tests, fixtures, conftest database roles, CI workflow, migration
-  tests, least-privilege scripts, deployment artifacts, and project decision
-  registers.
-- Reproduced pure-domain calculations with independent expected values; did not
-  use the production calculation function to derive expected accounting results.
-- Local environment lacks PostgreSQL/argon2/psycopg for DB-marked suites;
-  PostgreSQL 17 integration/concurrency/migration evidence is CI-authoritative.
-  Claims are separated accordingly throughout this report.
-- Did not perform exploit-oriented security testing. Reporting-role/image
-  concerns are recorded as unverified items for a separately authorized review.
+- Inspected actual source and behavior: procurement P3.1–P3.5 domain rules,
+  commands, queries, repositories, ORM models, API routes, inventory receiving
+  subset, migrations `0001`–`0052`, tests, fixtures, CI workflow, deployment
+  artifacts, runbooks, and decision registers.
+- Used independent source-audit tracks for P3.5 lifecycle/accounting/queries,
+  P3.1–P3.4 implementation/migrations, and test quality/operations/migrations;
+  reproduced pure-domain defects directly and added regression tests before
+  fixing.
+- Expected accounting values were hand-calculated from repository policy and
+  snapshots; production calculation functions were not used to derive expected
+  values.
+- Local environment (Termux/Python 3.14) has no PostgreSQL, psycopg, or argon2;
+  PostgreSQL integration, concurrency, migration, least-privilege, and Docker
+  checks are CI-authoritative. Claims are separated accordingly.
+- Did not perform exploit-oriented vulnerability hunting/penetration testing.
+  Reporting-role grants and runtime image dependency surface are recorded for a
+  separately authorized security review (F-34).
 
 ## 3. Commit and CI baseline
 
-- Baseline branch/HEAD before this audit: `c1f2233` on `main` (baseline record
-  commit: `a57a346`).
-- Historical green CI referenced by the prompt: GitHub Actions run
-  `51386787221` on `c1f2233` (Python 3.12/3.14, PostgreSQL 17).
-- Local baseline verification before code changes:
-  `ruff check` clean, `ruff format --check` clean, `pytest tests/unit
-  tests/architecture -q -m 'not db'` = **608 passed, 0 skipped**.
-- After remediation fixes, local no-DB verification:
-  `ruff check` clean, `ruff format --check` clean,
-  `pytest tests/unit tests/architecture -q -m 'not db'` = **614 passed,
-  0 skipped** (warnings: one Starlette/httpx deprecation).
-- Final code-fix commit audited: `0dae490`. GitHub Actions run **`52107720194`**
-  on `0dae490` — **SUCCESS** on both Python 3.12.16 and 3.14.11 / PostgreSQL 17:
-  614 unit/architecture, 571 integration/db, 109 concurrency, 5 legacy-upgrade,
-  marker-union gate **1289/1289** executed, 0 skipped/xfailed; format, lint,
-  mypy, import-linter, bandit, pip-audit, least-privilege runtime role probe,
-  fresh/mid-revision/populated migrations, schema parity, and OpenAPI export
-  passed. Documentation-only follow-up commits carry this report/checklist and
-  final head CI evidence is recorded in `REMEDIATION.md`/the final handoff.
+- Baseline branch/HEAD before audit: `c1f2233` on `main` (baseline record
+  commit `a57a346`). Working tree contained pre-existing local changes
+  (`.gate-logs/*`, `.gitignore`, `0030`/`0031`, several `scripts/*`, untracked
+  `AGENTS.md`, `PROJECT_GUIDE.md`, `PROMPT.md`) preserved uncommitted.
+- Historical baseline CI referenced by the prompt: run `51386787221` on
+  `c1f2233`, success on Python 3.12/3.14 / PostgreSQL 17.
+- Local baseline before changes: `ruff check` and `ruff format --check` clean;
+  `pytest tests/unit tests/architecture -q -m 'not db'` = **608 passed**,
+  0 skipped.
+- Final local verification: `ruff check backend/src backend/tests` clean;
+  `ruff format --check backend/src backend/tests` clean (435 files);
+  `pytest tests/unit tests/architecture -q -m 'not db'` = **617 passed**,
+  0 skipped, 1 Starlette/httpx deprecation warning.
+- **Final audited code commit:** `7d0974689f9de6de59e38c984b6a5f6da1185a3d`.
+  GitHub Actions run **`52126102930`** — **SUCCESS** on both Python 3.12.16
+  and 3.14.11 / PostgreSQL 17:
+  - 617 unit/architecture;
+  - 582 integration/db;
+  - 111 concurrency;
+  - 8 legacy-upgrade (populated 0010/0032/0034/0051/0047/0035 fixtures);
+  - marker-union gate **1305/1305 executed, 0 skipped/xfailed**;
+  - format, lint, mypy, import-linter, bandit, pip-audit, least-privilege role
+    probe, fresh/downgrade/re-upgrade, mid-revision, populated migrations,
+    schema parity, OpenAPI export, `docker compose --env-file .env.example
+    config --quiet`, Docker build (`pyrb:ci`), and `caddy validate` all passed.
+  - Evidence verifier exited 0 (`FULL`) after parsing 1305 JUnit testcases and
+    confirming every required P2/P3 suite, including the added Phase 3
+    procurement suites.
+- Documentation/evidence follow-up commits carry this report/checklist/register;
+  the final repository HEAD is CI-verified separately and reported in the final
+  handoff. Pre-existing local `.gate-logs` modifications remain preserved and
+  uncommitted.
 
 ## 4. Scope and exclusions
 
-**In scope:** all P3.1–P3.5 procurement/inventory implementation, P3.5
-reconciliation/settlement preparation, D10 abandoned-import expiration,
-migration chain and downgrade policy, database constraints/triggers,
-transactions/locking/concurrency, realistic rice-mill accounting scenarios,
-test quality, OpenAPI/CI gates, and production operational readiness
-(environment, health checks, backups/restore, logging/monitoring, retention,
-deployment/ingress, runtime privileges).
+**In scope:** all P3.1–P3.5 procurement/inventory implementation; P3.5
+reconciliation/settlement preparation; D10 abandoned-import expiration;
+migration chain and downgrade/recovery policy; database constraints/triggers;
+transactions/locking/concurrency; realistic rice-mill accounting scenarios;
+test quality; OpenAPI/CI gates; and production readiness (environment, health
+checks, backups/restore, logging/monitoring, retention, deployment/ingress,
+runtime privileges).
 
 **Excluded:** offensive security testing/penetration testing, actual supplier
 payment execution, payable ledger/AP, general ledger/journal, tax withholding/
@@ -90,44 +113,51 @@ filing/remittance, new accounting modules, and all Phase 4 implementation.
 
 ### 5.1 Fixed findings
 
-| ID | Severity | Status | Finding and location | Fix / regression evidence |
-|---|---|---|---|---|
-| F-01 | High | FIXED | Empty `deduction_lines` with non-zero total deduction produced no blocking discrepancy (`reconciliation_rules.py:1062-1066`). | Removed `parsed_adjustments` short-circuit; unit test `test_missing_deduction_components_with_nonzero_deduction_are_blocking`. Commit `ecc23e6`. |
-| F-02 | High | FIXED | Duplicate quality deduction rule lines were persisted/applied twice as adjustment evidence (`_parse_adjustments`, `reconciliation_rules.py:542-640`). | Deduplicate applied rule keys while retaining blocking `duplicate_deduction` discrepancy; regression in `test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice`. Commit `8543b86`. |
-| F-03 | Medium | FIXED | Malformed deduction snapshot fields (`policy_version`, `sequence_no`, UUIDs, lengths, `affects`) passed parsing and caused raw DB check/FK errors (`_parse_adjustments`). | Validate typed fields and emit blocking `quality_receipt_mismatch`; test `test_malformed_deduction_snapshot_fields_are_blocking_not_db_errors`. Commits `9a5f373`, `2733bab`. |
-| F-04 | Medium | FIXED | `receipt_line_mismatch` discrepancy could not persist: 0047 trigger requires a `reconciliation_receipt` row the domain skipped (`reconciliation_rules.py:745-820`). | Include an immutable evidence snapshot for the unmatched posted receipt; test `test_unmatched_receipt_line_is_blocking` asserts snapshot/reason. Commit `819d877`. |
-| F-05 | Medium | FIXED | Settlement list `date_to` compared timestamptz to midnight date, excluding the whole end day (`reconciliation_repositories.py:445-449`). | UTC half-open `[date_from, date_to+1day)` bounds; integration test `test_settlement_preparation_date_filters_include_entire_end_day`. Commit `33dfeb4`. |
-| F-06 | High | FIXED | Settlement-only reader could request any non-approved calculation via `calculation_id` on breakdown (`reconciliation_queries.py:426-433`). | Require explicit calculation to equal `approved_calculation_id`; regression assertions in `test_contract_amendment_stale_blocking_over_receipt_resolution_and_history`. Commit `64cbf54`. |
-| F-07 | Medium | FIXED | Create idempotency-key branch converted duplicate-scope unique races into `idempotency_conflict` (`commands/reconciliations.py:874-885`). | Map integrity failures through `_raise_integrity` when no matching key record; concurrency test `test_concurrent_create_reconciliation_different_keys_duplicate_scope`; follow-up `0dae490` fixes same-key precheck race. Commits `c8828c1`, `0dae490`. |
-| F-08 | High | FIXED | Second reweigh cleared prior reweigh `supersedes_event_id`/`reweigh_reason` (`commands/tickets.py:536-539`). | Preserve prior provenance; regression test `test_reweigh_preserves_prior_reweigh_provenance`. Commit `8b33356`. |
-| F-09 | Medium | FIXED | Registered gate entry with an active ticket accepted identity/reference edits (`commands/gate_entries.py:302-303`). | Lock gate entry whenever any active ticket exists; regression `test_gate_entry_is_locked_once_ticket_exists`. Commit `050a991`. |
-| F-10 | Medium | FIXED | `submit-review` allowed `ready_for_evaluation` without an evaluation (`quality_rules.py:113-119`, `quality_inspections.py:1020`). | Removed READY→PENDING_REVIEW transition and added explicit precondition; tests `test_document_and_inspection_transitions`, `test_submit_review_requires_evaluated_inspection`. Commit `9508ecc`. |
-| F-11 | High | FIXED | Conditional acceptance finalized with only `override_reason` dropped justification, making decision receipt-ineligible (`quality_inspections.py:1192,1205`). | Persist effective override/reason without requiring `is_override`; regression `test_conditional_acceptance_preserves_override_reason_for_receiving`. Commit `8510c19`. |
-| F-12 | Medium | FIXED | Reinspection idempotency digest omitted `specification_id` (`quality_inspections.py:1291-1295`). | Include specification id in digest; regression `test_reinspect_idempotency_key_conflicts_on_specification_change`. Commit `5e6f867`. |
-| F-13 | Medium | FIXED | ORM `uq_quality_inspection_one_active_ticket` predicate still included evaluated/pending_review while migration 0040 excluded them (`quality_models.py:735-736`). | Align ORM predicate with 0040; architecture test `test_quality_inspection_active_index_matches_migration_0040`. Commit `9f7e469`. |
-| F-14 | Medium | FIXED | Canonical/mass validators accepted values ≥ 1,000,000 that overflow `NUMERIC(18,12)` (`weighbridge_rules.py`, `quality_rules.py`, `receipt_rules.py`, `inventory/domain/rules.py`). | Bounded canonical/mass/KG/inventory envelopes to 1,000,000; boundary unit tests in four suites. Commit `bf6529e`. |
-| F-15 | High | FIXED | `.env.example` `replace-with-*` secrets passed provisioning validation (`scripts/provision_ci_roles.py`). | Reject template placeholders in role passwords and owner DB URL; unit regression in `test_provision_ci_roles.py`. Commit `803e407`. |
-| F-16 | Medium | FIXED | Compose app healthcheck used liveness `/healthz`, not DB readiness (`docker-compose.yml:90`). | Use `/readyz`, document both probes; architecture regression in `test_deployment_artifacts.py`. Commit `aa4191e`. |
-| F-17 | Medium | FIXED | `alembic/env.py` omitted P3.2/P3.4/P3.5/inventory model imports; autogenerate metadata incomplete. | Import all model modules; architecture test `test_alembic_env_imports_every_module_model_file`. Commit `8e9d902`. |
-| F-18 | Low | FIXED | Deployment guide misstated bootstrap password source (`docs/guides/deployment.md:75-76`). | Document interactive TTY / `PYRB_BOOTSTRAP_PASSWORD`; test assertion. Commit `9b71f87`. |
+Every row records ID, severity, status, current location, explanation/impact,
+reproduction/verification evidence, fix, and regression test where applicable.
 
-### 5.2 Open / blocked functional and integrity findings
+| ID | Severity | Status | Location | Explanation / impact | Evidence / reproduction | Fix and regression test |
+|---|---|---|---|---|---|---|
+| F-01 | High | FIXED | `backend/src/pyrb/modules/procurement/domain/reconciliation_rules.py:1062-1067` | A snapshot with non-zero deduction but empty deduction lines produced no blocking discrepancy, risking overpayment. | Unit reproduction with empty `deduction_lines` and physical−adjusted > 0. | `ecc23e6`; `test_missing_deduction_components_with_nonzero_deduction_are_blocking`. |
+| F-02 | High | FIXED | `reconciliation_rules.py:624-626,1044-1059` | Duplicate deduction rule keys were applied/persisted twice, double-counting deductions. | Duplicate-line unit fixture. | `8543b86`; `test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice`. |
+| F-03 | Medium | FIXED | `reconciliation_rules.py:527-623` | Malformed snapshot fields reached DB constraints as raw errors instead of blocking discrepancies. | Malformed UUID/version/sequence/affects unit cases. | `9a5f373`, `2733bab`; `test_malformed_deduction_snapshot_fields_are_blocking_not_db_errors`. |
+| F-04 | Medium | FIXED | `reconciliation_rules.py:755-810` | `receipt_line_mismatch` could not persist because 0047 guards require receipt evidence snapshot. | Unmatched receipt-line unit/integration case. | `819d877`; `test_unmatched_receipt_line_is_blocking`. |
+| F-05 | Medium | FIXED | `reconciliation_repositories.py:534-535` | Settlement `date_to` compared timestamp to midnight, excluding the end day. | Date-filter integration case. | `33dfeb4`; `test_settlement_preparation_date_filters_include_entire_end_day`. |
+| F-06 | High | FIXED | `reconciliation_queries.py:431-432` | Settlement-only reader could request arbitrary non-approved calculation snapshot. | Direct query/API check with non-approved calculation id. | `64cbf54`; assertions in `test_contract_amendment_stale_blocking_over_receipt_resolution_and_history`. |
+| F-07 | Medium | FIXED | `commands/reconciliations.py:781` | Create idempotency branch masked duplicate-scope race as idempotency conflict. | Deterministic concurrent create race. | `c8828c1`, `0dae490`; `test_concurrent_create_reconciliation_same_idempotency_key`, `...different_keys_duplicate_scope`. |
+| F-08 | High | FIXED | `commands/tickets.py:537-561` | Second reweigh erased prior reweigh provenance/reason. | Two successive reweighs integration case. | `8b33356`; `test_reweigh_preserves_prior_reweigh_provenance`. |
+| F-09 | Medium | FIXED | `commands/gate_entries.py:311-312` | Gate entry with active ticket accepted identity/reference edits. | Gate edit with active ticket. | `050a991`; `test_gate_entry_is_locked_once_ticket_exists`. |
+| F-10 | Medium | FIXED | `domain/quality_rules.py:113-119`; `commands/quality_inspections.py:997-1033` | `submit-review` allowed `ready_for_evaluation` without evaluation. | State-machine and API workflow reproduction. | `9508ecc`; `test_document_and_inspection_transitions`, `test_submit_review_requires_evaluated_inspection`. |
+| F-11 | High | FIXED | `commands/quality_inspections.py:1188-1218` | Conditional acceptance with only `override_reason` lost justification and became receipt-ineligible. | Finalization then receipt eligibility reproduction. | `8510c19`; `test_conditional_acceptance_preserves_override_reason_for_receiving`. |
+| F-12 | Medium | FIXED | `commands/quality_inspections.py:1287-1362` | Reinspection idempotency digest omitted `specification_id`, allowing key reuse with different spec. | Same-key different-spec request. | `5e6f867`; `test_reinspect_idempotency_key_conflicts_on_specification_change`. |
+| F-13 | Medium | FIXED | `infrastructure/quality_models.py:751-755` | ORM active-inspection index predicate drifted from migration 0040. | Metadata vs migration comparison. | `9f7e469`; `test_quality_inspection_active_index_matches_migration_0040`. |
+| F-14 | Medium | FIXED | `weighbridge_rules.py:190-220`; `quality_rules.py:277,536`; `receipt_rules.py:88,124`; `inventory/domain/rules.py:38` | Canonical/mass validators accepted values ≥ 1,000,000 overflowing `NUMERIC(18,12)`. | Boundary calculations around 1,000,000 in four domains. | `bf6529e`; boundary unit tests in weighbridge/quality/receipt/inventory suites. |
+| F-15 | High | FIXED | `scripts/provision_ci_roles.py:28,242-279` | `.env.example` placeholder passwords passed provisioning validation. | Role-password validation with template values and DB URL. | `803e407`; `test_template_placeholder_passwords_and_database_url_are_rejected`. |
+| F-16 | Medium | FIXED | `docker-compose.yml:90-95` | App healthcheck used `/healthz` liveness instead of `/readyz` DB readiness. | Static Compose/CI validation and deployment test. | `aa4191e`; `test_deployment_artifacts.py`; Compose healthcheck pinned. |
+| F-17 | Medium | FIXED | `backend/alembic/env.py:16-41` | Alembic metadata omitted P3.2/P3.4/P3.5/inventory model imports. | AST metadata import comparison. | `8e9d902`; `test_alembic_env_imports_every_module_model_file`. |
+| F-18 | Low | FIXED | `docs/guides/deployment.md:74-79` | Deployment guide misstated bootstrap password source. | Documentation contract check. | `9b71f87`; architecture test assertion. |
+| F-20 | High | FIXED | `backend/alembic/versions/0049_procurement_weighbridge_immutability_guards.py` | `weighment_event` and finalized `weighbridge_ticket` were mutable by runtime role. | Runtime-role SQL update/delete probes with exact SQLSTATE assertions. | `1640ec2`, test alignment `c3298ef`; `test_runtime_role_cannot_mutate_weighment_history_or_finalized_ticket`, plus integration guard probes. |
+| F-21 | High | FIXED | `backend/alembic/versions/0051_procurement_branch_reference_fks.py` | Branch-scoped gate/inspection/receipt/inventory references lacked composite org+branch FKs. | Cross-branch FK rejection test and populated migration/schema parity in CI. | `9651a57`; ORM parity and FK/guard assertions in `test_db_guards_block_cross_reconciliation_approval_and_resolved_insert`, `test_database_immutability_and_constraint_guards`. |
+| F-22 | Medium | FIXED | `commands/quality_inspections.py:786-800`; `commands/quality_common.py:484,568` | Evaluation lacked documented `FOR SHARE` locks on active spec/policy, allowing retirement race. | Lock-wait concurrency test with retirement blocker. | `7709da3`; `test_evaluation_takes_shared_locks_on_active_spec_and_policy`. |
+| F-23 | Medium | FIXED | `application/reconciliation_queries.py:605,998`; `infrastructure/reconciliation_repositories.py:534` | Silent 100k/10k/200 caps distorted summaries/supersession and supplier drilldown was N+1. | Inserted 10,005 discrepancies and verified complete aggregate; batch query inspection. | `71ef627`, `40c4964`; `test_reconciliation_audit_summary_is_not_capped_at_10000_discrepancies`. |
+| F-24 | Medium | FIXED | `backend/alembic/versions/0050_procurement_reconciliation_guard_fixes.py` | Direct SQL could approve cross-reconciliation calculation and insert resolved upstream discrepancy. | Runtime-role DB guard test with both invalid writes. | `1f263af`, `4b5f2ee`; `test_db_guards_block_cross_reconciliation_approval_and_resolved_insert`. |
+| F-25 | Medium | FIXED | `application/reconciliation_queries.py:665` | Contract summary ignored posted P3.4 deliveries not yet reconciled. | Integration case posting receipt before creating reconciliation. | `9256797`; `test_contract_summary_includes_posted_receipts_before_reconciliation`. |
+| F-26 | Medium | FIXED | `commands/contracts.py:180`; `purchase_orders.py:332`; `gate_entries.py:173-196`; `tickets.py:220-235`; `quality_inspections.py:252-282` | Create idempotency lookup after external validation and unnormalized digest inputs. | Retry-after-validation and normalization integration tests across modules. | `6e68764`; contract/PO/weighbridge/quality integration retry tests. |
+| F-27 | Medium | FIXED | `backend/alembic/versions/0052_procurement_backfill_discrepancy_value_kind.py`; `0048_procurement_remove_currency_mismatch_category.py`; `docs/guides/backup-recovery.md:117-142` | 0047 defaulted existing numeric rows to text; 0048 had no pre-existing `currency_mismatch` handling. | Populated 0051→0052 backfill test and populated 0047 preflight/atomic-failure test; app path never generated category. | `3073af6`, `5d23db7`; `test_populated_0051_upgrade_to_0052_backfills_numeric_value_kind`, `test_populated_0047_currency_mismatch_preflight_blocks_0048`. |
+| F-28 | Medium | FIXED | `backend/alembic/versions/0042_procurement_receipt_gate_uniqueness.py`; `docs/guides/backup-recovery.md:101-142,153` | Populated 0042 duplicate gate receipts and populated downgrade failures lacked preflight/recovery procedure. | Runbook preflight queries; populated 0035 downgrade failure test proves atomic rollback; historical migrations unchanged by policy. | `0cbc9c0`, `5d23db7`; `test_populated_0035_downgrade_to_0034_fails_atomically_with_expired_job`; production recovery is backup restore. |
+| F-29 | Low/Medium | FIXED | `backend/tests/concurrency/test_retention_*.py`, `test_fiscal_concurrency.py`; `tests/integration/procurement/test_*.py`; `tests/unit/iam/test_permission_registry.py`; `.github/workflows/ci.yml` | Conditional D10 races, privileged-only probes, sleep-based fiscal sync, substring-only D11 artifacts, registry/head metadata gaps. | Final CI proves strengthened assertions, runtime SQLSTATE probes, derived head, equality registry check, lock-wait polling, and Compose/Dockerfile/Caddy validation. | `265c3f3`, `3ebeab4`, `7d09746`, `3073af6`, `5d23db7`; retention race tests, `test_locked_date_validation_serializes_with_close`, `test_permission_registry`, deployment artifact tests. |
+| F-35 | Low | FIXED | `docs/project/{STATUS.md,PHASE3-GATES.md,PHASE2-DECISIONS.md}`; `docs/adr/ADR-029...`; `scripts/verify_ci_evidence.py:28-56` | D10/D12 wording drift, stale CI snapshot, and evidence verifier omitted Phase 3 procurement suites. | Docs consistency test; evidence verifier parsed 1305 testcases and confirmed required P2/P3 suites. Pre-existing local `.gate-logs` edits remain untouched/uncommitted. | `3659721`, `f632706`; `test_d12_gate_status_is_consistent_across_documents`; canonical evidence in `REMEDIATION.md` and this commit. |
 
-| ID | Severity | Status | Finding and location | Required action |
-|---|---|---|---|---|
-| F-19 | High | BLOCKED | D12/ADR-029 status contradiction and deferred branch grants: `STATUS.md:53` says CLOSED; `PHASE3-GATES.md:27` says OPEN; `PHASE2-DECISIONS.md:33` says OPEN; `ADR-029` line 3 is Proposed; procurement/inventory commands use org-scoped capabilities only. | Owner must approve/record ADR-029 disposition and decide whether procurement/inventory branch-scoped grants are required before production; do not self-approve the gate. |
-| F-20 | High | OPEN | P3.2 `weighment_event` and finalized `weighbridge_ticket` results lack DB immutability triggers; runtime role has UPDATE. Files: migration 0037, `provision_ci_roles.py` runtime grants. | Add DB trigger/migration + runtime-role tests; do not rely only on handlers. |
-| F-21 | High | OPEN | Branch-scoped references on `gate_entry`, `quality_inspection`, `purchase_receipt`, inventory movement/balance lack composite organization+branch FKs (migrations 0037/0038/0041). | Add composite unique keys/FKs via forward migration with populated-upgrade tests. |
-| F-22 | Medium | OPEN | Quality evaluation loads specification/policies without documented `FOR SHARE` locks (`quality_inspections.py:_validate_spec_for_evaluation`, `quality_common.py:500,571`); retirement can race evaluation. | Use existing `get_for_share`/`get_many_for_share` lock helpers in evaluation path; add deterministic concurrency test. |
-| F-23 | Medium | OPEN | Silent caps distort reporting/supersession: `_SUMMARY_LIMIT=100000`, 10k discrepancy caps, 200 preparation cap, N+1 supplier drilldown queries (`reconciliation_queries.py`, `commands/reconciliations.py`). | Paginate/aggregate completely or expose explicit truncation metadata; remove 10k supersession cap. |
-| F-24 | Medium | OPEN | Direct SQL can approve a reconciliation referencing another reconciliation's calculation; 0046 guard only fires on UPDATE status, so direct INSERT of resolved upstream discrepancy is accepted (`reconciliation_guard` 0044, trigger 0046). | Forward migration with ownership check and INSERT/UPDATE guard + runtime-role DB tests. |
-| F-25 | Medium | OPEN | Contract reconciliation summary reads only reconciliation snapshots, not posted unreconciled receipts (`reconciliation_queries.py:610-830`). | Aggregate posted P3.4 deliveries for undrawn/draft contract scopes without double counting; regression test. |
-| F-26 | Medium | OPEN | Contract/PO/gate create idempotency lookup occurs after external validation; several digests hash unnormalized raw fields (`contracts.py:152-189`, `purchase_orders.py:307-351`, `gate_entries.py:164-206`, `tickets.py:739`, quality handlers). | Look up key before mutable external validation; hash normalized payload values; add retry regression tests. |
-| F-27 | Medium | OPEN | Migration 0047 defaults pre-existing numeric discrepancies to `value_kind='text'` without backfill; 0048 removes `currency_mismatch` without handling a pre-existing row (`0047`, `0048`). | Forward migration/backfill or documented populating-upgrade recovery; add populated migration tests. App path never emitted `currency_mismatch`. |
-| F-28 | Medium | OPEN | Migration 0042 unique gate-receipt index fails on populated 0041 duplicates; populated downgrades of 0035/0036–0044/0037/0038/0041 fail on expired jobs, issued document sequence types, or role-referenced permissions. | Document/add upgrade preflight and repair; production rollback is restore-from-backup, not downgrade. Add populated fixtures. |
-| F-29 | Low/Medium | OPEN | Test-quality gaps: conditional D10 race assertions; privileged role used for trigger probes; substring-only D11 artifact tests; frozen-seed list omits 0033; permission registry check not equality; hardcoded head `0048` in D10 test; sleep-based fiscal concurrency test. | Strengthen assertions/runtime-role probes and metadata checks; keep no skipped mandatory tests. |
-| F-34 | Medium | BLOCKED | Unverified security/config concerns: `pyrb_report` table grants include raw `mdm.import_row` payload and party contact/address; `ALTER DEFAULT PRIVILEGES` grants future tables; runtime image installs dev lockfile packages. | Separate authorized security review and owner policy decision; do not silently redesign security controls in this functional closeout. |
-| F-35 | Low | OPEN | Documentation/evidence drift: D10 "only payload bytes" wording vs row status mutation; owner-review/acceptance status differs across docs; stale `.gate-logs/ci-evidence.json` and `verify_ci_evidence.py` required-suites list; `STATUS.md` CI snapshot predates audit. | Reconcile project docs and evidence tooling after owner decisions; final audit evidence is in `REMEDIATION.md`. |
+### 5.2 Blocked findings (owner / infrastructure / separate security review)
+
+| ID | Severity | Status | Location | Explanation / impact | Evidence / reproduction | Required action |
+|---|---|---|---|---|---|---|
+| F-19 | High | BLOCKED | `docs/project/STATUS.md:58`; `docs/project/PHASE3-GATES.md:5-30`; `docs/project/PHASE2-DECISIONS.md:33`; `docs/adr/ADR-029-branch-authorization-implementation.md:3` | Branch-level authorization remainders: ADR-029 is Proposed and procurement/inventory branch-scoped grants are deferred; docs contradiction was resolved (`3659721`), but owner acceptance is absent. | `test_d12_gate_status_is_consistent_across_documents`; source review confirms org-scoped procurement grants. | Owner must approve/record ADR-029 disposition and whether branch-scoped grants are required before production; do not self-approve. Impact: production authorization gate unresolved. |
+| F-30 | Medium | BLOCKED | `docs/guides/deployment.md:101-116`; `docker-compose.yml` worker has no scheduler | D10/D1 retention has a verified CLI and documented daily cron, but no deployed scheduler; abandoned uploads can accumulate if cron is absent. | Deployment guide and Compose source review; D10 policy/implementation tests pass. | Operations/infrastructure owner must install and verify scheduled job (or explicitly accept residual risk). |
+| F-31 | High | BLOCKED | `docs/guides/backup-recovery.md:1-160` (status line 153); `docs/guides/deployment.md:87-100` | Runbook and pre-migration backup step are now present, but restore drill has not been executed; backup restorability is unproven. | Runbook contains `pg_dump`/`pg_restore`, RPO/RTO, preflight, failed-migration recovery, and **NOT YET REHEARSED**. | Infrastructure/operations owner must perform and record a scratch restore drill and confirm measured RPO/RTO before production acceptance. |
+| F-32 | Medium | BLOCKED | `docker-compose.yml:16,23`; `docs/guides/deployment.md:118-138` | Compose now preloads/creates `pg_stat_statements` and docs define checks, but external uptime/error/disk/backup alerting is not provisioned or verified. | Compose config validated in CI; deployment guide states external alerting prerequisite. | Deployment owner must provision alerting/uptime monitoring and record production observability evidence. |
+| F-33 | Blocking | BLOCKED | `deploy/Caddyfile`; `docs/guides/deployment.md:143-180`; `scripts/verify_ingress_limit.py` | D11 live HTTPS ingress verification has not run against a deployed public endpoint; full-stack behavior, DNS/ACME, firewall, and non-loopback 413 are unverified. | CI validates Compose config, Dockerfile build, and Caddyfile only; no exit-0 `INGRESS_VERIFIED` operator output exists. | Deploy stack and run `python scripts/verify_ingress_limit.py --base-url https://<real-domain>` to exit 0; record URL, commit, config, full output, and private-port-8000 confirmation. |
+| F-34 | Medium | BLOCKED | `scripts/provision_ci_roles.py:72-145,355-364`; `Dockerfile:23-31` | Reporting role has grants to raw payload/PII tables and default future-table privileges; runtime image installs full dev lockfile dependencies. | Source grants/privilege-map inspection; not altered without policy authorization. | Separate authorized security review and owner policy decision; impact is least-privilege/security configuration risk, not functional accounting correctness. |
 
 ## 6. Domain calculation verification
 
@@ -153,48 +183,56 @@ filing/remittance, new accounting modules, and all Phase 4 implementation.
 - **Compatibility/immutability:** contract/PO/unit snapshots survive later
   contract amendments; non-mass or tampered snapshots fail closed with 422;
   source fingerprint changes force recalculation and stale approval fails with
-  `procurement.reconciliation_stale`.
+  `procurement.reconciliation_stale`. Historical calculation/receipt/quality
+  rows are DB-immutable and protected by runtime-role tests.
 - **Storage envelope:** canonical mass, receipt KG, inventory quantity, and
-  quality fixed/tare mass now reject values ≥ 1,000,000 before DB overflow
-  (F-14).
-- **Determinism:** repeated calculation yields identical lines,
-  discrepancies, amounts, and SHA-256 source fingerprint.
+  quality fixed/tare mass reject values ≥ 1,000,000 before DB overflow (F-14).
+- **Determinism:** repeated calculation yields identical lines, discrepancies,
+  amounts, and SHA-256 source fingerprint.
 
 ## 7. Accounting scenario results
 
-Expected values below are independent hand calculations; test names are
-existing regression tests (all unit tests executed locally; integration tests
-are CI-authoritative).
+Expected values below are independent hand calculations; test names are existing
+regression tests. Final execution evidence is CI run `52126102930` on `7d09746`
+(real PostgreSQL 17, least-privilege runtime role).
 
-| Scenario | Input facts / rule | Independent expected outcome | Actual / test evidence | Status |
-|---|---|---|---|---|
-| 1. Ordinary procurement | Finalized 18,000 loaded / 8,000 empty ticket = 10,000 kg; moisture 17 vs ref 14; PKR 100/kg PO line; 3% deduction = 300 kg. | Physical 10,000; commercial 9,700; gross 1,000,000.00; adjustment 30,000.00; payable 970,000.00; inventory 10,000; no discrepancies. | `test_reconciliation_happy_path_approval_settlement_and_supplier_summary`; DB inventory assertion. | PASS (CI-targeted) |
-| 2. Moisture adjustment | `test_scenario_b_direct_percentage_point_deduction` / integration moisture 17→18%; direct percentage-point policy. | 3% of 10,000 = 300 kg; adjusted 9,700; payable 970,000.00; deduction row exactly once. | `test_scenario_b_direct_percentage_point_deduction`, happy path, `test_maund_unit_conversion_precision_and_zero_deduction_snapshot`. | PASS |
-| 3. Quality deductions | Two independent policies: MOISTA (18 vs 14 = 400 kg) + MOISTB (2 vs 1 = 100 kg), 10,000 kg./ | Total deduction 500 kg; commercial 9,500; payable 950,000.00; two adjustment rows; inventory 10,000. | `test_multiple_quality_deduction_components_are_consumed_once`; unit Scenarios A–D. | PASS |
-| 4. Conflicting evidence | PO price 105 vs contract 100; or reinspection supersedes quality decision after calculation. | Blocking discrepancy; approval 409 stale/unresolved; upstream resolution returns 409 `discrepancy_requires_upstream_correction`; history preserved. | `test_price_mismatch_blocking_correction_recalculation_and_snapshot_preservation`, `test_source_evidence_invalid_after_quality_reinspection_blocks_approval`. | PASS |
-| 5. Multiple receipts | Two posted receipts 10,000 kg (9,700 commercial) + 5,000 kg (4,900 commercial) against 25,000 kg PO; under-receipt warning. | Received 15,000; commercial 14,600; payable 1,460,000.00; outstanding 10,000; one warning discrepancy; two receipt snapshots, no double count. | `test_multiple_partial_deliveries_under_receipt_warning_and_summary`; unit `test_multiple_partial_deliveries_aggregate_without_double_counting`. | PASS |
-| 6. Decimal/rounding boundaries | 300 maund × 37.32417216; 10,000 kg at PKR 4,500/maund; half-even 0.005→0.00, 0.015→0.02; values at 1,000,000 envelope. | Payable 1,205,653.00; contracted 11,197.251648 kg; outstanding 1,197.251648; values ≥ 1,000,000 rejected. | `test_maund_unit_conversion_precision_and_zero_deduction_snapshot`, `test_compute_payable_amount_zero_quantity_and_half_even`, F-14 boundary tests. | PASS |
-| 7. Cancellation/supersession | Approved reconciliation/preparation; supersede creates new draft; contract amended later; cancel prep with reason, then prepare new. | Old approved calculation and preparation remain immutable; old reconciliation superseded; old prep untouched until explicit cancel; new scope prep blocked while old active; new prep differs. | `test_supersession_preserves_settlement_and_blocks_duplicate_scope_obligation`, `test_contract_edit_after_approval_preserves_snapshot_and_settlement`. | PASS |
-| 8. Settlement preparation | Approved 970,000.00 reconciliation; prepare with notes and idempotency key. | Prepared record status `prepared` (never `paid`), amounts/supplier/branch/currency/snapshot match approved calc; same key/payload same id; different payload 409; duplicate active 409; audit `payment_executed=false`. | `test_reconciliation_happy_path_approval_settlement_and_supplier_summary`, `test_prepare_unapproved_errors`. | PASS |
-| 9. Invalid/incomplete inputs | Missing report/evidence, invalid unit factor, negative/zero quantities, malformed snapshot, unsupported adjustments, mismatched supplier/product/inventory/currency, unapproved prepare. | Reject at correct boundary with 422/409; no payable manufactured; blocking discrepancies for source mismatch; F-01/F-03 fail closed. | `test_reconciliation_rules.py` invalid/mismatch tests, `test_non_mass_or_tampered_unit_conversion_fails_closed`, `test_calculate_without_posted_receipts_and_prepare_unapproved_errors`, `test_authorization_tenant_isolation_and_spoofing`. | PASS |
-| 10. Concurrent operations | Barrier-started real-PostgreSQL races for calculation, reversal, quality supersession, amendment, resolution, approval, settlement, create. | One deterministic outcome per invariant; identical retries return same row; competing keys return duplicate errors; no deadlocks. | `backend/tests/concurrency/test_procurement_reconciliation_concurrency.py` (including new different-key race), quality/receipt/weighbridge concurrency suites; CI evidence in `REMEDIATION.md`. | PASS (CI-authoritative; final run pending) |
+| Scenario | Input facts / rule | Independent expected outcome | Actual application result | Database state after execution | Test evidence | Status |
+|---|---|---|---|---|---|---|
+| 1. Ordinary procurement | Finalized 18,000 loaded / 8,000 empty ticket = 10,000 kg; moisture 17 vs ref 14; PKR 100/kg PO line; 3% deduction = 300 kg. | Physical 10,000; commercial 9,700; gross 1,000,000.00; adjustment 30,000.00; payable 970,000.00; inventory 10,000; no blocking discrepancy. | Reconciliation calculated/approved; settlement prepared with matching snapshot; supplier summary shows prepared amount and actual-payment `not_implemented`. | Posted receipt 10,000 kg, one inventory lot/movement/balance 10,000 kg; approved calculation snapshot 970,000; prepared settlement record; no payment row/status. | `test_reconciliation_happy_path_approval_settlement_and_supplier_summary` | PASS |
+| 2. Moisture adjustment | Moisture 17 vs 14 direct percentage-point policy on 10,000 kg physical. | 3% of 10,000 = 300 kg; adjusted 9,700; payable 970,000.00; deduction row applied once. | Unit/direct policy and integration happy path produce one 300 kg deduction line and adjusted quantity 9,700. | Receipt quality snapshot adjusted 9,700; reconciliation adjustment row 300 kg; inventory balance remains 10,000. | `test_scenario_b_direct_percentage_point_deduction`, happy path | PASS |
+| 3. Quality deductions | Two independent policies: MOISTA (18 vs 14 = 400 kg) + MOISTB (2 vs 1 = 100 kg) on 10,000 kg. | Total deduction 500 kg; commercial 9,500; payable 950,000.00; two adjustment rows; inventory 10,000. | Both policy lines computed separately and combined; calculation and approval succeed with no duplicate application. | Two adjustment snapshot rows (400 + 100 kg); inventory movement/balance unchanged at 10,000 kg; approved payable reflects 9,500 kg. | `test_multiple_quality_deduction_components_are_consumed_once`; unit Scenarios A–D | PASS |
+| 4. Conflicting evidence | PO price 105 vs contract 100; or reinspection supersedes quality decision after calculation. | Blocking discrepancy; approval rejected as stale/unresolved; upstream resolution returns 409 `discrepancy_requires_upstream_correction`; history preserved. | Calculation records blocking discrepancy; approval/recalculation behavior follows stale/upstream-correction rules; prior calculation snapshot retained. | Open blocking discrepancy row; reconciliation not approved while blocked; historical calculation/quality decision rows remain readable; superseded evidence preserved. | `test_price_mismatch_blocking_correction_recalculation_and_snapshot_preservation`, `test_source_evidence_invalid_after_quality_reinspection_blocks_approval` | PASS |
+| 5. Multiple receipts | Two posted receipts 10,000 kg (9,700 commercial) + 5,000 kg (4,900 commercial) against 25,000 kg PO. | Received 15,000; commercial 14,600; payable 1,460,000.00; outstanding 10,000; one warning discrepancy; two snapshots, no double count. | Both receipts aggregated once; under-receipt warning visible; summary quantities/amounts match. | Two posted receipt rows and two reconciliation receipt snapshots; inventory 15,000 kg total; one open warning discrepancy; no blocking discrepancy. | `test_multiple_partial_deliveries_under_receipt_warning_and_summary`; unit aggregation test | PASS |
+| 6. Decimal/rounding boundaries | 300 maund × 37.32417216 kg/maund; PKR 4,500/maund; half-even 0.005→0.00, 0.015→0.02; values at 1,000,000 envelope. | Payable 1,205,653.00; contracted 11,197.251648 kg; outstanding 1,197.251648; values ≥ 1,000,000 rejected. | Exact Decimal conversion/rounding matches independent values; boundary inputs rejected with validation errors. | Calculation line stores canonical 11,197.251648 and payable 1,205,653.00; invalid mass never reaches persistence. | `test_maund_unit_conversion_precision_and_zero_deduction_snapshot`, rounding unit tests, F-14 boundary tests | PASS |
+| 7. Cancellation/supersession | Approved reconciliation/preparation; supersede creates new draft; contract amended later; cancel prep with reason, then prepare new. | Old approved calculation/preparation immutable; old reconciliation superseded; old prep untouched until explicit cancel; new scope prep blocked while old active; new prep differs. | Supersession creates linked draft; old snapshot preserved; cancel requires reason; new preparation allowed only after old cancellation. | Old reconciliation status superseded, old expected keys preserved; old settlement cancelled with reason and historical row; new draft/preparation rows separate. | `test_supersession_preserves_settlement_and_blocks_duplicate_scope_obligation`, `test_contract_edit_after_approval_preserves_snapshot_and_settlement` | PASS |
+| 8. Settlement preparation | Approved 970,000.00 reconciliation; prepare with notes/idempotency key. | Prepared status only (never `paid`), amounts/supplier/branch/currency/snapshot match approved calc; same key/payload same id; different payload 409; duplicate active 409; audit `payment_executed=false`. | Prepare returns prepared obligation with idempotent replay and conflict behavior; no payment execution state exists. | Settlement row status `prepared`, matching gross/adjustment/payable, linked approval/calculation; audit event records preparation with `payment_executed=false`; no payment table/row. | `test_reconciliation_happy_path_approval_settlement_and_supplier_summary`, `test_prepare_unapproved_errors` | PASS |
+| 9. Invalid/incomplete inputs | Missing evidence, invalid unit factor, negative/zero quantities, malformed snapshot, unsupported adjustments, mismatched supplier/product/inventory/currency, unapproved prepare. | Reject at correct boundary (422/409); no payable manufactured; blocking discrepancies for source mismatch. | Validation and blocking-discrepancy paths fail closed; prepare on unapproved rejected; unsupported/tampered conversions rejected. | No invalid calculation/approval/settlement rows committed; blocking discrepancy rows persisted where required; immutable source history unchanged. | Unit invalid/mismatch tests, `test_non_mass_or_tampered_unit_conversion_fails_closed`, invalid input integration tests | PASS |
+| 10. Concurrent operations | Barrier-started PostgreSQL races: calculation, reversal, quality supersession, amendment, resolution, approval, settlement, create, evaluation locks. | One deterministic outcome per invariant; identical retries return same row; competing keys return duplicate errors; no deadlocks. | All concurrency suites pass on both Python versions with 111 tests; lock-wait probes prove evaluation holds share locks and serialization. | Exactly one current calculation/approval/settlement/audit outcome per invariant; no partial/losing rows committed; lock waits observed via `pg_stat_activity`. | `backend/tests/concurrency/test_procurement_*`, `test_evaluation_takes_shared_locks_on_active_spec_and_policy`, CI run `52126102930` | PASS |
 
 ## 8. Database integrity findings
 
-- **Verified enforced:** composite org/branch FKs on P3.5 tables and most P3.2–
-  P3.4 child references; immutability triggers on calculations/lines/receipts/
-  adjustments and lifecycle guards on reconciliation/discrepancy/settlement;
-  cross-table 0047 scope guards; unique live/approved reconciliation indexes;
-  one active preparation per reconciliation/calculation; P3.3 quality integrity
-  triggers from 0039; P3.4 gate/branch/owner guards from 0042–0043.
-- **Open integrity gaps:** F-20 (P3.2 measurement/finalized-ticket history
-  mutable by runtime role), F-21 (missing composite branch FKs on several
-  branch-scoped references), F-24 (approved calculation ownership and 0046
-  direct-insert bypass), F-27/F-28 (populated migration edge cases), and F-29
-  (runtime-role proof uses owner for several trigger probes).
+- **Verified enforced:** composite org/branch FKs and unique keys on P3.1–P3.5
+  tables including migration 0051; P3.2 `weighment_event` append-only and
+  finalized-ticket immutability triggers (0049); P3.5 approval/discrepancy
+  guards (0050); cross-table reconciliation scope guards (0047); immutable
+  calculation/line/receipt/adjustment/discrepancy snapshots; unique live/
+  approved scope rules; settlement-to-approved snapshot consistency; P3.3
+  quality integrity triggers; P3.4 gate/destination/branch/owner-custody
+  guards.
+- **Runtime-role proof:** integration probes execute invalid updates/deletes/
+  inserts through both privileged setup roles and the least-privilege runtime
+  role, asserting exact SQLSTATE (`23514` trigger/check, `23505` unique,
+  `42501` missing grant). No runtime-behavior test relies only on an owner role.
+- **Fixed integrity gaps:** F-20, F-21, F-24 closed by forward migrations and
+  runtime-role tests. F-27 numeric discrepancy backfill and fail-safe
+  currency-category preflight are tested on populated databases.
 - **Immutability:** historical calculation snapshots, lines, receipt evidence,
-  adjustments, and prior settlements survive recalculation/amendment/
-  supersession; cancellation preserves records; no payment state exists.
+  adjustments, measurement history, quality evidence, and prior settlements
+  survive recalculation/amendment/supersession/cancellation; no payment state
+  exists.
+- **Migration edge policy:** F-28 documents preflight checks and backup-restore
+  recovery; populated downgrade tests prove atomic failure rather than silent
+  corruption. Production recovery does not use destructive downgrade.
 
 ## 9. Transaction and concurrency results
 
@@ -203,125 +241,133 @@ are CI-authoritative).
   calculation/approval/settlement/receipt/quality and verify no partial state.
 - Lock order matches P3.4/P3.5 docs: reconciliation → receipts sorted by id →
   gate → ticket → inspection → decision → PO → contract allocation advisory →
-  contract → inventory balance; settlement adds scope advisory lock.
-- Concurrency proofs use real PostgreSQL and deterministic barriers/lock-wait
-  probes, not sleeps; they cover duplicate active scope, concurrent calculation,
-  reversal/quality supersession/contract amendment vs calculation, discrepancy
-  resolution, approval, settlement key races, and duplicate create races.
-- Open concurrency defect: F-22 evaluation vs spec/policy retirement lacks the
-  documented `FOR SHARE` locking, so an evaluation can commit against a policy
-  retired concurrently. This is a confirmed code gap; a concurrency regression
-  is still required with the fix.
-- Discrepancy `receipt_line_mismatch` persistence now has an evidence snapshot
-  (F-04); duplicate deduction evidence is flagged and applied once (F-02).
+  contract → inventory balance; settlement adds scope advisory lock. Quality
+  evaluation acquires `FOR SHARE` on active specification/policies before
+  reading them (F-22).
+- Concurrency proofs use real PostgreSQL, barriers, and observable lock-wait
+  probes (`pg_stat_activity` polling; no fixed synchronization sleeps). Final
+  CI executed 111 concurrency tests; F-22 regression proved evaluation waits on
+  active spec/policy share locks while retirement holds exclusive locks.
+- Idempotency under races: same-key create retries return the same record or
+  conflict correctly; different-key duplicate scope maps to
+  `procurement.reconciliation_duplicate` (F-07); same-key concurrency across
+  contract/PO/gate/ticket/quality creation is covered.
 
 ## 10. Test-quality assessment
 
 **Strengths:** mandatory marker-union gate rejects skipped/xfailed suites;
-real PostgreSQL is used for integration/concurrency/migrations; domain tests
-use independent expected values; many boundary/rollback/authz/tenant tests exist;
-fixtures fail loudly if PostgreSQL is missing; concurrency tests use barriers
-and lock checks.
+real PostgreSQL integration/concurrency/migrations/least-privilege tests;
+independent hand-calculated expected values; boundary/rollback/authz/tenant
+coverage; runtime-role SQLSTATE probes; deployment artifact configuration is
+validated by Compose/Dockerfile/Caddy tools in CI.
 
-**Weaknesses (F-29):**
-- D10 retention concurrency tests contain conditional assertions that can pass
-  if neither side mutates; add explicit outcome assertions.
-- Several DB trigger/constraint tests use `privileged_engine` (owner) rather
-  than the runtime role for probes; PROMPT §4 requires runtime-role proof where
-  runtime behavior is being tested.
-- D11 artifact tests assert substrings in Compose/Caddyfile/Dockerfile; no
-  Docker/Compose/Caddy executable validation runs in CI.
-- `test_migration_history.py` frozen-seed list omits 0033; permission registry
-  test only asserts registry ⊆ seeded.
-- D10 migration tests hardcode head `0048`; future migration updates require
-  changing tests instead of deriving head.
-- One Phase 1 fiscal concurrency test uses `time.sleep(0.5)`.
-- New regression tests added by this audit are targeted; DB/CI execution is
-  still required for integration/concurrency additions.
+**Resolved weaknesses (F-29/F-35):**
+- D10 retention races now assert explicit outcomes (purged counts, job status,
+  audit count) and fail if neither side mutates.
+- Fiscal concurrency lock test now polls an observable lock wait instead of
+  `time.sleep(0.5)` synchronization.
+- Permission registry test asserts equality between registered and seeded
+  capabilities; frozen-seed migration list includes 0033; migration head tests
+  derive the current head rather than hardcoding `0048`.
+- Runtime-role probes added across P3.2/P3.3/P3.4/P3.5 guard tests; privileged
+  probes retained only to verify trigger/constraint semantics where the runtime
+  role has no grant.
+- CI validates `docker compose --env-file .env.example config --quiet`, builds
+  the Dockerfile image, and runs `caddy validate`; static Python tests also
+  check required env keys, Compose topology, Caddy body-limit/header directives,
+  and brace balance.
+- Evidence verifier requires Phase 3 procurement suites and confirmed all 27
+  required suites in 1305 JUnit testcases; marker-union gate executed 1305/1305
+  with 0 skipped/xfailed.
+- New regression tests are narrow; the only remaining unverified area is live
+  production infrastructure (D11/backup/monitoring), not local test coverage.
 
 ## 11. Migration verification
 
-- **Linear history:** single chain `0001`→`0048`; architecture tests check
+- **Linear history:** single chain `0001`→`0052`; architecture tests check
   unique revisions, linear reachability, frozen literals, and shape rules.
 - **CI migration proof:** fresh database `upgrade head` → `downgrade base` →
   `upgrade head`; mid-revision `0010`→head; populated legacy `0010` fixture
-  with multiple users/org/branch/warehouse/roles/grants/membership/audit/lock
-  state upgraded to head preserving data; populated 0032 branch migration and
+  with users/org/branch/warehouse/roles/grants/membership/audit/lock state
+  upgraded to head preserving data; populated 0032 branch migration and
   populated 0034→head D10 migration tests; ORM constraint/index name parity and
   OpenAPI export.
-- **Findings:** F-17 fixed Alembic metadata imports; F-27/F-28 document
-  populated upgrade/downgrade gaps: 0042 duplicate gate receipts, 0047
-  `value_kind` default/backfill for pre-existing numeric rows, 0048 existing
-  `currency_mismatch` row, and populated downgrade failures for expired jobs,
-  issued document sequence types, and role-referenced permissions.
-- **Operational recovery:** project policy says data migrations are generally
-  irreversible; production recovery is backup/restore + transactional DDL, not
-  downgrade. The missing backup runbook/rehearsal (F-31) therefore blocks
-  production recovery claims. Passing migration tests are not proof that a
-  production backup can be restored.
+- **New populated migration tests:** `test_populated_0051_upgrade_to_0052_backfills_numeric_value_kind`
+  proves numeric `value_kind` backfill; `test_populated_0047_currency_mismatch_preflight_blocks_0048`
+  proves documented preflight detection and atomic failure on unsupported
+  rows; `test_populated_0035_downgrade_to_0034_fails_atomically_with_expired_job`
+  proves populated downgrade refusal preserves version/data.
+- **0042/0048 preflight:** `docs/guides/backup-recovery.md:117-142` gives exact
+  read-only duplicate active-receipt and `currency_mismatch` queries and
+  operator escalation/repair procedure; automatic destructive data repair was
+  not invented, and historical migrations were not modified.
+- **Operational recovery:** migration DDL is transactional; failed migration
+  recovery is stop writes → preserve evidence → restore verified pre-migration
+  backup → retry/rollback image. Runbook is present; rehearsal remains blocked
+  (F-31). Passing migration tests are not proof a production backup restores.
 
 ## 12. Production operations assessment
 
-- **Environment/config:** `.env.example` placeholders now rejected by
-  provisioning (F-15); production guards enforce non-debug, docs disabled,
-  JSON logs, secure cookies, no SQL echo. Runtime image installs full dev
-  lockfile (F-34 unverified security/ops concern).
+- **Environment/config:** `.env.example` placeholders rejected by provisioning
+  (F-15); production guards enforce non-debug, docs disabled, JSON logs, secure
+  cookies, no SQL echo. Runtime image installs full dev lockfile (F-34
+  unverified security/ops concern).
 - **Database/pooling:** SQLAlchemy sync engine, READ COMMITTED, pool_pre_ping,
   statement/idle timeouts, configurable pool sizing; D4 sizing guidance exists.
 - **Health checks:** `/healthz` liveness (no DB) and `/readyz` DB readiness;
-  Compose app healthcheck fixed to `/readyz` (F-16). Caddy depends on app
-  healthy.
+  Compose app healthcheck uses `/readyz` (F-16); Caddy depends on app healthy.
 - **Logging/error visibility:** structured JSON logs with correlation/scrubbing
-  and access logs; no external error tracker/uptime monitor configured.
-- **Monitoring:** no Prometheus/log monitoring stack; `pg_stat_statements` is
-  not preloaded/created by Compose or migrations (F-32); architecture ADR-016
-  defers external alerting to deployment. Unverified/blocked for production.
-- **Backups/restore:** architecture spec requires nightly encrypted offsite
-  dumps, pre-migration backup, quarterly restore drill, and runbook
-  `docs/guides/backup-recovery.md`; that runbook is absent, deployment guide has
-  no pre-migration backup step, and no restore drill evidence exists (F-31).
-  **BLOCKED** pending infrastructure owner.
+  and access logs; external error tracker/uptime monitor not provisioned
+  (F-32).
+- **Monitoring:** Compose preloads `shared_preload_libraries=pg_stat_statements`
+  and init script creates the extension (`docker-compose.yml:16,23`,
+  `deploy/postgres-init/01-pg_stat_statements.sql`); deployment guide documents
+  `SHOW shared_preload_libraries;`, `SHOW compute_query_id;`, and extension
+  checks. External uptime/error/disk/backup alerting remains a deployment-owner
+  prerequisite (F-32).
+- **Backups/restore:** `docs/guides/backup-recovery.md` specifies RPO ≤24h,
+  RTO ≤4h, encrypted nightly `pg_dump`, offsite copy, restore procedure,
+  preflight, failed-migration recovery, and evidence fields; deployment guide
+  requires backup before every migration (`0cbc9c0`). No restore drill evidence
+  exists — **NOT YET REHEARSED / BLOCKED** (F-31).
 - **Retention/D10:** 90-day policy approved in
-  `docs/project/PHASE2-DECISIONS.md`; migration 0035/code/tests implement
-  expiration and payload clearing with same-transaction audit; D10 workflow
-  verified. However worker registers no scheduler and Compose/Dockerfile has no
-  scheduled retention job; daily operator cron in `getting-started.md` is the
-  only path, so abandoned uploads can accumulate indefinitely if not scheduled
-  (F-30). D10 scheduling remains an operational blocker/dependency.
-- **Deployment/rollback:** artifacts complete for single-host Compose stack;
-  no rollback runbook/destructive downgrade support; restore-from-backup is
-  required; deployment guide documents upgrade/restart and D11 probe command.
-- **Runtime privileges:** explicit table/column grants and `pyrb_app`/
-  `pyrb_report` role attributes are enforced in CI; `assert_least_privilege.py`
-  verifies non-superuser/non-owner and audit mutation denials. Gaps: report role
-  broad grants/default privileges and narrow least-privilege probe (F-29/F-34).
-- **Ingress/request-size limits:** Caddy 1 MiB outer `request_body` limit and
-  app 1 MiB middleware are consistent; app port private, single uvicorn worker,
-  trusted Caddy IP; static artifact tests pass. Live deployed verification is
-  absent (F-33).
+  `docs/project/PHASE2-DECISIONS.md`; migration 0035/code/tests verify
+  expiration/payload clearing/audit. Deployment guide documents required daily
+  operator cron using image-included retention CLI; worker/Compose register no
+  scheduler, so abandoned uploads can accumulate if cron is not installed
+  (F-30 **BLOCKED**). No automatic deletion policy invented.
+- **Deployment/rollback:** single-host Compose topology, non-root image, private
+  app/worker/postgres, Caddy-only ingress, trusted proxy IP, single uvicorn
+  worker. CI validates Compose config, Dockerfile build, and Caddyfile.
+  Production rollback uses restore-from-backup, not destructive downgrade.
+- **Runtime privileges:** explicit table/column grants and role attributes
+  enforced in CI; `assert_least_privilege.py` verifies non-superuser/non-owner
+  and audit mutation denials. Report-role grants/default privileges and image
+  dev dependencies remain F-34 separate security review.
+- **Ingress/request-size limits:** Caddy 1 MiB `request_body` and app 1 MiB
+  middleware are consistent; app port private, single worker, trusted proxy IP;
+  static/CI artifact checks pass. Live deployed verification absent (F-33
+  **BLOCKED**).
 
 ## 13. D10 and D11 decisions
 
 ### D10 — abandoned upload retention
 
-- **Policy approval:** Evidence in this repository
-  `docs/project/PHASE2-DECISIONS.md` ("Owner approvals recorded 2026-12-16")
-  explicitly records owner-approved 90-day abandonment policy subject to
-  implementation in Phase 3; `PHASE3-GATES.md` also records owner-approved
-  policy. Therefore the audit does **not** treat 90-day retention as an
-  unapproved guess.
+- **Policy approval:** `docs/project/PHASE2-DECISIONS.md` (owner approvals
+  2026-12-16) records the owner-approved 90-day abandonment policy; audit does
+  not treat it as an unapproved guess.
 - **Implementation:** migration 0035 adds terminal `expired` state/transitions;
   retention operation expires `uploaded`/`preview_ready` jobs idle >90 days
   under parent-job lock, records same-transaction `mdm.import.expired` audit,
-  clears payload bytes, preserves job/row/audit history (pending rows become
+  clears raw payload bytes, preserves job/row/audit history (pending rows become
   failed with `mdm.import_payload_expired`); tests cover boundaries, idempotency,
-  org scope, rollback, concurrency, fresh and populated upgrade.
-- **Residual operational gap:** no deployed scheduler; only documented operator
-  cron/API call. Abandoned uploads can accumulate indefinitely if the cron is
-  not installed. This is a documented operational dependency/blocker, not an
-  authorization to invent automatic deletion.
+  org scope, rollback, concurrency, fresh/populated upgrade/downgrade safety.
+- **Residual operational gap:** no deployed scheduler; deployment guide now
+  documents operator cron (and image includes script), but scheduling is an
+  infrastructure/operations owner action. Abandoned uploads can accumulate
+  indefinitely if not installed.
 - **Decision status:** policy **ACCEPTED**; implementation **VERIFIED** (CI);
-  scheduling deployment **BLOCKED** pending operations/infrastructure owner.
+  scheduling deployment **BLOCKED** (F-30).
 
 ### D11 — Caddy and ingress limit verification
 
@@ -329,14 +375,15 @@ and lock checks.
   `scripts/verify_ingress_limit.py`, body-limit middleware/tests, and deployment
   guide. Caddy is sole host-published ingress (80/443), app 8000 private,
   single worker, trusted proxy IP, Caddy `request_body max_size 1MiB`, app
-  middleware also 1 MiB; probe distinguishes ingress 413 from app problem code.
-- **No deployed public HTTPS endpoint exists** and no exit-0 probe output in the
-  repository. Static/middleware tests prove configuration only.
-- **Decision status:** **OPEN / BLOCKED — production blocker**. Operator/
-  infrastructure owner must deploy the stack and run
+  middleware 1 MiB; probe distinguishes ingress 413 from application problem
+  code. CI validates Compose config, Dockerfile build, and Caddyfile.
+- **No deployed public HTTPS endpoint exists** and no exit-0 probe output in
+  repository. Static/middleware/CI checks prove configuration only.
+- **Decision status:** **OPEN / BLOCKED — production blocker** (F-33). Operator/
+  infrastructure owner must deploy stack and run
   `python scripts/verify_ingress_limit.py --base-url https://<real-domain>`
-  with exit code 0, recording URL, deployed commit, Caddy config, and full
-  output. D11 cannot be closed by this audit.
+  with exit code 0, recording URL, deployed commit, Caddy config, full output,
+  DNS/ACME/firewall/rejected-body-log visibility, and port-8000 unreachability.
 
 ## 14. Known limitations
 
@@ -344,48 +391,47 @@ and lock checks.
   vouchers/AP ledger, GL/journal, tax withholding/filing/remittance, bank/cash
   integration, supplier balance settlement, and inventory valuation/production.
 - P3.1 capabilities are organization-scoped; branch grant provisioning for
-  procurement/inventory is deferred (F-19). Branch consistency is validated on
-  references and some DB FKs, but not all (F-21).
+  procurement/inventory is deferred pending owner decision (F-19). Branch
+  consistency is enforced on references and DB composite FKs (F-21).
 - Settlement preparation is a proposed obligation only; supersession leaves
   prior preparation active until explicit cancellation.
 - One uvicorn worker per host; login rate limiter is in-process (DB throttle
   shared). Multiple replicas require shared limiter storage and a new ADR.
 - Migrations that remove/rewrite data or seeded permissions are not safely
   downgradable on populated databases; production recovery is backup restore.
-- Reporting role grants and runtime image dependencies require a separate
+- Reporting-role grants and runtime image dependencies require a separate
   security review (F-34).
+- Local Termux cannot execute PostgreSQL/Docker gates; CI is authoritative.
 
 ## 15. Remaining blockers
 
-1. **F-19 / D12:** owner-approved ADR-029 disposition and branch authorization
-   scope unresolved; documentation contradiction remains.
+1. **F-19 / D12:** owner approval/disposition of ADR-029 and procurement/
+   inventory branch-scoped grant policy; gate remains OPEN.
 2. **F-33 / D11:** live public HTTPS ingress verification not executed;
    production deployment absent.
-3. **F-31:** backup/restore runbook and restore rehearsal absent; pre-migration
-   backup not documented as operational step.
-4. **F-32/F-30:** monitoring/alerting/pg_stat_statements and automatic D10/D1
-   retention scheduling not provisioned in deployment artifacts.
-5. **Open confirmed defects:** F-20, F-21, F-22, F-23, F-24, F-25, F-26, F-27,
-   F-28 (P3.2 DB immutability, branch FKs, evaluation locks, reporting caps/
-   summary, DB guard gaps, idempotency, populated migrations).
-6. **F-29:** test-quality gaps require hardening (runtime-role probes, D10 race
-   assertions, migration metadata checks, D11 executable checks).
-7. **F-34:** separate security review for reporting-role raw payload/PII grants
-   and runtime image dev dependencies.
+3. **F-31:** restore drill not rehearsed; backup restorability/RPO/RTO not
+   evidenced despite runbook being present.
+4. **F-32/F-30:** external monitoring/alerting and automatic D10/D1 retention
+   scheduling not installed/verified by infrastructure owner.
+5. **F-34:** separate authorized security review for reporting-role raw
+   payload/PII grants and runtime image dev dependencies.
+
+No confirmed Critical/High functional or database-integrity defects remain open
+in repository code; the remaining blockers are operational/governance gates
+plus the separate security-review item.
 
 ## 16. Final go/no-go recommendation
 
 **NOT READY.**
 
-The Phase 3 implementation passes its local no-DB suite and its CI matrix on the
-final audited tree (see `REMEDIATION.md` for exact SHAs/run IDs), and 18
-confirmed defects were fixed with regression tests. However production
-acceptance requires all mandatory gates to have evidence; D11 live ingress,
-backup/restore rehearsal, D10 scheduling/monitoring operations, and an explicit
-D12 gate disposition are blocked, and confirmed database-integrity, concurrency,
-reporting, migration, and operational findings remain open. Green CI is not a
-substitute for those gates.
+The Phase 3 implementation passes local no-DB checks and the final audited code
+CI matrix (`52126102930` on `7d09746`: 617/582/111/8, marker-union 1305/1305,
+0 skipped, Compose/Dockerfile/Caddy validation passed), and 29 confirmed
+findings were fixed with regression tests. However production acceptance
+requires all mandatory gates to have evidence; D11 live ingress, backup/restore
+rehearsal, D10 scheduling/external monitoring, and an explicit D12 owner
+disposition remain blocked. Green CI is not a substitute for those gates.
 
 **Phase 4 status: PHASE 4 MUST WAIT.** Phase 3 acceptance must be explicitly
-established by the owner after the blockers above are resolved or formally
-accepted; until then Phase 4 planning/implementation must not begin.
+established by the owner after blockers are resolved or formally accepted;
+until then Phase 4 planning/implementation must not begin.
