@@ -1746,16 +1746,29 @@ def test_runtime_role_cannot_mutate_weighment_history_or_finalized_ticket(
             .first()
         )
         assert event_id is not None
-        for statement in (
-            text("UPDATE procurement.weighment_event SET weight_value = 19000 WHERE id = :id"),
-            text("UPDATE procurement.weighbridge_ticket SET net_load_weight = 1 WHERE id = :id"),
-            text("DELETE FROM procurement.weighment_event WHERE id = :id"),
-        ):
+        checks = (
+            (
+                text("UPDATE procurement.weighment_event SET weight_value = 19000 WHERE id = :id"),
+                event_id,
+                "23514",
+            ),
+            (
+                text(
+                    "UPDATE procurement.weighbridge_ticket SET net_load_weight = 1 WHERE id = :id"
+                ),
+                ticket_id,
+                "23514",
+            ),
+            (
+                text("DELETE FROM procurement.weighment_event WHERE id = :id"),
+                event_id,
+                "42501",
+            ),
+        )
+        for statement, target_id, expected_sqlstate in checks:
             with pytest.raises(DBAPIError) as caught, session.begin_nested():
-                session.execute(
-                    statement, {"id": event_id if "event" in str(statement) else ticket_id}
-                )
-            assert getattr(caught.value.orig, "sqlstate", None) == "23514"
+                session.execute(statement, {"id": target_id})
+            assert getattr(caught.value.orig, "sqlstate", None) == expected_sqlstate
         session.rollback()
     finally:
         session.close()

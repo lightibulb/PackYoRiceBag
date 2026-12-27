@@ -2681,10 +2681,7 @@ def test_inventory_balance_verification_and_rebuild_from_ledger(db_settings, db_
 def test_receipt_rejects_pending_review_invalid_gate_and_incomplete_ticket(
     db_settings, db_engine
 ) -> None:
-    from pyrb.modules.procurement.infrastructure.weighbridge_models import (
-        GateEntry,
-        WeighbridgeTicket,
-    )
+    from pyrb.modules.procurement.infrastructure.weighbridge_models import GateEntry
 
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
@@ -2733,7 +2730,7 @@ def test_receipt_rejects_pending_review_invalid_gate_and_incomplete_ticket(
     assert r.status_code == 409, r.text
     assert "procurement.receipt_source_not_eligible" in r.text
 
-    incomplete_ticket = _finalized_inspection(
+    voided_ticket = _finalized_inspection(
         admin,
         seed,
         vehicle="PR-BADTICKET",
@@ -2743,14 +2740,14 @@ def test_receipt_rejects_pending_review_invalid_gate_and_incomplete_ticket(
         po_id=po_id,
         po_line_id=po_line_id,
     )
-    session = seed["factory"]()
-    try:
-        ticket = session.get(WeighbridgeTicket, incomplete_ticket["ticket_id"])
-        ticket.status = "ready_for_finalization"
-        session.commit()
-    finally:
-        session.close()
-    r = _create_receipt(admin, seed, incomplete_ticket["inspection_id"])
+    void = admin.post(
+        f"/api/v1/procurement/tickets/{voided_ticket['ticket_id']}/void",
+        params=_params(seed),
+        json={"reason": "Void after inspection"},
+        headers={"Idempotency-Key": f"vt-{uuid7()}"},
+    )
+    assert void.status_code == 200, void.text
+    r = _create_receipt(admin, seed, voided_ticket["inspection_id"])
     assert r.status_code == 409, r.text
     assert "procurement.ticket_not_eligible" in r.text
 
