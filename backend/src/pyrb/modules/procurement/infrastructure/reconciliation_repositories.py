@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -443,9 +443,11 @@ class SettlementPreparationRepository:
         if preparation_number is not None:
             stmt = stmt.where(SettlementPreparation.preparation_number == preparation_number)
         if date_from is not None:
-            stmt = stmt.where(SettlementPreparation.prepared_at >= date_from)
+            start = datetime.combine(date_from, time.min, tzinfo=UTC)
+            stmt = stmt.where(SettlementPreparation.prepared_at >= start)
         if date_to is not None:
-            stmt = stmt.where(SettlementPreparation.prepared_at <= date_to)
+            end = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)
+            stmt = stmt.where(SettlementPreparation.prepared_at < end)
         stmt = stmt.order_by(
             SettlementPreparation.prepared_at.desc(),
             SettlementPreparation.id.desc(),

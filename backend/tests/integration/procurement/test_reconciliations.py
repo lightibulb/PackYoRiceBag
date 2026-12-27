@@ -1058,6 +1058,38 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     _assert_inventory_quantity(seed, receipt["id"], "10000.000000000000")
 
 
+def test_settlement_preparation_date_filters_include_entire_end_day(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    ids = _create_commitment(seed)
+    parameter_ids, spec_id = _create_spec(admin, seed, contract_id=ids["contract_id"])
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-DATE",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "14"},
+        contract_id=ids["contract_id"],
+        po_id=ids["po_id"],
+        po_line_id=ids["po_line_id"],
+    )
+    _posted_receipt(admin, seed, delivery["inspection_id"])
+    rec_id = _create_reconciliation(admin, seed, po_id=ids["po_id"]).json()["id"]
+    assert _calculate(admin, seed, rec_id).status_code == 200
+    assert _approve(admin, seed, rec_id).status_code == 200
+    prepared = _prepare(admin, seed, rec_id)
+    assert prepared.status_code == 201, prepared.text
+    prep_id = prepared.json()["id"]
+    today = datetime.now(UTC).date().isoformat()
+    response = admin.get(
+        "/api/v1/procurement/settlement-preparations",
+        params={**_params(seed), "date_from": today, "date_to": today},
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()] == [prep_id]
+
+
 def test_multiple_partial_deliveries_under_receipt_warning_and_summary(
     db_settings, db_engine
 ) -> None:
