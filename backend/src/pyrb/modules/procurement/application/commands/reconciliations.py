@@ -836,10 +836,22 @@ def handle_create_reconciliation(
     )
     if existing is not None:
         return existing
-    if scope_type == SCOPE_PURCHASE_ORDER:
-        if repo.active_for_po(org_id, target["purchase_order_id"]) is not None:
-            raise ReconciliationDuplicateError()
-    elif repo.active_for_contract(org_id, target["contract_id"]) is not None:
+    active = (
+        repo.active_for_po(org_id, target["purchase_order_id"])
+        if scope_type == SCOPE_PURCHASE_ORDER
+        else repo.active_for_contract(org_id, target["contract_id"])
+    )
+    if active is not None:
+        existing = _idempotent_row(
+            session,
+            org_id=org_id,
+            operation="reconciliation.create",
+            key=key,
+            digest=digest,
+            getter=_get,
+        )
+        if existing is not None:
+            return existing
         raise ReconciliationDuplicateError()
     period_key = str(business_date.year)
     sequence = DocumentSequenceRepository(session).next_number(org_id, "reconciliation", period_key)
