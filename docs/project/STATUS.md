@@ -17,12 +17,15 @@
   verification remediated (migrations 0044-0048) and CI-green on real
   PostgreSQL, independent review pending; D11 deployment artifacts complete,
   live HTTPS verification pending deployment.**
-- **Migration head:** **0048**
-  (`0048_procurement_remove_currency_mismatch_category.py`; 0044 adds P3.5
+- **Migration head:** **0052**
+  (`0052_procurement_backfill_discrepancy_value_kind.py`; 0044 adds P3.5
   reconciliation/settlement preparation, 0045 splits live/approved scope
   uniqueness, 0046 enforces upstream-correction discrepancy resolution, 0047
   adds cross-table consistency guards and discrepancy value typing, 0048 removes
-  the unsupported currency-mismatch discrepancy category).
+  the unsupported currency-mismatch discrepancy category, 0049 adds P3.2
+  weighbridge immutability triggers, 0050 closes P3.5 approval/discrepancy DB
+  guard gaps, 0051 adds branch-scoped composite FKs/line guards, 0052 backfills
+  discrepancy value_kind for pre-0047 numeric rows).
 - **Permission registry:** **135** capabilities: 128 organization-scoped, 7
   platform-scoped. Migration 0037 seeds 12 P3.2 procurement capabilities,
   migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6

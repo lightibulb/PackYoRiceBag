@@ -23,6 +23,7 @@ import sqlalchemy as sa
 pytestmark = [pytest.mark.db, pytest.mark.legacy_upgrade, pytest.mark.timeout(300)]
 
 BACKEND = Path(__file__).resolve().parents[2]
+VERSIONS = BACKEND / "alembic" / "versions"
 STATUSES = (
     "uploaded",
     "preview_ready",
@@ -33,6 +34,10 @@ STATUSES = (
     "completed_with_errors",
     "failed",
 )
+
+
+def _head_revision() -> str:
+    return sorted(path.name.split("_", 1)[0] for path in VERSIONS.glob("0*.py"))[-1]
 
 
 def _alembic(url: str, *args: str) -> None:
@@ -146,7 +151,7 @@ def test_fresh_database_head_has_real_expired_state(privileged_pg_url) -> None:
             with engine.connect() as conn:
                 assert (
                     conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0048"
+                    == _head_revision()
                 )
                 definition = conn.execute(
                     sa.text(
@@ -199,7 +204,7 @@ def test_populated_0034_upgrades_to_head_preserving_data(privileged_pg_url) -> N
             with engine.connect() as conn:
                 assert (
                     conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-                    == "0048"
+                    == _head_revision()
                 )
                 for status, job_id in jobs.items():
                     stored = conn.execute(
