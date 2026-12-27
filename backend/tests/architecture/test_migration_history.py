@@ -82,6 +82,20 @@ def test_merged_seed_migrations_keep_frozen_literals() -> None:
         assert "from pyrb.platform.ids import" not in text, name
 
 
+def test_quality_inspection_active_index_matches_migration_0040() -> None:
+    from pyrb.modules.procurement.infrastructure.quality_models import QualityInspection
+
+    index = next(
+        item
+        for item in QualityInspection.__table__.indexes
+        if item.name == "uq_quality_inspection_one_active_ticket"
+    )
+    where = str(index.dialect_options["postgresql"]["where"])
+    assert "evaluated" not in where
+    assert "pending_review" not in where
+    assert "'draft','sampling','ready_for_evaluation'" in where
+
+
 def test_0003_runtime_catalogue_dependency_is_declared() -> None:
     """R6 residual: 0003 is merged and MUST NOT be edited. The frozen-catalogue
     contract test is the mitigation; this pins that the dependency still exists

@@ -732,9 +732,7 @@ class QualityInspection(Base):
             "organization_id",
             "weighbridge_ticket_id",
             unique=True,
-            postgresql_where=text(
-                "status IN ('draft','sampling','ready_for_evaluation','evaluated','pending_review')"
-            ),
+            postgresql_where=text("status IN ('draft','sampling','ready_for_evaluation')"),
         ),
         Index(
             "uq_quality_inspection_one_reinspection",
