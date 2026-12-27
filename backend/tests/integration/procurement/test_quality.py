@@ -2481,6 +2481,45 @@ def test_submit_review_requires_evaluated_inspection(db_settings, db_engine) -> 
     assert detail.json()["status"] == "ready_for_evaluation"
 
 
+def test_reinspect_idempotency_key_conflicts_on_specification_change(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="REINIDEM")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QREIN-IDEM")
+    inspection_id, _ = _ready_inspection(admin, seed, ticket_id, setup, value="18")
+    _evaluate(admin, seed, inspection_id)
+    second_spec = _create_spec(
+        admin,
+        seed,
+        code="PADDY-REINIDEM-2",
+        product_id=seed["product_id"],
+        requirements=[
+            {
+                "parameter_id": str(setup["parameter_id"]),
+                "deduction_policy_id": str(setup["policy_id"]),
+            }
+        ],
+    )
+    key = f"rein-{uuid7()}"
+    first = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/reinspect",
+        params=_params(seed),
+        json={"reason": "Resample"},
+        headers={"Idempotency-Key": key},
+    )
+    assert first.status_code == 201, first.text
+    conflict = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/reinspect",
+        params=_params(seed),
+        json={"reason": "Resample", "specification_id": str(second_spec)},
+        headers={"Idempotency-Key": key},
+    )
+    assert conflict.status_code == 409, conflict.text
+    assert "procurement.idempotency_conflict" in conflict.text
+
+
 def test_unscheduled_visit_requires_and_accepts_explicit_product_resolution(
     db_settings, db_engine
 ) -> None:

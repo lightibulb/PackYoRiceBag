@@ -1287,7 +1287,13 @@ def handle_reinspect(
     org_id = common.require_org_write(session, context)
     key = common.normalize_idempotency_key(idempotency_key)
     cleaned_reason = normalize_required_text(reason, field="reason", max_length=2000)
-    digest = common.request_hash({"inspection_id": str(inspection_id), "reason": cleaned_reason})
+    digest = common.request_hash(
+        {
+            "inspection_id": str(inspection_id),
+            "reason": cleaned_reason,
+            "specification_id": None if specification_id is None else str(specification_id),
+        }
+    )
     existing = common.idempotency_lookup(
         session, org_id, "quality_reinspection.create", key, digest
     )
