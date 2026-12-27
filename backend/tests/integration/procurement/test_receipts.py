@@ -1624,6 +1624,17 @@ def test_database_immutability_append_only_and_receipt_guards(
         {"id": body["id"]},
     )
     expect_rejected(
+        "UPDATE procurement.purchase_receipt SET physical_quantity = 1 WHERE id = :id",
+        {"id": body["id"]},
+        engine=db_engine,
+    )
+    with pytest.raises(sa.exc.DBAPIError) as caught, db_engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE inventory.lot SET supplier_party_id = :s WHERE id = :id"),
+            {"s": seed["other_supplier_id"], "id": body["lot_id"]},
+        )
+    assert getattr(caught.value.orig, "sqlstate", None) == "42501"
+    expect_rejected(
         "DELETE FROM procurement.purchase_receipt WHERE id = :id",
         {"id": body["id"]},
     )

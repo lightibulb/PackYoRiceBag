@@ -21,7 +21,7 @@ from pyrb.modules.mdm.application import product_permissions as product_perms
 from pyrb.modules.mdm.application import uom_permissions as uom_perms
 from pyrb.modules.mdm.application.commands import categories, imports
 from pyrb.modules.mdm.application.import_errors import ImportBusyError, ImportStateError
-from pyrb.modules.mdm.infrastructure.import_models import ImportRow
+from pyrb.modules.mdm.infrastructure.import_models import ImportJob, ImportRow
 from pyrb.modules.org.infrastructure.models import Organization
 from pyrb.platform.db import create_session_factory
 from pyrb.platform.ids import uuid7
@@ -184,11 +184,19 @@ def test_scenario_c_purge_and_approval_contend(db_engine) -> None:
     session = factory()
     try:
         session.expire_all()
+        job = session.get(ImportJob, job_id)
+        assert job is not None
         rows = _rows(session, job_id)
-        if any(r.error_code == "mdm.import_payload_expired" for r in rows):
+        expired = [row for row in rows if row.error_code == "mdm.import_payload_expired"]
+        if expired:
+            assert all(row.payload is None for row in rows)
+            assert job.status != "approved"
             with pytest.raises(ImportStateError):
                 imports.handle_approve_import(session, ctx, job_id=job_id)
             session.rollback()
+        else:
+            assert all(row.payload is not None for row in rows)
+            assert job.status == "approved"
     finally:
         session.close()
 

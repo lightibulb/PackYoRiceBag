@@ -207,4 +207,7 @@ def test_migration_seed_codes_match_the_registry() -> None:
             seeded.update(code for code, _ in CATALOGUE)
 
     registered = {code for code, _ in ALL_PERMISSIONS}
-    assert registered <= seeded, f"registered but never seeded: {registered - seeded}"
+    assert registered == seeded, (
+        f"registered but never seeded: {sorted(registered - seeded)}; "
+        f"seeded but not registered: {sorted(seeded - registered)}"
+    )

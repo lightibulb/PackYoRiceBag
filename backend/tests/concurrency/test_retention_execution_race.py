@@ -217,5 +217,15 @@ def test_race_purge_and_execution_barrier(db_engine) -> None:
     session = factory()
     try:
         _assert_consistent(session, ctx, job_id)
+        job = session.get(ImportJob, job_id)
+        assert job is not None
+        rows = _rows(session, job_id)
+        assert len(rows) == 1
+        row = rows[0]
+        if row.error_code == EXPIRED:
+            assert row.payload is None
+        else:
+            assert row.payload is not None
+            assert job.status in ("completed_with_errors", "completed", "approved")
     finally:
         session.close()

@@ -8,7 +8,7 @@ from datetime import date
 from threading import Barrier, Event, Thread
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 
 from pyrb.modules.fiscal.application import permissions as perms
 from pyrb.modules.fiscal.application import policy
@@ -274,7 +274,25 @@ def test_locked_date_validation_serializes_with_close(db_engine: Engine) -> None
     tv.start()
     holding.wait(timeout=20)
     tc.start()
-    time.sleep(0.5)
+    probe = factory()
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE usename = current_user AND pid <> pg_backend_pid() "
+                    "AND wait_event_type = 'Lock'"
+                )
+            ).scalar_one()
+            probe.rollback()
+            if waiting:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("closer did not wait for validator lock")
+    finally:
+        probe.close()
     release.set()
     tv.join(timeout=45)
     tc.join(timeout=45)

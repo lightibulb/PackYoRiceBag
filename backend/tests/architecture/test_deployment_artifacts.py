@@ -9,6 +9,7 @@ runs as non-root from the locked dependency set.
 from __future__ import annotations
 
 import ipaddress
+import re
 from pathlib import Path
 
 import yaml
@@ -94,3 +95,37 @@ def test_deployment_guide_has_exact_d11_operator_verification() -> None:
     assert "http_status=413 host=erp.example.com loopback=False" in guide
     assert "PYRB_BOOTSTRAP_PASSWORD" in guide
     assert "interactive TTY" in guide
+
+
+def test_deployment_config_references_all_required_env_example_keys() -> None:
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    keys = {
+        line.split("=", 1)[0].strip()
+        for line in env_example.splitlines()
+        if line.strip() and not line.lstrip().startswith("#") and "=" in line
+    }
+    assert {
+        "PYRB_SITE_ADDRESS",
+        "POSTGRES_OWNER_PASSWORD",
+        "PYRB_APP_PASSWORD",
+        "PYRB_REPORT_PASSWORD",
+    } <= keys
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    referenced = set(re.findall(r"\$\{([A-Z0-9_]+)", compose))
+    required = {
+        "PYRB_SITE_ADDRESS",
+        "POSTGRES_OWNER_PASSWORD",
+        "PYRB_APP_PASSWORD",
+        "PYRB_REPORT_PASSWORD",
+    }
+    assert required <= referenced
+    assert required <= keys
+    stripped_caddy = "\n".join(
+        line
+        for line in (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    )
+    assert stripped_caddy.count("{") == stripped_caddy.count("}")
+    assert re.search(r"request_body\s*\{\s*max_size\s+1MiB\s*\}", stripped_caddy)
+    assert re.search(r"reverse_proxy\s+app:8000", stripped_caddy)
+    assert "\n    request_body {" in stripped_caddy or "request_body {" in stripped_caddy

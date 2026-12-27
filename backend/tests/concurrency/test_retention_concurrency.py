@@ -207,19 +207,32 @@ def test_two_simultaneous_purges_are_serialized(db_engine) -> None:
     job_id = _prepared(factory, ctx)
     barrier = Barrier(2)
 
+    outcomes = []
+
     def worker():
         s = factory()
         try:
             barrier.wait(timeout=30)
-            imports.handle_purge_import_payloads(s, ctx, older_than_days=30)
+            outcomes.append(imports.handle_purge_import_payloads(s, ctx, older_than_days=30))
         finally:
             s.close()
 
     assert not _run([worker, worker])
+    assert len(outcomes) == 2
+    assert sorted(item.rows_purged for item in outcomes) == [0, 1]
+    assert sum(item.jobs_affected for item in outcomes) == 1
     s = factory()
     try:
         rows = s.execute(select(ImportRow).where(ImportRow.job_id == job_id)).scalars().all()
-        assert all(r.payload is None for r in rows)
+        assert rows and all(r.payload is None for r in rows)
+        audit_count = s.execute(
+            text(
+                "SELECT count(*) FROM audit.event "
+                "WHERE organization_id = :o AND action = 'mdm.import.payloads_purged'"
+            ),
+            {"o": ctx.org_id},
+        ).scalar_one()
+        assert audit_count == 1
     finally:
         s.close()
 
@@ -229,11 +242,13 @@ def test_purge_racing_approval_never_yields_executable_expired_job(db_engine) ->
     job_id = _prepared(factory, ctx)
     barrier = Barrier(2)
 
+    purge_outcomes = []
+
     def purge():
         s = factory()
         try:
             barrier.wait(timeout=30)
-            imports.handle_purge_import_payloads(s, ctx, older_than_days=30)
+            purge_outcomes.append(imports.handle_purge_import_payloads(s, ctx, older_than_days=30))
         finally:
             s.close()
 
@@ -246,14 +261,24 @@ def test_purge_racing_approval_never_yields_executable_expired_job(db_engine) ->
             s.close()
 
     assert not _run([purge, approve])
+    assert len(purge_outcomes) == 1
     s = factory()
     try:
+        session_job = s.get(ImportJob, job_id)
+        assert session_job is not None
         rows = s.execute(select(ImportRow).where(ImportRow.job_id == job_id)).scalars().all()
         expired = any(r.error_code == "mdm.import_payload_expired" for r in rows)
         if expired:
+            assert all(r.payload is None for r in rows)
+            assert session_job.status != "approved"
+            assert purge_outcomes[0].rows_purged == 1
             with pytest.raises(ImportStateError):
                 imports.handle_approve_import(s, ctx, job_id=job_id)
             s.rollback()
+        else:
+            assert all(r.payload is not None for r in rows)
+            assert session_job.status == "approved"
+            assert purge_outcomes[0].rows_purged == 0
     finally:
         s.close()
 
