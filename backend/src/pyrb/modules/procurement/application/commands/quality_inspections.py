@@ -1189,7 +1189,7 @@ def handle_finalize_decision(
             "A rejection or review decision requires a documented reason."
         )
     is_override = need_override
-    effective_override_reason = cleaned_override or (cleaned_reason if approval_required else None)
+    effective_override_reason = cleaned_override or (cleaned_reason if is_override else None)
     now = datetime.now(UTC)
     decision = QualityDecision(
         id=uuid7(),
@@ -1202,7 +1202,7 @@ def handle_finalize_decision(
         calculated_recommendation=recommendation,
         reason=cleaned_reason,
         is_override=is_override,
-        override_reason=effective_override_reason if is_override else None,
+        override_reason=effective_override_reason,
         override_authorized_by_id=context.user_id if approval_required else None,
         override_authorized_at=now if approval_required else None,
         is_authoritative=True,

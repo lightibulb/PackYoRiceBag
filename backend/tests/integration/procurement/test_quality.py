@@ -2010,6 +2010,38 @@ def test_conditional_acceptance_requires_override_capability_and_reason(
     assert str(inspection_id) in {item["id"] for item in eligible.json()}
 
 
+def test_conditional_acceptance_preserves_override_reason_for_receiving(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, max_acceptable="15", rejection="20", suffix="COND2")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QCOND2")
+    inspection_id = _create_inspection(admin, seed, ticket_id, setup["specification_id"])
+    sample_id = _add_sample(admin, seed, inspection_id)
+    _record_obs(admin, seed, inspection_id, sample_id, setup["parameter_id"], "18")
+    evaluation = _evaluate(admin, seed, inspection_id)
+    assert evaluation["evaluation"]["recommendation"] == "conditionally_accepted"
+    accepted = _finalize_decision(
+        admin,
+        seed,
+        inspection_id,
+        outcome="conditionally_accepted",
+        override_reason="Accepted subject to drying",
+    )
+    assert accepted.status_code == 201, accepted.text
+    body = accepted.json()
+    assert body["reason"] is None
+    assert body["override_reason"] == "Accepted subject to drying"
+    assert body["override_authorized_by_id"] == str(seed["admin_id"])
+    eligible = admin.get(
+        "/api/v1/procurement/quality-operations/inspections",
+        params={**_params(seed), "view": "eligible_for_receiving"},
+    )
+    assert eligible.status_code == 200, eligible.text
+    assert str(inspection_id) in {item["id"] for item in eligible.json()}
+
+
 def test_specification_precedence_and_ambiguity(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
