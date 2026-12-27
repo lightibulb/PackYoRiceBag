@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
@@ -506,6 +507,16 @@ def _safe_decimal(value: Any) -> Decimal | None:
     return parsed if parsed.is_finite() else None
 
 
+def _valid_uuid_value(value: Any) -> bool:
+    if value is None or isinstance(value, (bool, float)):
+        return False
+    try:
+        uuid.UUID(str(value))
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return True
+
+
 def _parse_adjustments(
     receipt: ReceiptFact,
     line_id: Any,
@@ -560,24 +571,48 @@ def _parse_adjustments(
         keys.append(rule_key)
         basis = _safe_decimal(item.get("basis_quantity"))
         deduction = _safe_decimal(item.get("deduction_amount"))
-        sequence = item.get("sequence_no")
+        raw_version = item.get("policy_version")
+        raw_sequence = item.get("sequence_no")
         try:
-            policy_version = int(item.get("policy_version", 0))
-            sequence_no = int(sequence) if sequence is not None else len(adjustments) + 1
+            if isinstance(raw_version, bool) or isinstance(raw_sequence, bool):
+                raise ValueError
+            policy_version = int(raw_version) if raw_version is not None else 0
+            sequence_no = (
+                int(raw_sequence) if raw_sequence is not None else len(adjustments) + 1
+            )
         except (TypeError, ValueError):
             policy_version = 0
-            sequence_no = len(adjustments) + 1
-        if (
+            sequence_no = 0
+        policy_code = "" if item.get("policy_code") is None else str(item.get("policy_code"))
+        policy_type = "" if item.get("policy_type") is None else str(item.get("policy_type"))
+        calculation_basis = (
+            ""
+            if item.get("calculation_basis") is None
+            else str(item.get("calculation_basis"))
+        )
+        affects = "" if item.get("affects") is None else str(item.get("affects"))
+        invalid = (
             basis is None
             or deduction is None
             or basis < 0
             or deduction < 0
-            or not item.get("policy_id")
-            or not item.get("policy_code")
-            or not item.get("policy_type")
-            or not item.get("calculation_basis")
-            or not item.get("affects")
-        ):
+            or policy_version < 1
+            or sequence_no < 1
+            or not _valid_uuid_value(item.get("policy_id"))
+            or (
+                item.get("parameter_id") is not None
+                and not _valid_uuid_value(item.get("parameter_id"))
+            )
+            or not policy_code
+            or len(policy_code) > 40
+            or not policy_type
+            or len(policy_type) > 40
+            or not calculation_basis
+            or len(calculation_basis) > 32
+            or affects not in ("commercial_quantity", "both")
+            or len(rule_key) > 128
+        )
+        if invalid:
             parse_discrepancies.append(
                 _discrepancy(
                     key=f"quality_snapshot_invalid:{receipt.receipt_id}:{rule_key}",
@@ -601,15 +636,15 @@ def _parse_adjustments(
                 sequence_no=sequence_no,
                 rule_key=rule_key,
                 policy_id=item.get("policy_id"),
-                policy_code=str(item.get("policy_code")),
+                policy_code=policy_code,
                 policy_version=policy_version,
-                policy_type=str(item.get("policy_type")),
+                policy_type=policy_type,
                 parameter_id=item.get("parameter_id"),
-                calculation_basis=str(item.get("calculation_basis")),
+                calculation_basis=calculation_basis,
                 basis_quantity=basis,
                 deduction_quantity=deduction,
                 explanation=str(item.get("explanation") or ""),
-                affects=str(item.get("affects")),
+                affects=affects,
             )
         )
     return adjustments, parse_discrepancies, keys

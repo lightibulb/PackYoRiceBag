@@ -536,6 +536,33 @@ def test_duplicate_deduction_snapshot_is_blocking_and_not_applied_twice() -> Non
     assert result.lines[0].proposed_payable_amount == Decimal("970000.00")
 
 
+def test_malformed_deduction_snapshot_fields_are_blocking_not_db_errors() -> None:
+    line = _line()
+    supplier = uuid7()
+    snapshot = _snapshot()
+    malformed = dict(snapshot["deduction_lines"][0])
+    malformed.update(
+        {
+            "rule_key": "x" * 129,
+            "policy_id": "not-a-uuid",
+            "policy_version": "not-an-int",
+            "sequence_no": 0,
+            "affects": "inventory",
+        }
+    )
+    snapshot["deduction_lines"] = [malformed]
+    receipt = _receipt(line, supplier_id=supplier, snapshot=snapshot)
+    result = _calc([line], [receipt], supplier_party_id=supplier)
+    mismatches = [
+        item
+        for item in result.discrepancies
+        if item.discrepancy_type == DISCREPANCY_QUALITY_RECEIPT_MISMATCH
+    ]
+    assert mismatches
+    assert all(item.severity == SEVERITY_BLOCKING for item in mismatches)
+    assert not result.adjustments
+
+
 def test_supplier_product_inventory_and_unit_mismatches_are_blocking() -> None:
     line = _line()
     supplier = uuid7()
