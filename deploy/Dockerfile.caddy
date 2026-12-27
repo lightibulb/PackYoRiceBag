@@ -1,0 +1,18 @@
+# PackYoRiceBag frontend + ingress image (D11 deployment artifact).
+# Multi-stage build: compile the Vite SPA with Node, then serve the static
+# bundle and reverse-proxy the API from Caddy. No Node runtime ships in the
+# final image.
+FROM node:24-alpine AS frontend-build
+
+WORKDIR /app/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY frontend/ ./
+RUN npm run build
+
+FROM caddy:2-alpine
+
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=frontend-build /app/frontend/dist /srv/frontend

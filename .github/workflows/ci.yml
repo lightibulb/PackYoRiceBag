@@ -177,6 +177,7 @@ jobs:
         run: |
           docker compose --env-file .env.example config --quiet
           docker build -t pyrb:ci .
+          docker build -f deploy/Dockerfile.caddy -t pyrb-caddy:ci .
           docker run --rm             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"             caddy:2-alpine             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Final gate — every mandatory test ran, none skipped
@@ -194,3 +195,23 @@ jobs:
           path: |
             backend/reports/
             backend/coverage.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4 major alias (GitHub API verified 2026-12-10)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4 major alias (GitHub API verified 2026-12-27)
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build

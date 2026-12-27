@@ -1,7 +1,8 @@
 # PackYoRiceBag production ingress for the Compose stack (D11 artifact).
 # Caddy is the ONLY host-published ingress. It terminates HTTPS (automatic
-# ACME certificate for PYRB_SITE_ADDRESS) and enforces the 1 MiB outer body
-# limit before proxying to the internal app service.
+# ACME certificate for PYRB_SITE_ADDRESS), enforces the 1 MiB outer body limit,
+# serves the built SPA from /srv/frontend (history fallback to index.html), and
+# proxies API traffic to the internal app service.
 #
 # The app trusts proxy headers only from Caddy's static Compose IP
 # (172.30.0.10); port 8000 is never published to the host.
@@ -9,21 +10,35 @@
 {$PYRB_SITE_ADDRESS:erp.example.com} {
 	encode zstd gzip
 
+	root * /srv/frontend
+
 	# Hard ceiling for the whole API. The CSV import cap is 1 MiB.
 	request_body {
 		max_size 1MiB
 	}
 
-	reverse_proxy app:8000 {
-		transport http {
-			read_timeout 120s
-			write_timeout 120s
+	@backend path /api/* /healthz /readyz
+	handle @backend {
+		reverse_proxy app:8000 {
+			transport http {
+				read_timeout 120s
+				write_timeout 120s
+			}
 		}
+	}
+
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	handle {
+		try_files {path} /index.html
+		file_server
 	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
 }

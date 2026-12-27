@@ -130,7 +130,12 @@ services:
       - pyrb
 
   caddy:
-    image: caddy:2-alpine
+    # Custom image: builds frontend/ with Node (build stage only) and serves
+    # the static SPA + API proxy from Caddy. No Node runtime in production.
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.caddy
+    image: pyrb-caddy:local
     restart: unless-stopped
     ports:
       - "80:80"

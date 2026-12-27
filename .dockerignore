@@ -16,6 +16,8 @@ coverage.xml
 .gate-logs
 docs
 backend/tests
+frontend/node_modules
+frontend/dist
 *.md
 *.log
 *.tar.gz

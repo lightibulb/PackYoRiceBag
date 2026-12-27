@@ -26,16 +26,19 @@ One Docker Compose stack on one host (ADR-013):
   config/database connectivity and waits for `SIGTERM`. No outbox/job queue or
   scheduled handlers are implemented yet; the daily retention cron/CLI remains
   the operational path (see `docs/guides/getting-started.md`).
-- `caddy`: the sole host-published service (80/443 TCP and 443 UDP). It obtains
-  the HTTPS certificate automatically for `PYRB_SITE_ADDRESS`, enforces the
-  1 MiB outer body limit, and proxies to `app:8000` over the private network.
+- `caddy`: the sole host-published service (80/443 TCP and 443 UDP). Built from
+  `deploy/Dockerfile.caddy`, it obtains the HTTPS certificate automatically for
+  `PYRB_SITE_ADDRESS`, enforces the 1 MiB outer body limit, serves the compiled
+  frontend SPA with history fallback, and proxies `/api/*`, `/healthz`, and
+  `/readyz` to `app:8000` over the private network.
 
 Artifacts:
 
 - `Dockerfile` — non-root application image using `backend/requirements.lock`.
+- `deploy/Dockerfile.caddy` — multi-stage frontend build + Caddy ingress image.
 - `.dockerignore` — keeps secrets, tests, and local artifacts out of the image.
 - `docker-compose.yml` — single-host stack with fixed Caddy IP and private app.
-- `deploy/Caddyfile` — production Caddy config (HTTPS + 1 MiB + security headers).
+- `deploy/Caddyfile` — production Caddy config (HTTPS + 1 MiB + SPA serving + API proxy + security headers).
 - `deploy/Caddyfile.example` — standalone reverse-proxy template.
 - `.env.example` — required Compose secrets/domain placeholders.
 - `backend/src/pyrb/worker.py` — minimal worker entrypoint.
