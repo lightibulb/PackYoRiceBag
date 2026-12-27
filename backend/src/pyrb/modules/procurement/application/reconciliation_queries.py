@@ -427,6 +427,7 @@ def get_reconciliation_breakdown(
         reconciliation.status
         not in (RECONCILIATION_STATUS_APPROVED, RECONCILIATION_STATUS_SUPERSEDED)
         or reconciliation.approved_calculation_id is None
+        or (calculation_id is not None and calculation_id != reconciliation.approved_calculation_id)
     ):
         raise AuthorizationDeniedError()
     calculation = _select_calculation(session, reconciliation, calculation_id)

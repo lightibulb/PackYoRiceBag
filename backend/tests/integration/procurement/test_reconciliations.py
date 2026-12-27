@@ -1359,6 +1359,16 @@ def test_contract_amendment_stale_blocking_over_receipt_resolution_and_history(
     )
     assert calculations.status_code == 200, calculations.text
     assert {item["version_no"] for item in calculations.json()} == {1, 2}
+    settlement_reader = _client(db_settings, seed["settlement_reader"])
+    reader = _client(db_settings, seed["reader"])
+    denied_old = _breakdown(settlement_reader, seed, rec_id, calculation_id=v1_calc_id)
+    assert denied_old.status_code == 403, denied_old.text
+    assert _breakdown(settlement_reader, seed, rec_id).status_code == 200
+    approved_v2 = _breakdown(
+        settlement_reader, seed, rec_id, calculation_id=v2["calculation"]["id"]
+    )
+    assert approved_v2.status_code == 200, approved_v2.text
+    assert _breakdown(reader, seed, rec_id, calculation_id=v1_calc_id).status_code == 200
 
 
 def test_price_mismatch_blocking_correction_recalculation_and_snapshot_preservation(
