@@ -114,7 +114,6 @@ INSPECTION_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
         {
             INSPECTION_STATUS_SAMPLING,
             INSPECTION_STATUS_EVALUATED,
-            INSPECTION_STATUS_PENDING_REVIEW,
             INSPECTION_STATUS_VOIDED,
         }
     ),

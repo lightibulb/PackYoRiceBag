@@ -2429,6 +2429,26 @@ def test_requires_review_operational_view_includes_pending_and_finalized_review(
     assert str(finalize_id) in ids
 
 
+def test_submit_review_requires_evaluated_inspection(db_settings, db_engine) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="SUBMIT")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QSUBMIT")
+    inspection_id, _sample_id = _ready_inspection(admin, seed, ticket_id, setup, value="18")
+    response = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/submit-review",
+        params=_params(seed),
+        json={},
+        headers={"Idempotency-Key": f"qsr-{uuid7()}"},
+    )
+    assert response.status_code == 409, response.text
+    detail = admin.get(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}", params=_params(seed)
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["status"] == "ready_for_evaluation"
+
+
 def test_unscheduled_visit_requires_and_accepts_explicit_product_resolution(
     db_settings, db_engine
 ) -> None:

@@ -1016,6 +1016,8 @@ def handle_submit_review(
         INSPECTION_STATUS_SUPERSEDED,
     ):
         _assert_editable(inspection)
+    if inspection.status != INSPECTION_STATUS_EVALUATED:
+        raise InvalidTransitionError("Submit for review requires an evaluated inspection.")
     assert_inspection_transition(inspection.status, INSPECTION_STATUS_PENDING_REVIEW)
     inspection.status = INSPECTION_STATUS_PENDING_REVIEW
     inspection.updated_by_id = context.user_id

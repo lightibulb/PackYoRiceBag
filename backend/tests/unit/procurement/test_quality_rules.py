@@ -35,6 +35,7 @@ from pyrb.modules.procurement.domain.quality_rules import (
     DOCUMENT_STATUS_RETIRED,
     INSPECTION_STATUS_EVALUATED,
     INSPECTION_STATUS_FINALIZED,
+    INSPECTION_STATUS_PENDING_REVIEW,
     INSPECTION_STATUS_READY,
     INSPECTION_STATUS_SAMPLING,
     INSPECTION_STATUS_SUPERSEDED,
@@ -681,6 +682,9 @@ def test_document_and_inspection_transitions() -> None:
         assert_document_transition(DOCUMENT_STATUS_RETIRED, DOCUMENT_STATUS_ACTIVE)
     assert_inspection_transition(INSPECTION_STATUS_SAMPLING, INSPECTION_STATUS_READY)
     assert_inspection_transition(INSPECTION_STATUS_READY, INSPECTION_STATUS_EVALUATED)
+    with pytest.raises(InvalidTransitionError):
+        assert_inspection_transition(INSPECTION_STATUS_READY, INSPECTION_STATUS_PENDING_REVIEW)
+    assert_inspection_transition(INSPECTION_STATUS_EVALUATED, INSPECTION_STATUS_PENDING_REVIEW)
     assert_inspection_transition(INSPECTION_STATUS_EVALUATED, INSPECTION_STATUS_FINALIZED)
     assert_inspection_transition(INSPECTION_STATUS_FINALIZED, INSPECTION_STATUS_SUPERSEDED)
     assert_inspection_transition(INSPECTION_STATUS_FINALIZED, INSPECTION_STATUS_VOIDED)
