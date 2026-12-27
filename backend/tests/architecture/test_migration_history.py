@@ -1,10 +1,13 @@
 # Batch H5: single linear history, no duplicate revisions, no edited merged seeds.
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
-VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
+BACKEND = Path(__file__).resolve().parents[2]
+VERSIONS = BACKEND / "alembic" / "versions"
+MODULES = BACKEND / "src" / "pyrb" / "modules"
 _REV = re.compile(r'^revision: str = "([^"]+)"', re.MULTILINE)
 _DOWN = re.compile(r'^down_revision: str \| None = (None|"[^"]+")', re.MULTILINE)
 
@@ -80,6 +83,23 @@ def test_merged_seed_migrations_keep_frozen_literals() -> None:
         text = matches[0].read_text(encoding="utf-8")
         assert "application.permissions import" not in text, name
         assert "from pyrb.platform.ids import" not in text, name
+
+
+def test_alembic_env_imports_every_module_model_file() -> None:
+    tree = ast.parse((BACKEND / "alembic" / "env.py").read_text(encoding="utf-8"))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                if node.module.startswith("pyrb.modules"):
+                    imported.add(f"{node.module}.{alias.name}")
+    expected: set[str] = set()
+    for path in sorted(MODULES.glob("*/infrastructure/*models.py")):
+        module = path.relative_to(BACKEND / "src").with_suffix("")
+        expected.add(".".join(module.parts))
+    assert expected, "no model modules found"
+    missing = expected - imported
+    assert not missing, f"alembic/env.py omitted model imports: {sorted(missing)}"
 
 
 def test_quality_inspection_active_index_matches_migration_0040() -> None:

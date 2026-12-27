@@ -16,6 +16,7 @@ from pyrb.config import get_settings
 from pyrb.modules.config.infrastructure import models as config_models  # noqa: F401
 from pyrb.modules.fiscal.infrastructure import models as fiscal_models  # noqa: F401
 from pyrb.modules.iam.infrastructure import models as iam_models  # noqa: F401
+from pyrb.modules.inventory.infrastructure import models as inventory_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import import_models as mdm_import_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import models as mdm_models  # noqa: F401
 from pyrb.modules.mdm.infrastructure import product_models as mdm_product_models  # noqa: F401
@@ -27,6 +28,15 @@ from pyrb.modules.procurement.infrastructure import (  # noqa: F401
 )
 from pyrb.modules.procurement.infrastructure import (  # noqa: F401
     quality_models as procurement_quality_models,
+)
+from pyrb.modules.procurement.infrastructure import (  # noqa: F401
+    receipt_models as procurement_receipt_models,
+)
+from pyrb.modules.procurement.infrastructure import (  # noqa: F401
+    reconciliation_models as procurement_reconciliation_models,
+)
+from pyrb.modules.procurement.infrastructure import (  # noqa: F401
+    weighbridge_models as procurement_weighbridge_models,
 )
 from pyrb.platform.audit import models as audit_models  # noqa: F401
 from pyrb.platform.db import Base
