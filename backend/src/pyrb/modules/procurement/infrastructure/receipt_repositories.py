@@ -179,6 +179,28 @@ class PurchaseReceiptRepository:
         stmt = stmt.limit(limit).offset(offset)
         return list(self._session.execute(stmt).scalars().all())
 
+    def list_for_contract_deliveries(
+        self,
+        org_id: uuid.UUID,
+        contract_id: uuid.UUID,
+        *,
+        statuses: tuple[str, ...] = ("posted", "reversed"),
+    ) -> list[PurchaseReceipt]:
+        stmt = (
+            select(PurchaseReceipt)
+            .where(
+                PurchaseReceipt.organization_id == org_id,
+                PurchaseReceipt.contract_id == contract_id,
+                PurchaseReceipt.status.in_(statuses),
+            )
+            .order_by(
+                PurchaseReceipt.receipt_date,
+                PurchaseReceipt.receipt_number,
+                PurchaseReceipt.id,
+            )
+        )
+        return list(self._session.execute(stmt).scalars().all())
+
     def received_kg_by_po_lines(
         self, org_id: uuid.UUID, line_ids: list[uuid.UUID] | set[uuid.UUID]
     ) -> dict[uuid.UUID, Decimal]:

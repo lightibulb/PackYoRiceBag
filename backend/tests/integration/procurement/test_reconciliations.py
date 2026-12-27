@@ -1058,6 +1058,43 @@ def test_reconciliation_happy_path_approval_settlement_and_supplier_summary(
     _assert_inventory_quantity(seed, receipt["id"], "10000.000000000000")
 
 
+def test_contract_summary_includes_posted_receipts_before_reconciliation(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    ids = _create_commitment(seed)
+    parameter_ids, spec_id = _create_spec(admin, seed, contract_id=ids["contract_id"])
+    delivery = _finalized_inspection(
+        admin,
+        seed,
+        vehicle="P35-PREDELIV",
+        parameter_ids=parameter_ids,
+        spec_id=spec_id,
+        values={str(parameter_ids[0]): "17"},
+        contract_id=ids["contract_id"],
+        po_id=ids["po_id"],
+        po_line_id=ids["po_line_id"],
+    )
+    _posted_receipt(admin, seed, delivery["inspection_id"])
+    summary = admin.get(
+        f"/api/v1/procurement/contracts/{ids['contract_id']}/reconciliation-summary",
+        params=_params(seed),
+    )
+    assert summary.status_code == 200, summary.text
+    body = summary.json()
+    assert body["draft_reconciliation_count"] == 0
+    assert body["approved_reconciliation_count"] == 0
+    assert len(body["lines"]) == 1
+    line = body["lines"][0]
+    assert Decimal(line["posted_inventory_quantity_kg"]) == Decimal("10000")
+    assert Decimal(line["commercial_payable_quantity_kg"]) == Decimal("9700")
+    assert Decimal(line["quality_deduction_quantity_kg"]) == Decimal("300")
+    assert Decimal(line["remaining_contractual_quantity_kg"]) == Decimal("0")
+    assert Decimal(line["outstanding_quantity_kg"]) == Decimal("0")
+    assert line["reconciliation_ids"] == []
+
+
 def test_settlement_preparation_date_filters_include_entire_end_day(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])

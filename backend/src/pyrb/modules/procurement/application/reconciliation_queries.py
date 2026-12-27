@@ -53,6 +53,9 @@ from pyrb.modules.procurement.domain.reconciliation_rules import (
     SETTLEMENT_STATUSES,
     SEVERITY_LEVELS,
 )
+from pyrb.modules.procurement.infrastructure.receipt_repositories import (
+    PurchaseReceiptRepository,
+)
 from pyrb.modules.procurement.infrastructure.reconciliation_models import (
     Reconciliation,
     ReconciliationAdjustment,
@@ -659,6 +662,45 @@ def get_contract_reconciliation_summary(
             ),
         )
 
+    receipt_repo = PurchaseReceiptRepository(session)
+    for receipt in receipt_repo.list_for_contract_deliveries(
+        org_id, contract.id, statuses=("posted", "reversed")
+    ):
+        if receipt.contract_line_id in contract_line_ids:
+            key = ("contract_line", receipt.contract_line_id)
+        elif receipt.purchase_order_line_id is not None:
+            key = ("purchase_order_line", receipt.purchase_order_line_id)
+        else:
+            key = ("contract_receipt", receipt.id)
+        if key not in buckets:
+            buckets[key] = _ContractLineBucket(
+                contract_line_id=None,
+                product_id=receipt.product_id,
+                product_variant_id=receipt.product_variant_id,
+                currency=contract.currency,
+                contracted_quantity=Decimal("0"),
+                unit_code_snapshot=receipt.unit_code,
+                unit_factor_snapshot=Decimal("1"),
+                contracted_quantity_kg=Decimal("0"),
+                allowed_quantity_kg=Decimal("0"),
+            )
+            ordered_keys.append(key)
+        bucket = buckets[key]
+        if receipt.purchase_order_line_id is not None:
+            bucket.purchase_order_line_ids.add(receipt.purchase_order_line_id)
+        physical = Decimal(receipt.physical_quantity)
+        if receipt.status == "reversed":
+            bucket.reversed_quantity_kg += physical
+            continue
+        adjusted = Decimal(receipt.quality_adjusted_quantity)
+        inventory = Decimal(receipt.inventory_quantity)
+        bucket.weighed_quantity_kg += physical
+        bucket.inspected_quantity_kg += physical
+        bucket.accepted_physical_quantity_kg += physical
+        bucket.posted_inventory_quantity_kg += inventory
+        bucket.commercial_payable_quantity_kg += adjusted
+        bucket.quality_deduction_quantity_kg += physical - adjusted
+
     currency_buckets: dict[str, _ContractCurrencyBucket] = {}
     reconciliation_items: list[ContractReconciliationItemView] = []
     discrepancy_counts = {
@@ -752,15 +794,6 @@ def get_contract_reconciliation_summary(
                 )
                 ordered_keys.append(key)
             bucket = buckets[key]
-            bucket.weighed_quantity_kg += Decimal(calc_line.weighed_quantity_kg)
-            bucket.inspected_quantity_kg += Decimal(calc_line.inspected_quantity_kg)
-            bucket.accepted_physical_quantity_kg += Decimal(calc_line.accepted_physical_quantity_kg)
-            bucket.posted_inventory_quantity_kg += Decimal(calc_line.posted_inventory_quantity_kg)
-            bucket.commercial_payable_quantity_kg += Decimal(
-                calc_line.commercial_payable_quantity_kg
-            )
-            bucket.quality_deduction_quantity_kg += Decimal(calc_line.quality_deduction_quantity_kg)
-            bucket.reversed_quantity_kg += Decimal(calc_line.reversed_quantity_kg)
             bucket.gross_commercial_amount += Decimal(calc_line.gross_commercial_amount)
             bucket.approved_adjustment_amount += Decimal(calc_line.approved_adjustment_amount)
             bucket.proposed_payable_amount += Decimal(calc_line.proposed_payable_amount)
