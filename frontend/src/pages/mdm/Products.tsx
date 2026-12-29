@@ -598,7 +598,7 @@ function ProductDetailSheet({ productId, onClose }: { productId: string; onClose
                       <p className="text-[0.88rem] font-semibold text-[var(--ink)]">
                         {variant.name || variant.code}
                         <span className="mono ml-2 text-[0.72rem] font-normal text-[var(--muted)]">{variant.code}</span>
-                        {!variant.is_active ? <span className="ml-2 text-[0.68rem] text-[var(--muted)]">Inactive</span> : null}
+                        {!variant.is_active ? <span className="ml-2 text-[0.75rem] text-[var(--muted)]">Inactive</span> : null}
                       </p>
                       <p className="mono mt-1.5 break-all text-[0.72rem] leading-relaxed text-[var(--muted)]">{variant.combination_key}</p>
                     </div>
@@ -650,11 +650,11 @@ function ProductDetailSheet({ productId, onClose }: { productId: string; onClose
                       <p className="flex flex-wrap items-center gap-2 text-[0.88rem] font-semibold text-[var(--ink)]">
                         <span className="mono">{assignment.unit_code}</span> {assignment.unit_name}
                         {assignment.is_base ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--primary-ink)]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--primary-ink)]">
                             <Star className="size-2.5" /> Base
                           </span>
                         ) : null}
-                        {!assignment.is_active ? <span className="text-[0.68rem] font-normal text-[var(--muted)]">Inactive</span> : null}
+                        {!assignment.is_active ? <span className="text-[0.75rem] font-normal text-[var(--muted)]">Inactive</span> : null}
                       </p>
                       <p className="mt-1 text-[0.74rem] text-[var(--muted)]">
                         {assignment.dimension_code} · 1 {assignment.unit_code} = {fmtDecimal(assignment.factor_to_canonical, 6)} canonical units

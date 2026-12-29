@@ -709,7 +709,7 @@ function ReparentSheet({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {subtree.data.slice(0, 12).map((node: any) => (
                 <span key={node.location.id} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[0.72rem] text-[var(--ink-soft)]">
-                  <span className="mono text-[0.66rem] text-[var(--muted)]">{node.location.code}</span> {node.location.name}
+                  <span className="mono text-[0.75rem] text-[var(--muted)]">{node.location.code}</span> {node.location.name}
                 </span>
               ))}
               {subtree.data.length > 12 ? (

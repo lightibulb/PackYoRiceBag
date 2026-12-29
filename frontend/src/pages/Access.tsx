@@ -502,7 +502,7 @@ function UserDetailSheet({
             <div className="mt-2.5 space-y-2.5">
               {grouped.map(([module, codes]) => (
                 <div key={module} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-                  <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[var(--primary)]">{module}</p>
+                  <p className="text-[0.7rem] font-bold text-[var(--primary)]">{module}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {codes.map((code) => (
                       <span key={code} className="mono rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-[0.7rem] text-[var(--ink-soft)]">
@@ -628,7 +628,7 @@ function RolesTab() {
               <p className="flex flex-wrap items-center gap-2 text-[0.86rem] font-semibold text-[var(--ink)]">
                 {row.original.name}
                 {row.original.is_system ? (
-                  <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--info)]">
+                  <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">
                     System
                   </span>
                 ) : null}
@@ -986,7 +986,7 @@ function RoleSheet({
                   return (
                     <div key={module} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[0.72rem] font-bold uppercase tracking-[0.14em] text-[var(--primary)]">{module}</p>
+                        <p className="text-[0.72rem] font-bold text-[var(--primary)]">{module}</p>
                         <button
                           type="button"
                           onClick={() => toggleModule(perms)}
@@ -1026,7 +1026,7 @@ function RoleSheet({
                           );
                         })}
                       </div>
-                      {someOn && !allOn ? <p className="mt-2 text-[0.68rem] text-[var(--muted)]">Partially selected</p> : null}
+                      {someOn && !allOn ? <p className="mt-2 text-[0.75rem] text-[var(--muted)]">Partially selected</p> : null}
                     </div>
                   );
                 })}
@@ -1112,7 +1112,7 @@ function PermissionsTab() {
           {grouped.map(([module, perms]) => (
             <Card key={module} className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[0.72rem] font-bold uppercase tracking-[0.14em] text-[var(--primary)]">{module}</p>
+                <p className="text-[0.72rem] font-bold text-[var(--primary)]">{module}</p>
                 <span className="tabular rounded-full bg-[var(--surface)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--muted)]">{perms.length}</span>
               </div>
               <ul className="mt-2.5 space-y-2">

@@ -163,7 +163,7 @@ export function FormSection({
   return (
     <section className={cn("space-y-3.5", className)}>
       <div>
-        <h3 className="text-[0.72rem] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+        <h3 className="text-[0.72rem] font-bold text-[var(--muted)]">
           {title}
         </h3>
         {description ? <p className="mt-1 text-[0.8rem] text-[var(--muted)]">{description}</p> : null}

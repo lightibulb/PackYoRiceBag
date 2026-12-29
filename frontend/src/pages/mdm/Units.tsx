@@ -117,7 +117,7 @@ export function UnitsPage() {
           <div className="tabular text-[0.82rem] text-[var(--ink)]">
             <span className="mono">{fmtDecimal(row.original.factor_to_canonical, 6)}</span>
             {row.original.is_canonical ? (
-              <span className="ml-2 rounded-full bg-[var(--pine-soft)] px-1.5 py-0.5 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--pine)]">
+              <span className="ml-2 rounded-full bg-[var(--pine-soft)] px-1.5 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--pine)]">
                 Canonical
               </span>
             ) : null}
@@ -545,7 +545,7 @@ function ConversionCalculator({ units }: { units: any[] }) {
           <Calculator className="size-4 text-[var(--primary)]" />
           <SectionLabel>Live conversion calculator</SectionLabel>
         </div>
-        <span className="rounded-full bg-[var(--surface)] px-2.5 py-1 text-[0.68rem] font-semibold text-[var(--muted)]">
+        <span className="rounded-full bg-[var(--surface)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--muted)]">
           Same dimension
         </span>
       </div>
@@ -611,7 +611,7 @@ function ConversionCalculator({ units }: { units: any[] }) {
 
       {enabled && converted.data ? (
         <div className="mt-4 rounded-2xl border border-[color-mix(in_srgb,var(--primary)_25%,var(--line))] bg-[var(--primary-soft)] p-4">
-          <p className="text-[0.74rem] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">Result</p>
+          <p className="text-[0.74rem] font-semibold text-[var(--primary)]">Result</p>
           <p className="mt-1 font-display-clean text-[1.8rem] font-semibold leading-tight text-[var(--ink)]">
             <span className="mono">{fmtDecimal(converted.data.quantity, 6)}</span> {converted.data.source_unit_code}
             <span className="mx-2 text-[var(--muted)]">=</span>

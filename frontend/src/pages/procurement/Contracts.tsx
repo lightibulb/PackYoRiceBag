@@ -691,7 +691,7 @@ export function ContractDetailPage() {
                   ["Notes", contract.notes],
                 ].map(([label, value]) => (
                   <div key={label as string}>
-                    <p className="text-[0.68rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">{label}</p>
+                    <p className="text-[0.75rem] font-bold text-[var(--muted)]">{label}</p>
                     <p className="mt-1 whitespace-pre-wrap text-[0.88rem] leading-relaxed text-[var(--ink-soft)]">
                       {value || "Not recorded"}
                     </p>
@@ -1171,7 +1171,7 @@ function ContractSummaryPanel({ summary, currency }: { summary: any; currency: s
           { label: "Open discrepancies", value: String(summary.discrepancies.open_count), hint: `${summary.discrepancies.open_blocking_count} blocking · ${summary.discrepancies.open_warning_count} warning` },
         ].map((item) => (
           <div key={item.label} className="panel p-4">
-            <p className="text-[0.66rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">{item.label}</p>
+            <p className="text-[0.75rem] font-bold text-[var(--muted)]">{item.label}</p>
             <p className="mt-2 tabular text-[1.35rem] font-semibold leading-none text-[var(--ink)]">{item.value}</p>
             <p className="mt-1.5 text-[0.74rem] text-[var(--muted)]">{item.hint}</p>
           </div>
@@ -1182,7 +1182,7 @@ function ContractSummaryPanel({ summary, currency }: { summary: any; currency: s
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-[0.82rem]">
             <thead>
-              <tr className="border-b border-[var(--line)] bg-[var(--surface)] text-[0.64rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
+              <tr className="border-b border-[var(--line)] bg-[var(--surface)] text-[0.75rem] font-bold text-[var(--muted)]">
                 <th className="px-4 py-3">Line</th>
                 <th className="px-4 py-3 text-right">Contracted</th>
                 <th className="px-4 py-3 text-right">Accepted</th>
@@ -1198,7 +1198,7 @@ function ContractSummaryPanel({ summary, currency }: { summary: any; currency: s
                 <tr key={line.contract_line_id ?? Math.random()} className="border-b border-[var(--line)] last:border-0">
                   <td className="px-4 py-3">
                     <p className="font-medium text-[var(--ink)]">{line.product_id ? `${line.product_id.slice(0, 8)}…` : "Unassigned"}</p>
-                    <p className="mono text-[0.68rem] text-[var(--muted)]">{line.unit_code_snapshot}</p>
+                    <p className="mono text-[0.75rem] text-[var(--muted)]">{line.unit_code_snapshot}</p>
                   </td>
                   <td className="px-4 py-3 text-right tabular">{fmtDecimal(line.contracted_quantity_kg, 0)} kg</td>
                   <td className="px-4 py-3 text-right tabular">{fmtDecimal(line.accepted_physical_quantity_kg, 0)} kg</td>

@@ -435,7 +435,7 @@ function CategoryDetailSheet({ categoryId, onClose }: { categoryId: string; onCl
                 <span key={child.id} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[0.8rem]">
                   <span className="mono text-[0.7rem] text-[var(--muted)]">{child.code}</span>
                   <span className="font-medium text-[var(--ink)]">{child.name}</span>
-                  {child.status !== "active" ? <span className="text-[0.68rem] text-[var(--muted)]">(inactive)</span> : null}
+                  {child.status !== "active" ? <span className="text-[0.75rem] text-[var(--muted)]">(inactive)</span> : null}
                 </span>
               ))}
             </div>

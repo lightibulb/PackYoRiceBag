@@ -491,9 +491,9 @@ function PartyDetailSheet({ partyId, onClose }: { partyId: string; onClose: () =
                     <div>
                       <p className="text-[0.86rem] font-semibold text-[var(--ink)]">
                         {contact.contact_name || "Unnamed contact"}
-                        <span className="ml-2 rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-[var(--info)]">{contact.purpose}</span>
-                        {contact.is_primary ? <span className="ml-1.5 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-[var(--primary)]">Primary</span> : null}
-                        {!contact.is_active ? <span className="ml-1.5 text-[0.68rem] text-[var(--muted)]">Inactive</span> : null}
+                        <span className="ml-2 rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">{contact.purpose}</span>
+                        {contact.is_primary ? <span className="ml-1.5 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--primary)]">Primary</span> : null}
+                        {!contact.is_active ? <span className="ml-1.5 text-[0.75rem] text-[var(--muted)]">Inactive</span> : null}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-[var(--muted)]">
                         {contact.phone ? <span className="inline-flex items-center gap-1"><Phone className="size-3.5" /> {contact.phone}</span> : null}
@@ -548,9 +548,9 @@ function PartyDetailSheet({ partyId, onClose }: { partyId: string; onClose: () =
                   <div key={addr.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-2xl border p-3.5 ${addr.is_active ? "border-[var(--line)] bg-[var(--surface)]" : "border-dashed border-[var(--line)] opacity-60"}`}>
                     <div>
                       <p className="text-[0.86rem] font-semibold text-[var(--ink)]">
-                        <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-[var(--info)]">{addr.purpose}</span>
-                        {addr.is_primary ? <span className="ml-1.5 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-[var(--primary)]">Primary</span> : null}
-                        {!addr.is_active ? <span className="ml-1.5 text-[0.68rem] text-[var(--muted)]">Inactive</span> : null}
+                        <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">{addr.purpose}</span>
+                        {addr.is_primary ? <span className="ml-1.5 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--primary)]">Primary</span> : null}
+                        {!addr.is_active ? <span className="ml-1.5 text-[0.75rem] text-[var(--muted)]">Inactive</span> : null}
                       </p>
                       <p className="mt-1.5 text-[0.82rem] leading-relaxed text-[var(--ink-soft)]">
                         {[addr.address_line1, addr.address_line2, addr.locality, addr.district, addr.region, addr.postal_code, addr.country_code].filter(Boolean).join(", ")}

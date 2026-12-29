@@ -179,7 +179,7 @@ function EffectiveTab({ canRead }: { canRead: boolean }) {
             </span>
             <div>
               <p className="mono text-[0.8rem] font-semibold text-[var(--ink)]">{row.original.key}</p>
-              <p className="text-[0.68rem] text-[var(--muted)]">{row.original.sensitive ? "Sensitive value" : "Standard key"}</p>
+              <p className="text-[0.75rem] text-[var(--muted)]">{row.original.sensitive ? "Sensitive value" : "Standard key"}</p>
             </div>
           </div>
         ),
@@ -325,7 +325,7 @@ function EffectiveTab({ canRead }: { canRead: boolean }) {
               { label: "Built-in default", desc: "Ships with the application", tone: "neutral" },
             ].map((item, index) => (
               <li key={item.label} className="flex items-start gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
-                <span className="mono mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-[var(--panel)] text-[0.68rem] font-bold text-[var(--muted)]">
+                <span className="mono mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-lg bg-[var(--panel)] text-[0.75rem] font-bold text-[var(--muted)]">
                   {index + 1}
                 </span>
                 <span>
@@ -452,7 +452,7 @@ function OverridesTab({ canWrite }: { canWrite: boolean }) {
         cell: ({ row }) => (
           <div className="text-[0.76rem] text-[var(--muted)]">
             <p>{fmtDateTime(row.original.updated_at)}</p>
-            {row.original.updated_by_id ? <p className="mono text-[0.68rem]">by {row.original.updated_by_id.slice(0, 8)}</p> : null}
+            {row.original.updated_by_id ? <p className="mono text-[0.75rem]">by {row.original.updated_by_id.slice(0, 8)}</p> : null}
           </div>
         ),
       },
@@ -718,7 +718,7 @@ function ValueSheet({
         </Field>
         {raw.trim() !== "" && parsedPreview.ok ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
-            <span className="text-[0.7rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Will store</span>
+            <span className="text-[0.7rem] font-bold text-[var(--muted)]">Will store</span>
             <span className="mono ml-2 text-[0.78rem] text-[var(--ink)]">
               {typeof parsedPreview.value} · {formatValue(parsedPreview.value)}
             </span>
@@ -948,7 +948,7 @@ function SystemValueSheet({
         </Field>
         {raw.trim() !== "" && parsedPreview.ok ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
-            <span className="text-[0.7rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Will store</span>
+            <span className="text-[0.7rem] font-bold text-[var(--muted)]">Will store</span>
             <span className="mono ml-2 text-[0.78rem] text-[var(--ink)]">
               {typeof parsedPreview.value} · {formatValue(parsedPreview.value)}
             </span>

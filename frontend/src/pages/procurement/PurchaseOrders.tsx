@@ -640,7 +640,7 @@ export function PurchaseOrderDetailPage() {
                   ["Notes", po.notes],
                 ].map(([label, value]) => (
                   <div key={label as string}>
-                    <p className="text-[0.68rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">{label}</p>
+                    <p className="text-[0.75rem] font-bold text-[var(--muted)]">{label}</p>
                     <p className="mt-1 whitespace-pre-wrap text-[0.88rem] leading-relaxed text-[var(--ink-soft)]">{value || "Not recorded"}</p>
                   </div>
                 ))}

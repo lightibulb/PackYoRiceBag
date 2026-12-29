@@ -2,9 +2,7 @@ import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { motion } from "motion/react";
 import { ChevronLeft, type LucideIcon } from "lucide-react";
 import {
-  useRef,
   type HTMLAttributes,
-  type MouseEvent,
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
@@ -50,7 +48,7 @@ export function PageHeader({
           ) : null}
           <div className="min-w-0">
             {eyebrow ? (
-              <p className="mb-1 text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[var(--primary)]">
+              <p className="mb-1 text-[0.75rem] font-bold text-[var(--primary)]">
                 {eyebrow}
               </p>
             ) : null}
@@ -68,27 +66,10 @@ export function PageHeader({
   );
 }
 
-export function SpotlightCard({
-  children,
-  className,
-  ...rest
-}: HTMLAttributes<HTMLDivElement>) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onPointerMove = (event: MouseEvent<HTMLDivElement>) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
-    el.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
-  };
+export function SpotlightCard({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      ref={ref}
-      onMouseMove={onPointerMove}
-      className={cn("panel spotlight", className)}
-      {...rest}
-    >
-      <div className="relative z-[1]">{children}</div>
+    <div className={cn("panel", className)} {...rest}>
+      {children}
     </div>
   );
 }
@@ -129,7 +110,7 @@ export function CardHeader({
 
 export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn("text-[0.66rem] font-bold uppercase tracking-[0.16em] text-[var(--muted)]", className)}>
+    <p className={cn("text-[0.75rem] font-bold text-[var(--muted)]", className)}>
       {children}
     </p>
   );
@@ -185,7 +166,7 @@ export function Tabs({
                 {typeof tab.count === "number" ? (
                   <span
                     className={cn(
-                      "ml-0.5 rounded-full px-1.5 py-0.5 text-[0.66rem] leading-none",
+                      "ml-0.5 rounded-full px-1.5 py-0.5 text-[0.75rem] leading-none",
                       active
                         ? "bg-[color-mix(in_srgb,var(--primary-ink)_22%,transparent)] text-[var(--primary-ink)]"
                         : "bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] text-[var(--muted)]",
@@ -239,7 +220,7 @@ export function KeyValue({
     <dl className={cn("grid gap-x-5 gap-y-3.5", cols, className)}>
       {items.map((item, index) => (
         <div key={index} className="min-w-0">
-          <dt className="text-[0.68rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">{item.label}</dt>
+          <dt className="text-[0.75rem] font-bold text-[var(--muted)]">{item.label}</dt>
           <dd className="mt-1 break-words text-[0.87rem] font-medium leading-snug text-[var(--ink)]">
             {item.value}
             {item.hint ? <span className="mt-0.5 block text-[0.74rem] font-normal text-[var(--muted)]">{item.hint}</span> : null}

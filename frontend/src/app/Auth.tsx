@@ -71,16 +71,6 @@ export function LoginPage() {
       {/* Editorial panel */}
       <section className="relative hidden overflow-hidden bg-[#15100c] text-[#f6f0e5] lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -left-32 top-1/3 size-[34rem] rounded-full bg-[#e2452b]/25 blur-[130px]" />
-          <div className="absolute -right-20 -top-24 size-[26rem] rounded-full bg-[#0f5b4c]/45 blur-[120px]" />
-          <div
-            className="absolute inset-0 opacity-[0.07]"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 1px 1px, #f6f0e5 1px, transparent 1px)",
-              backgroundSize: "26px 26px",
-            }}
-          />
           <svg className="absolute -bottom-20 left-0 w-full opacity-[0.12]" viewBox="0 0 800 420" fill="none">
             {Array.from({ length: 11 }).map((_, i) => (
               <path
@@ -100,12 +90,12 @@ export function LoginPage() {
             </span>
             <div className="leading-none">
               <p className="font-display text-[1.25rem] font-semibold tracking-[-0.04em]">PackYoRiceBag</p>
-              <p className="mt-1 text-[0.62rem] font-bold uppercase tracking-[0.24em] text-[#b7a895]">
+              <p className="mt-1 text-[0.75rem] font-bold text-[#b7a895]">
                 Mill Operations Ledger
               </p>
             </div>
           </div>
-          <span className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-[#d7c8b5]">
+          <span className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[0.75rem] font-semibold text-[#d7c8b5]">
             Built for the 2027 mill floor
           </span>
         </header>
@@ -117,7 +107,7 @@ export function LoginPage() {
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
             className="max-w-xl"
           >
-            <p className="mb-5 inline-flex items-center gap-2 text-[0.72rem] font-bold uppercase tracking-[0.2em] text-[#ff8d75]">
+            <p className="mb-5 inline-flex items-center gap-2 text-[0.72rem] font-bold text-[#ff8d75]">
               <Sparkles className="size-3.5" /> Procure · Weigh · Inspect · Receive · Settle
             </p>
             <h1 className="font-display text-[3.4rem] font-semibold leading-[0.98] tracking-[-0.045em] xl:text-[4.1rem]">
@@ -150,7 +140,7 @@ export function LoginPage() {
                   <AnimatedNumber value={stat.value} suffix={stat.suffix} />
                 </p>
                 <p className="mt-1.5 text-[0.74rem] font-semibold text-[#f0e6da]">{stat.label}</p>
-                <p className="text-[0.68rem] text-[#a2937f]">{stat.hint}</p>
+                <p className="text-[0.75rem] text-[#a2937f]">{stat.hint}</p>
               </motion.div>
             ))}
           </div>
@@ -186,14 +176,14 @@ export function LoginPage() {
             </span>
             <div>
               <p className="font-display text-[1.25rem] font-semibold leading-none">PackYoRiceBag</p>
-              <p className="mt-1 text-[0.6rem] font-bold uppercase tracking-[0.22em] text-[var(--muted)]">
+              <p className="mt-1 text-[0.75rem] font-bold text-[var(--muted)]">
                 Mill Operations Ledger
               </p>
             </div>
           </div>
 
           <div className="mb-7">
-            <p className="text-[0.7rem] font-bold uppercase tracking-[0.2em] text-[var(--primary)]">Welcome back</p>
+            <p className="text-[0.7rem] font-bold text-[var(--primary)]">Welcome back</p>
             <h2 className="mt-2 font-display text-[2.35rem] font-semibold leading-[1.05] tracking-[-0.04em] text-[var(--ink)]">
               Sign in to the mill.
             </h2>
@@ -375,7 +365,7 @@ export function OrgGatePage() {
           className="panel w-full max-w-lg overflow-hidden !rounded-[1.6rem]"
         >
           <div className="border-b border-[var(--line)] bg-[var(--surface)] px-7 py-6">
-            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-[var(--primary)]">
+            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[0.75rem] font-bold text-[var(--primary)]">
               <Layers3 className="size-3.5" /> Step 2 of 2
             </span>
             <h1 className="font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.035em] text-[var(--ink)]">

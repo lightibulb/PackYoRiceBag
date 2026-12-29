@@ -605,7 +605,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
                         <p className="text-[0.88rem] font-semibold text-[var(--ink)]">
                           Sample #{sample.sequence_no}
                           {designated ? (
-                            <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--pine)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-white">
+                            <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--pine)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-white">
                               <CheckCircle2 className="size-3" /> Designated
                             </span>
                           ) : null}
@@ -1849,7 +1849,7 @@ function SpecDetailSheet({ specId, onClose }: { specId: string; onClose: () => v
                         {req.sequence_no}. {req.parameter_name}
                         <span className="mono ml-2 text-[0.72rem] font-normal text-[var(--muted)]">{req.parameter_code}</span>
                         {req.required ? (
-                          <span className="ml-2 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--primary)]">Required</span>
+                          <span className="ml-2 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--primary)]">Required</span>
                         ) : null}
                       </p>
                       <div className="mt-2 grid grid-cols-2 gap-x-5 gap-y-1.5 text-[0.78rem] sm:grid-cols-5">
@@ -1861,7 +1861,7 @@ function SpecDetailSheet({ specId, onClose }: { specId: string; onClose: () => v
                           ["Rejection", req.rejection_threshold],
                         ].map(([label, val]) => (
                           <div key={label as string}>
-                            <p className="text-[0.64rem] font-bold uppercase tracking-wide text-[var(--muted)]">{label}</p>
+                            <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--muted)]">{label}</p>
                             <p className="tabular mt-0.5 font-semibold text-[var(--ink)]">{val !== null && val !== undefined ? fmtDecimal(val, 4) : "—"}</p>
                           </div>
                         ))}

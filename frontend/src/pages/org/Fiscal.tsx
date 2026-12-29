@@ -170,7 +170,7 @@ export function FiscalPage() {
               <Card className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--primary)]">Selected year</p>
+                    <p className="text-[0.75rem] font-bold text-[var(--primary)]">Selected year</p>
                     <h2 className="mt-1 font-display text-[1.5rem] font-semibold text-[var(--ink)]">{selectedYear.label}</h2>
                     <p className="mt-1 text-[0.82rem] text-[var(--muted)]">
                       {fmtDate(selectedYear.start_date)} to {fmtDate(selectedYear.end_date)} (exclusive) ·{" "}
@@ -241,7 +241,7 @@ export function FiscalPage() {
                           <div className="min-w-0">
                             <p className="flex flex-wrap items-center gap-2 text-[0.86rem] font-semibold text-[var(--ink)]">
                               {period.label}
-                              <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wide text-[var(--info)]">
+                              <span className="rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">
                                 {period.period_type}
                               </span>
                               <StatusBadge status={period.status} />

@@ -94,7 +94,7 @@ export function StatCard({
   const inner = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">{label}</p>
+        <p className="text-[0.7rem] font-bold text-[var(--muted)]">{label}</p>
         {Icon ? (
           <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", TONE_BG[tone])}>
             <Icon className="size-4" />
@@ -177,7 +177,7 @@ export function ProductLabel({
   return (
     <span className="inline-flex min-w-0 flex-col leading-tight" title={productId}>
       <span className="truncate font-medium">{product?.name ?? shortId(productId)}</span>
-      {product ? <span className="mono text-[0.68rem] text-[var(--muted)]">{product.code}</span> : null}
+      {product ? <span className="mono text-[0.75rem] text-[var(--muted)]">{product.code}</span> : null}
     </span>
   );
 }
@@ -221,7 +221,7 @@ export function KeyValueGrid({
     <dl className={cn("grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3", className)}>
       {items.map((item, index) => (
         <div key={index} className="min-w-0">
-          <dt className="text-[0.66rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">
+          <dt className="text-[0.75rem] font-bold text-[var(--muted)]">
             {item.label}
           </dt>
           <dd
@@ -329,9 +329,6 @@ export function QtyText({
 export function EnterpriseBackdrop() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="absolute -left-24 top-[-10%] size-[28rem] rounded-full bg-[color-mix(in_srgb,var(--primary)_18%,transparent)] blur-[110px]" />
-      <div className="absolute -right-24 bottom-[-18%] size-[32rem] rounded-full bg-[color-mix(in_srgb,var(--pine)_15%,transparent)] blur-[120px]" />
-      <div className="canvas-dots absolute inset-0 opacity-40 [mask-image:radial-gradient(ellipse_at_center,black,transparent_72%)]" />
     </div>
   );
 }

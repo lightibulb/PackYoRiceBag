@@ -201,7 +201,7 @@ export function WeighbridgePage() {
                   )}
                 >
                   <div>
-                    <p className="text-[0.68rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">
+                    <p className="text-[0.75rem] font-bold text-[var(--muted)]">
                       {statusKey === "open" ? "Open · first weight due" : statusKey === "first_weighment_recorded" ? "First weighment recorded" : "Ready to finalize"}
                     </p>
                     <p className="mt-1.5 font-display-clean text-[1.6rem] font-semibold leading-none text-[var(--ink)]">{list.length}</p>
@@ -526,7 +526,7 @@ function TicketDetailSheet({ ticketId, onClose }: { ticketId: string; onClose: (
           <div className="ticket-edge inr-tape relative overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--panel-strong)] px-5 py-5 shadow-[var(--shadow-soft)] sm:px-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.22em] text-[var(--muted)]">PackYoRiceBag · Weighbridge ticket</p>
+                <p className="text-[0.75rem] font-bold text-[var(--muted)]">PackYoRiceBag · Weighbridge ticket</p>
                 <p className="mono mt-1.5 text-[1.35rem] font-semibold tracking-[-0.03em] text-[var(--ink)]">{ticket.ticket_number}</p>
                 <p className="mt-1 text-[0.8rem] text-[var(--muted)]">
                   {gate?.vehicle_registration_display} · station {ticket.station_id.slice(0, 8)} · opened {fmtDateTime(ticket.created_at)}
@@ -544,7 +544,7 @@ function TicketDetailSheet({ ticketId, onClose }: { ticketId: string; onClose: (
                 { label: "Net load", value: ticket.net_load_weight, tone: "text-[var(--primary)]" },
               ].map((item) => (
                 <div key={item.label} className="min-w-0">
-                  <p className="text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">{item.label}</p>
+                  <p className="text-[0.75rem] font-bold text-[var(--muted)]">{item.label}</p>
                   <p className={cn("font-display-clean tabular mt-1.5 text-[1.35rem] font-semibold leading-none tracking-[-0.03em] sm:text-[1.7rem]", item.tone)}>
                     {item.value !== null && item.value !== undefined ? fmtDecimal(item.value, 3) : "—"}
                   </p>
@@ -554,13 +554,13 @@ function TicketDetailSheet({ ticketId, onClose }: { ticketId: string; onClose: (
             </div>
 
             {ticket.status === "finalized" ? (
-              <div className="stamp-in pointer-events-none absolute right-4 top-14 hidden select-none rounded-xl border-[3px] border-[var(--pine)] px-3 py-1.5 font-display text-[0.95rem] font-bold uppercase tracking-[0.18em] text-[var(--pine)] opacity-80 sm:block">
+              <div className="stamp-in pointer-events-none absolute right-4 top-14 hidden select-none rounded-xl border-[3px] border-[var(--pine)] px-3 py-1.5 font-display text-[0.95rem] font-bold text-[var(--pine)] opacity-80 sm:block">
                 Finalized
                 <span className="block text-center text-[0.56rem] tracking-[0.14em]">{fmtDateTime(ticket.finalized_at)}</span>
               </div>
             ) : null}
             {ticket.status === "voided" ? (
-              <div className="stamp-in pointer-events-none absolute right-4 top-14 hidden select-none rounded-xl border-[3px] border-[#9b1c2c] px-3 py-1.5 font-display text-[0.95rem] font-bold uppercase tracking-[0.18em] text-[#9b1c2c] opacity-80 sm:block">
+              <div className="stamp-in pointer-events-none absolute right-4 top-14 hidden select-none rounded-xl border-[3px] border-[#9b1c2c] px-3 py-1.5 font-display text-[0.95rem] font-bold text-[#9b1c2c] opacity-80 sm:block">
                 Voided
               </div>
             ) : null}

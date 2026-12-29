@@ -605,7 +605,7 @@ function TemplatesTab() {
         header: "Kind",
         accessorKey: "kind",
         cell: ({ row }) => (
-          <span className="inline-flex items-center rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.68rem] font-bold uppercase tracking-wide text-[var(--info)]">
+          <span className="inline-flex items-center rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">
             {row.original.kind}
           </span>
         ),
@@ -627,7 +627,7 @@ function TemplatesTab() {
           <div className="space-y-1 text-[0.74rem] text-[var(--ink-soft)]">
             <p>max {row.original.max_length}</p>
             {row.original.choices?.length ? (
-              <p className="mono break-all text-[0.68rem] text-[var(--muted)]">{row.original.choices.join(" | ")}</p>
+              <p className="mono break-all text-[0.75rem] text-[var(--muted)]">{row.original.choices.join(" | ")}</p>
             ) : null}
             {row.original.ref_entity ? <p className="text-[var(--muted)]">ref: {row.original.ref_entity}</p> : null}
           </div>

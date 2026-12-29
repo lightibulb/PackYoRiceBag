@@ -38,7 +38,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
           <span className="block font-display text-[1.12rem] font-semibold tracking-[-0.03em] text-[#f8f2e8]">
             PackYoRiceBag
           </span>
-          <span className="mt-1 block text-[0.56rem] font-bold uppercase tracking-[0.22em] text-[#9e8f7d]">
+          <span className="mt-1 block text-[0.56rem] font-bold text-[#9e8f7d]">
             Mill Operations
           </span>
         </span>
@@ -52,7 +52,7 @@ function OrgBadge({ orgId }: { orgId: string }) {
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3">
       <div className="flex items-center gap-2">
         <Building2 className="size-3.5 shrink-0 text-[#ff8d75]" />
-        <span className="text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#9e8f7d]">Workspace</span>
+        <span className="text-[0.75rem] font-bold text-[#9e8f7d]">Workspace</span>
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <code className="mono truncate text-[0.72rem] text-[#e9dfd1]" title={orgId}>
@@ -117,7 +117,7 @@ function BranchPicker({ dark = false }: { dark?: boolean }) {
           sideOffset={8}
           className="z-[80] min-w-[17rem] overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--panel)] p-1.5 shadow-[var(--shadow-pop)]"
         >
-          <DropdownMenu.Label className="px-2.5 py-1.5 text-[0.64rem] font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+          <DropdownMenu.Label className="px-2.5 py-1.5 text-[0.75rem] font-bold text-[var(--muted)]">
             Working branch
           </DropdownMenu.Label>
           <DropdownMenu.Item
@@ -138,7 +138,7 @@ function BranchPicker({ dark = false }: { dark?: boolean }) {
             >
               <span className="min-w-0">
                 <span className="block truncate">{item.name}</span>
-                <span className="mono block text-[0.68rem] text-[var(--muted)]">{item.code}</span>
+                <span className="mono block text-[0.75rem] text-[var(--muted)]">{item.code}</span>
               </span>
               {branchId === item.id ? <Check className="size-4 shrink-0 text-[var(--primary)]" /> : null}
             </DropdownMenu.Item>
@@ -206,7 +206,7 @@ function SidebarContent({
         {groups.map((group) => (
           <div key={group.label} className="mb-4 last:mb-1">
             {!collapsed ? (
-              <p className="mb-1.5 px-3 text-[0.6rem] font-bold uppercase tracking-[0.2em] text-[#7d7062]">
+              <p className="mb-1.5 px-3 text-[0.75rem] font-bold text-[#7d7062]">
                 {group.label}
               </p>
             ) : (
@@ -266,7 +266,7 @@ function SidebarContent({
               </span>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-[0.8rem] font-semibold text-[#f6f0e5]">{user?.display_name}</p>
-                <p className="mt-0.5 text-[0.66rem] text-[#938575]">Signed in</p>
+                <p className="mt-0.5 text-[0.75rem] text-[#938575]">Signed in</p>
               </div>
               <button
                 type="button"
@@ -278,7 +278,7 @@ function SidebarContent({
                 <LogOut className="size-4" />
               </button>
             </div>
-            <p className="px-2 text-[0.64rem] leading-relaxed text-[#7d7062]">
+            <p className="px-2 text-[0.75rem] leading-relaxed text-[#7d7062]">
               Created by <span className="font-semibold text-[#c9b9a4]">P. Aman</span>
             </p>
           </>
@@ -341,7 +341,7 @@ function CommandPalette({
             <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
               <Search className="size-4 shrink-0 text-[var(--muted)]" />
               <Command.Input autoFocus placeholder="Search pages, branches and actions…" className="cmdk-input" />
-              <kbd className="mono hidden rounded-md border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[0.64rem] text-[var(--muted)] sm:block">
+              <kbd className="mono hidden rounded-md border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[0.75rem] text-[var(--muted)] sm:block">
                 ESC
               </kbd>
             </div>
@@ -364,7 +364,7 @@ function CommandPalette({
                       <span className="block truncate font-semibold text-[var(--ink)]">{item.label}</span>
                       <span className="block truncate text-[0.72rem] text-[var(--muted)]">{item.description}</span>
                     </span>
-                    <span className="hidden text-[0.64rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)] sm:block">
+                    <span className="hidden text-[0.75rem] font-bold text-[var(--muted)] sm:block">
                       {item.group}
                     </span>
                   </Command.Item>
@@ -513,7 +513,7 @@ function ShellFrame() {
           </button>
 
           <div className="hidden min-w-0 flex-1 items-baseline gap-2.5 sm:flex">
-            <span className="truncate text-[0.7rem] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
+            <span className="truncate text-[0.7rem] font-bold text-[var(--muted)]">
               {activeNav?.group ?? "Workspace"}
             </span>
             <span className="text-[var(--line-strong)]">/</span>
@@ -530,7 +530,7 @@ function ShellFrame() {
           >
             <Search className="size-4 shrink-0" />
             <span className="flex-1">Search or jump to…</span>
-            <kbd className="mono inline-flex items-center gap-0.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[0.64rem] font-semibold text-[var(--muted)]">
+            <kbd className="mono inline-flex items-center gap-0.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[0.75rem] font-semibold text-[var(--muted)]">
               <CommandIcon className="size-2.5" />K
             </kbd>
           </button>
@@ -580,7 +580,7 @@ function ShellFrame() {
           <span>
             PackYoRiceBag · Mill Operations Ledger · <span className="font-semibold text-[var(--ink-soft)]">Created by P. Aman</span>
           </span>
-          <span className="mono text-[0.66rem]">workspace {orgId.slice(0, 8)}</span>
+          <span className="mono text-[0.75rem]">workspace {orgId.slice(0, 8)}</span>
         </footer>
       </div>
 

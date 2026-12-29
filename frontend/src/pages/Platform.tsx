@@ -180,7 +180,7 @@ function ProvisionOrganizationCard({
             selects this organization at the workspace gate.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[0.68rem] font-bold uppercase tracking-wide text-[var(--primary)]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--primary)]">
           <Globe2 className="size-3" /> Global scope
         </span>
       </div>
@@ -395,7 +395,7 @@ function GlobalUserAccessCard({
             blocks sign-in to every organization.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--info-soft)] px-2.5 py-1 text-[0.68rem] font-bold uppercase tracking-wide text-[var(--info)]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--info-soft)] px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--info)]">
           <Users className="size-3" /> All tenants
         </span>
       </div>

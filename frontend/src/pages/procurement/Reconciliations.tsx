@@ -504,7 +504,7 @@ export function ReconciliationDetailSheet({
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="text-[0.64rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Proposed payable</p>
+                          <p className="text-[0.75rem] font-bold text-[var(--muted)]">Proposed payable</p>
                           <p className="font-display-clean text-[1.2rem] font-semibold leading-tight text-[var(--primary)]">
                             <MoneyText value={line.proposed_payable_amount} currency={line.currency} />
                           </p>
@@ -521,9 +521,9 @@ export function ReconciliationDetailSheet({
                           ["Outstanding", line.outstanding_quantity_kg, "kg"],
                         ].map(([label, value, unit]) => (
                           <div key={label as string}>
-                            <p className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[var(--muted)]">{label}</p>
+                            <p className="text-[0.75rem] font-bold text-[var(--muted)]">{label}</p>
                             <p className={cn("tabular mt-0.5 text-[0.86rem] font-semibold", label === "Outstanding" && Number(value) > 0 ? "text-[var(--amber)]" : "text-[var(--ink)]")}>
-                              {fmtDecimal(value, 2)} <span className="text-[0.66rem] font-medium text-[var(--muted)]">{unit}</span>
+                              {fmtDecimal(value, 2)} <span className="text-[0.75rem] font-medium text-[var(--muted)]">{unit}</span>
                             </p>
                           </div>
                         ))}
@@ -553,7 +553,7 @@ export function ReconciliationDetailSheet({
               ) : (
                 <div className="overflow-x-auto rounded-2xl border border-[var(--line)]">
                   <table className="w-full min-w-[820px] text-left text-[0.82rem]">
-                    <thead className="bg-[var(--surface)] text-[0.64rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
+                    <thead className="bg-[var(--surface)] text-[0.75rem] font-bold text-[var(--muted)]">
                       <tr>
                         <th className="px-4 py-3">Receipt</th>
                         <th className="px-4 py-3 text-right">Weighed</th>
@@ -676,7 +676,7 @@ export function ReconciliationDetailSheet({
                         <p className="text-[0.86rem] font-semibold text-[var(--ink)]">
                           Calculation v{c.version_no}
                           {rec.approved_calculation_id === c.id ? (
-                            <span className="ml-2 rounded-full bg-[var(--pine-soft)] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-wide text-[var(--pine)]">Approved basis</span>
+                            <span className="ml-2 rounded-full bg-[var(--pine-soft)] px-2 py-0.5 text-[0.75rem] font-bold uppercase tracking-wide text-[var(--pine)]">Approved basis</span>
                           ) : null}
                         </p>
                         <p className="mt-0.5 text-[0.74rem] text-[var(--muted)]">
@@ -964,15 +964,15 @@ function SupplierSummarySheet({ supplierId, branchId, onClose }: { supplierId: s
                     <p className="text-[0.72rem] text-[var(--muted)]">{c.draft_reconciliation_count ?? 0} draft · {c.approved_reconciliation_count ?? 0} approved</p>
                   </div>
                   <div>
-                    <p className="text-[0.64rem] font-bold uppercase tracking-wide text-[var(--muted)]">Approved</p>
+                    <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--muted)]">Approved</p>
                     <p className="tabular text-[0.86rem] font-semibold text-[var(--ink)]">{fmtMoney(c.approved_reconciliation_amount ?? 0, c.currency)}</p>
                   </div>
                   <div>
-                    <p className="text-[0.64rem] font-bold uppercase tracking-wide text-[var(--muted)]">Prepared settlements</p>
+                    <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--muted)]">Prepared settlements</p>
                     <p className="tabular text-[0.86rem] font-semibold text-[var(--ink)]">{fmtMoney(c.prepared_settlement_amount ?? 0, c.currency)}</p>
                   </div>
                   <div>
-                    <p className="text-[0.64rem] font-bold uppercase tracking-wide text-[var(--muted)]">Draft in flight</p>
+                    <p className="text-[0.75rem] font-bold uppercase tracking-wide text-[var(--muted)]">Draft in flight</p>
                     <p className="tabular text-[0.86rem] font-semibold text-[var(--ink)]">{fmtMoney(c.draft_reconciliation_amount ?? 0, c.currency)}</p>
                   </div>
                 </div>

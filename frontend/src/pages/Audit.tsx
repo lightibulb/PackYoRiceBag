@@ -149,7 +149,7 @@ function FilterBar({
           <Filter className="size-4 text-[var(--primary)]" />
           <SectionLabel>Filters</SectionLabel>
           {activeCount > 0 ? (
-            <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.68rem] font-bold text-[var(--primary)]">{activeCount}</span>
+            <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[0.75rem] font-bold text-[var(--primary)]">{activeCount}</span>
           ) : null}
         </div>
         {activeCount > 0 ? (
@@ -257,7 +257,7 @@ function OrgEventsTab() {
         cell: ({ row }) => (
           <div className="text-[0.76rem]">
             <p className="capitalize text-[var(--ink-soft)]">{row.original.actor_type}</p>
-            {row.original.actor_user_id ? <p className="mono text-[0.68rem] text-[var(--muted)]">{row.original.actor_user_id.slice(0, 8)}</p> : null}
+            {row.original.actor_user_id ? <p className="mono text-[0.75rem] text-[var(--muted)]">{row.original.actor_user_id.slice(0, 8)}</p> : null}
           </div>
         ),
       },
@@ -413,7 +413,7 @@ function PlatformEventsTab() {
         cell: ({ row }) => (
           <div className="text-[0.76rem]">
             <p className="text-[var(--ink-soft)]">{row.original.actor_display || row.original.actor_type}</p>
-            {row.original.actor_user_id ? <p className="mono text-[0.68rem] text-[var(--muted)]">{row.original.actor_user_id.slice(0, 8)}</p> : null}
+            {row.original.actor_user_id ? <p className="mono text-[0.75rem] text-[var(--muted)]">{row.original.actor_user_id.slice(0, 8)}</p> : null}
           </div>
         ),
       },

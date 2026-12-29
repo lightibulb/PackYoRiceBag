@@ -616,7 +616,7 @@ export function GateDetailPage() {
           />
           {gate.remarks ? (
             <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
-              <p className="text-[0.66rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]">Gate remarks</p>
+              <p className="text-[0.75rem] font-bold text-[var(--muted)]">Gate remarks</p>
               <p className="mt-1.5 whitespace-pre-wrap text-[0.86rem] leading-relaxed text-[var(--ink-soft)]">{gate.remarks}</p>
             </div>
           ) : null}
@@ -677,7 +677,7 @@ export function GateDetailPage() {
                     { label: "Net load", value: ticket.net_load_weight },
                   ].map((item) => (
                     <div key={item.label} className="rounded-xl bg-[var(--surface)] px-3 py-2.5">
-                      <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">{item.label}</p>
+                      <p className="text-[0.75rem] font-bold text-[var(--muted)]">{item.label}</p>
                       <p className="tabular mt-1 text-[0.9rem] font-semibold text-[var(--ink)]">
                         {item.value ? `${fmtDecimal(item.value, 3)} ${item.label === "Net load" ? ticket.net_load_unit_code ?? "kg" : "g"}` : "—"}
                       </p>

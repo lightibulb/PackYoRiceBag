@@ -161,7 +161,7 @@ export function DataTable<T>({
                         key={header.id}
                         scope="col"
                         className={cn(
-                          "whitespace-nowrap border-b border-[var(--line)] px-4 text-[0.66rem] font-bold uppercase tracking-[0.13em] text-[var(--muted)]",
+                          "whitespace-nowrap border-b border-[var(--line)] px-4 text-[0.75rem] font-bold text-[var(--muted)]",
                           dense ? "py-2.5" : "py-3",
                         )}
                       >
@@ -169,7 +169,7 @@ export function DataTable<T>({
                           <button
                             type="button"
                             onClick={header.column.getToggleSortingHandler()}
-                            className="inline-flex items-center gap-1.5 rounded-md text-left uppercase tracking-[0.13em] transition-colors hover:text-[var(--ink)]"
+                            className="inline-flex items-center gap-1.5 rounded-md text-left transition-colors hover:text-[var(--ink)]"
                           >
                             {flexRender(header.column.columnDef.header, header.getContext())}
                             {sorted === "asc" ? (

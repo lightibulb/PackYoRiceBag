@@ -11,7 +11,7 @@
   --panel-strong: #ffffff;
   --ink: #1b1511;
   --ink-soft: #4b4037;
-  --muted: #7b6e61;
+  --muted: #5f5348;
   --line: #e4dbce;
   --line-strong: #d2c5b4;
   --primary: #d93d24;
@@ -48,7 +48,7 @@
   --panel-strong: #28221d;
   --ink: #f5eee3;
   --ink-soft: #d9ccbd;
-  --muted: #a19385;
+  --muted: #b9ab9c;
   --line: #342b24;
   --line-strong: #473c33;
   --primary: #ff6a49;
@@ -78,7 +78,7 @@
 
 @theme inline {
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  --font-display: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-paper: var(--paper);
@@ -133,9 +133,6 @@ html {
 body {
   margin: 0;
   background-color: var(--paper);
-  background-image:
-    radial-gradient(1100px 560px at 88% -8%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 62%),
-    radial-gradient(900px 520px at -8% 0%, color-mix(in srgb, var(--pine) 7%, transparent), transparent 58%);
   color: var(--ink);
   font-family: var(--font-sans);
   font-feature-settings: "ss01" 1, "cv11" 1;
@@ -143,16 +140,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: var(--grain-opacity);
-  mix-blend-mode: var(--grain-blend);
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
 
 ::selection {
   background: var(--primary);
