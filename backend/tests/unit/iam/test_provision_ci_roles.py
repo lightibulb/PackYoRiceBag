@@ -125,6 +125,7 @@ def test_statements_are_table_scoped_and_never_embed_credentials(
     assert "quote_literal(report_pw)" in joined
     assert "GRANT SELECT, INSERT ON TABLE audit.event TO pyrb_app" in joined
     assert "ALTER DEFAULT PRIVILEGES IN SCHEMA" in joined
+    assert "GRANT SELECT, INSERT, UPDATE ON TABLES TO pyrb_app" not in joined
     assert "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA" in joined
 
 
@@ -169,6 +170,13 @@ def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
         assert table in runtime
     assert "iam.login_throttle" not in report_columns
     assert "iam.login_throttle" not in provision_script.REPORT_TABLE_PRIVILEGES
+    for excluded_table in (
+        "mdm.import_row",
+        "mdm.party_contact",
+        "mdm.party_address",
+    ):
+        assert excluded_table not in provision_script.REPORT_TABLE_PRIVILEGES
+        assert excluded_table not in report_columns
 
 
 def test_reporting_config_grant_is_blocked_if_a_sensitive_key_exists(

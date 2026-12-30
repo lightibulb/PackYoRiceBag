@@ -117,7 +117,9 @@ RUNTIME_TABLE_PRIVILEGES: Mapping[str, str] = {
     "audit.event": "SELECT, INSERT",
 }
 
-# Non-sensitive domain tables readable by the reporting role.
+# Non-sensitive domain tables readable by the reporting role. Raw import payloads
+# (mdm.import_row) and party contact/address PII tables are deliberately excluded;
+# add redacted views or an owner-approved reporting need before exposing them.
 # config.setting_value is JSONB but the registered catalogue is non-sensitive
 # scalar strings; test_reporting_config_grant_is_blocked_if_a_sensitive_key_exists
 # forces this grant to be removed or replaced before any sensitive key is added.
@@ -131,8 +133,6 @@ REPORT_TABLE_PRIVILEGES: tuple[str, ...] = (
     "config.setting_value",
     "mdm.party",
     "mdm.party_role",
-    "mdm.party_contact",
-    "mdm.party_address",
     "mdm.product_category",
     "mdm.product",
     "mdm.product_attribute",
@@ -142,7 +142,6 @@ REPORT_TABLE_PRIVILEGES: tuple[str, ...] = (
     "mdm.product_unit",
     "mdm.product_unit_conversion",
     "mdm.import_job",
-    "mdm.import_row",
 )
 
 # Sensitive tables use column-level SELECT grants; excluded columns stay
@@ -359,10 +358,12 @@ def build_statements() -> tuple[str, ...]:
         statements.append(
             f"GRANT SELECT ({column_list}) ON TABLE {table} TO pyrb_report"
         )
+    # Do not grant future tables implicitly: every new migration must add its
+    # explicit runtime grants so privilege review remains visible in the diff.
     for schema in ("iam", "org", "fiscal", "config", "mdm", "procurement", "inventory"):
         statements.append(
             f"ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} "
-            "GRANT SELECT, INSERT, UPDATE ON TABLES TO pyrb_app"
+            "REVOKE ALL ON TABLES FROM pyrb_app"
         )
     return tuple(statements)
 

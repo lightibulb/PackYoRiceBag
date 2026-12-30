@@ -76,7 +76,28 @@ def test_dockerfile_is_non_root_and_uses_locked_dependencies() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.12-slim" in dockerfile
     assert "libpq5" in dockerfile
-    assert "backend/requirements.lock" in dockerfile
+    assert "backend/requirements.prod.lock" in dockerfile
+    assert "requirements.lock" not in dockerfile, "runtime image must not install dev/test tools"
+    prod_lock = (ROOT / "backend" / "requirements.prod.lock").read_text(encoding="utf-8")
+    for runtime_package in (
+        "fastapi==",
+        "uvicorn==",
+        "sqlalchemy==",
+        "psycopg==",
+        "alembic==",
+        "argon2-cffi==",
+    ):
+        assert runtime_package in prod_lock
+    for dev_package in (
+        "pytest==",
+        "ruff==",
+        "mypy==",
+        "bandit==",
+        "pip-audit==",
+        "import-linter==",
+        "pip-tools==",
+    ):
+        assert dev_package not in prod_lock
     assert "scripts/purge_import_payloads.py" in dockerfile
     assert "USER pyrb" in dockerfile
     assert "useradd" in dockerfile
