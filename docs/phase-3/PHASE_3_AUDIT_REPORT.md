@@ -3,9 +3,9 @@
 **Audit date:** 2026-12-27  
 **Repository:** `https://github.com/lightibulb/PackYoRiceBag`, branch `main`  
 **Audit baseline:** `c1f2233` (recorded baseline commit `a57a346`)  
-**Final audited code commit:** `7d0974689f9de6de59e38c984b6a5f6da1185a3d`  
-**Final code CI:** GitHub Actions run `52126102930` — **SUCCESS** on Python
-3.12/3.14 and PostgreSQL 17  
+**Final audited code commit:** `f20dd88def3c914cc20becef567e3252811be5d2`  
+**Final code CI:** GitHub Actions run `52686406564` — **SUCCESS** on Python
+3.12/3.14 and PostgreSQL 17, with frontend typecheck/build passing  
 **Final decision:** **NOT READY**
 
 This is a closeout audit, not a Phase 4 implementation. No payment execution,
@@ -21,24 +21,28 @@ transaction-scoped audit, row locks and concurrency proofs, composite
 organization/branch integrity, runtime least-privilege grants, and a complete
 linear migration chain through `0052`.
 
-Independent source review and reproducible tests confirmed **35 findings**:
-**29 are FIXED** with separate remediation commits and regression tests, **0
-remain OPEN**, and **6 are BLOCKED** by owner, deployment, operations, or
-security-review decisions that cannot be fabricated in a repository (F-19,
-F-30, F-31, F-32, F-33, F-34). All repository-actionable correctness, database,
-concurrency, reporting, migration, test-quality, documentation, and runbook
-gaps were remediated. Fixes include branch composite FKs, P3.2 weighbridge
-immutability triggers, P3.5 approval/discrepancy guards, evaluation share
-locks, reporting cap removal and posted-delivery aggregation, idempotency
-normalization, populated migration backfill/preflight proof, runtime-role
-probes, and deployment artifact validation in CI.
+Independent source review and reproducible tests confirmed **36 registered
+findings**: **31 are FIXED** with separate remediation commits and regression
+tests, **0 remain OPEN**, **1 is ACCEPTED under an explicit owner restriction**
+(F-19 single-branch posture), and **4 operational gates remain BLOCKED**
+(F-30, F-31, F-32, F-33) because production deployment/execution evidence
+cannot be fabricated in a repository. Repository-actionable correctness,
+database, concurrency, reporting, migration, test-quality, documentation,
+runbook, security-hardening, and operations-console work is implemented.
+Fixes include branch composite FKs, P3.2 weighbridge immutability triggers,
+P3.5 approval/discrepancy guards, evaluation share locks, reporting cap
+removal and posted-delivery aggregation, idempotency normalization, populated
+migration backfill/preflight proof, runtime-role probes, deployment artifact
+validation, reduced reporting grants, runtime-only image dependencies, and the
+Operations assurance console/heartbeat/timer layer.
 
 The implementation is **not ready for production acceptance**. Mandatory
-operational/governance gates remain blocked: D11 live HTTPS ingress has no
-deployed endpoint, backup/restore is documented but not rehearsed, external
-monitoring/alerting and daily D10/D1 scheduling require the infrastructure
-owner, and D12/ADR-029 owner acceptance/branch-grant adoption remains open.
-Green CI is not a substitute for those gates.
+operational gates remain blocked: D11 live HTTPS ingress has no recorded exit-0
+probe, backup/restore is automated in repository artifacts but not rehearsed,
+external monitoring/alerting and daily D10/D1 scheduler installation require the
+infrastructure owner, and the owner accepted only a restricted single-branch
+authorization posture pending branch-scoped grants. Green CI is not a scope
+substitute for those gates.
 
 ## 2. Audit methodology
 
@@ -57,8 +61,9 @@ Green CI is not a substitute for those gates.
   PostgreSQL integration, concurrency, migration, least-privilege, and Docker
   checks are CI-authoritative. Claims are separated accordingly.
 - Did not perform exploit-oriented vulnerability hunting/penetration testing.
-  Reporting-role grants and runtime image dependency surface are recorded for a
-  separately authorized security review (F-34).
+  Repository reporting-role/PII/default-grant and runtime-lock hardening was
+  implemented (F-34, `cdfc667`); an independent external security audit was not
+  performed and remains an owner assurance item.
 
 ## 3. Commit and CI baseline
 
@@ -72,24 +77,24 @@ Green CI is not a substitute for those gates.
   `pytest tests/unit tests/architecture -q -m 'not db'` = **608 passed**,
   0 skipped.
 - Final local verification: `ruff check backend/src backend/tests` clean;
-  `ruff format --check backend/src backend/tests` clean (435 files);
-  `pytest tests/unit tests/architecture -q -m 'not db'` = **617 passed**,
-  0 skipped, 1 Starlette/httpx deprecation warning.
-- **Final audited code commit:** `7d0974689f9de6de59e38c984b6a5f6da1185a3d`.
-  GitHub Actions run **`52126102930`** — **SUCCESS** on both Python 3.12.16
-  and 3.14.11 / PostgreSQL 17:
-  - 617 unit/architecture;
-  - 582 integration/db;
+  `ruff format --check backend/src backend/tests` clean (441 files);
+  targeted unit/architecture suites passed; the final full unit/architecture
+  matrix evidence is CI run `52686406564` = **638 passed**, 0 skipped.
+- **Final audited code commit:** `f20dd88def3c914cc20becef567e3252811be5d2`.
+  GitHub Actions run **`52686406564`** — **SUCCESS** on both Python 3.12.16
+  and 3.14.11 / PostgreSQL 17 and the frontend job:
+  - 638 unit/architecture;
+  - 584 integration/db;
   - 111 concurrency;
   - 8 legacy-upgrade (populated 0010/0032/0034/0051/0047/0035 fixtures);
-  - marker-union gate **1305/1305 executed, 0 skipped/xfailed**;
+  - marker-union gate **1328/1328 executed, 0 skipped/xfailed**;
+  - frontend TypeScript check and production Vite build passed;
   - format, lint, mypy, import-linter, bandit, pip-audit, least-privilege role
     probe, fresh/downgrade/re-upgrade, mid-revision, populated migrations,
     schema parity, OpenAPI export, `docker compose --env-file .env.example
     config --quiet`, Docker build (`pyrb:ci`), and `caddy validate` all passed.
-  - Evidence verifier exited 0 (`FULL`) after parsing 1305 JUnit testcases and
-    confirming every required P2/P3 suite, including the added Phase 3
-    procurement suites.
+  - Evidence verifier confirmed every required P2/P3 suite, including the
+    Phase 3 procurement suites; final counts are recorded in `REMEDIATION.md`.
 - Documentation/evidence follow-up commits carry this report/checklist/register;
   the final repository HEAD is CI-verified separately and reported in the final
   handoff. Pre-existing local `.gate-logs` modifications remain preserved and
@@ -146,18 +151,19 @@ reproduction/verification evidence, fix, and regression test where applicable.
 | F-27 | Medium | FIXED | `backend/alembic/versions/0052_procurement_backfill_discrepancy_value_kind.py`; `0048_procurement_remove_currency_mismatch_category.py`; `docs/guides/backup-recovery.md:117-142` | 0047 defaulted existing numeric rows to text; 0048 had no pre-existing `currency_mismatch` handling. | Populated 0051→0052 backfill test and populated 0047 preflight/atomic-failure test; app path never generated category. | `3073af6`, `5d23db7`; `test_populated_0051_upgrade_to_0052_backfills_numeric_value_kind`, `test_populated_0047_currency_mismatch_preflight_blocks_0048`. |
 | F-28 | Medium | FIXED | `backend/alembic/versions/0042_procurement_receipt_gate_uniqueness.py`; `docs/guides/backup-recovery.md:101-142,153` | Populated 0042 duplicate gate receipts and populated downgrade failures lacked preflight/recovery procedure. | Runbook preflight queries; populated 0035 downgrade failure test proves atomic rollback; historical migrations unchanged by policy. | `0cbc9c0`, `5d23db7`; `test_populated_0035_downgrade_to_0034_fails_atomically_with_expired_job`; production recovery is backup restore. |
 | F-29 | Low/Medium | FIXED | `backend/tests/concurrency/test_retention_*.py`, `test_fiscal_concurrency.py`; `tests/integration/procurement/test_*.py`; `tests/unit/iam/test_permission_registry.py`; `.github/workflows/ci.yml` | Conditional D10 races, privileged-only probes, sleep-based fiscal sync, substring-only D11 artifacts, registry/head metadata gaps. | Final CI proves strengthened assertions, runtime SQLSTATE probes, derived head, equality registry check, lock-wait polling, and Compose/Dockerfile/Caddy validation. | `265c3f3`, `3ebeab4`, `7d09746`, `3073af6`, `5d23db7`; retention race tests, `test_locked_date_validation_serializes_with_close`, `test_permission_registry`, deployment artifact tests. |
+| F-34 | Medium | FIXED | `scripts/provision_ci_roles.py:124-160,350-380`; `Dockerfile:23-36`; `backend/requirements.prod.lock` | Reporting role could read raw import payload and party contact/address PII; default privileges granted future tables; runtime image installed dev/test tools. | Unit/integration privilege tests deny those tables; architecture tests assert prod-only lock/Dockerfile. | Implemented in `cdfc667`; `test_provision_ci_roles.py`, `test_provisioned_role_privileges.py`, `test_deployment_artifacts.py`. Independent external security audit not performed. |
+| F-36 | High | FIXED | Render deploy log showed Dockerfile default CMD started uvicorn instead of `render_entrypoint.py`, missing `DatabaseSettings.url`; default command/entrypoint selection and `DATABASE_URL` fallback fixed in `f540ee1`. | Render/architecture regression tests (`24 passed`); `f540ee1`. | `f540ee1`; `test_render_entrypoint.py`, `test_deployment_artifacts.py`. Live Render redeploy still operator action. |
 | F-35 | Low | FIXED | `docs/project/{STATUS.md,PHASE3-GATES.md,PHASE2-DECISIONS.md}`; `docs/adr/ADR-029...`; `scripts/verify_ci_evidence.py:28-56` | D10/D12 wording drift, stale CI snapshot, and evidence verifier omitted Phase 3 procurement suites. | Docs consistency test; evidence verifier parsed 1305 testcases and confirmed required P2/P3 suites. Pre-existing local `.gate-logs` edits remain untouched/uncommitted. | `3659721`, `f632706`; `test_d12_gate_status_is_consistent_across_documents`; canonical evidence in `REMEDIATION.md` and this commit. |
 
-### 5.2 Blocked findings (owner / infrastructure / separate security review)
+### 5.2 Blocked / accepted findings (owner / infrastructure gates)
 
 | ID | Severity | Status | Location | Explanation / impact | Evidence / reproduction | Required action |
 |---|---|---|---|---|---|---|
-| F-19 | High | BLOCKED | `docs/project/STATUS.md:62-65`; `docs/project/PHASE3-GATES.md:5-30`; `docs/project/PHASE2-DECISIONS.md:33`; `docs/adr/ADR-029-branch-authorization-implementation.md:3` | Branch-level authorization remainders: ADR-029 is Proposed and procurement/inventory branch-scoped grants are deferred; docs contradiction was resolved (`3659721`), but owner acceptance is absent. | `test_d12_gate_status_is_consistent_across_documents`; source review confirms org-scoped procurement grants. | Owner must approve/record ADR-029 disposition and whether branch-scoped grants are required before production; do not self-approve. Impact: production authorization gate unresolved. |
-| F-30 | Medium | BLOCKED | `docs/guides/deployment.md:101-116`; `docker-compose.yml` worker has no scheduler | D10/D1 retention has a verified CLI and documented daily cron, but no deployed scheduler; abandoned uploads can accumulate if cron is absent. | Deployment guide and Compose source review; D10 policy/implementation tests pass. | Operations/infrastructure owner must install and verify scheduled job (or explicitly accept residual risk). |
-| F-31 | High | BLOCKED | `docs/guides/backup-recovery.md:1-160` (status line 153); `docs/guides/deployment.md:85-99` | Runbook and pre-migration backup step are now present, but restore drill has not been executed; backup restorability is unproven. | Runbook contains `pg_dump`/`pg_restore`, RPO/RTO, preflight, failed-migration recovery, and **NOT YET REHEARSED**. | Infrastructure/operations owner must perform and record a scratch restore drill and confirm measured RPO/RTO before production acceptance. |
-| F-32 | Medium | BLOCKED | `docker-compose.yml:16,23`; `docs/guides/deployment.md:118-138` | Compose now preloads/creates `pg_stat_statements` and docs define checks, but external uptime/error/disk/backup alerting is not provisioned or verified. | Compose config validated in CI; deployment guide states external alerting prerequisite. | Deployment owner must provision alerting/uptime monitoring and record production observability evidence. |
-| F-33 | Blocking | BLOCKED | `deploy/Caddyfile`; `docs/guides/deployment.md:143-180`; `scripts/verify_ingress_limit.py` | D11 live HTTPS ingress verification has not run against a deployed public endpoint; full-stack behavior, DNS/ACME, firewall, and non-loopback 413 are unverified. | CI validates Compose config, Dockerfile build, and Caddyfile only; no exit-0 `INGRESS_VERIFIED` operator output exists. | Deploy stack and run `python scripts/verify_ingress_limit.py --base-url https://<real-domain>` to exit 0; record URL, commit, config, full output, and private-port-8000 confirmation. |
-| F-34 | Medium | BLOCKED | `scripts/provision_ci_roles.py:72-145,355-364`; `Dockerfile:23-31` | Reporting role has grants to raw payload/PII tables and default future-table privileges; runtime image installs full dev lockfile dependencies. | Source grants/privilege-map inspection; not altered without policy authorization. | Separate authorized security review and owner policy decision; impact is least-privilege/security configuration risk, not functional accounting correctness. |
+| F-19 | High | ACCEPTED | `docs/project/STATUS.md:62-65`; `docs/project/PHASE3-GATES.md:5-30`; `docs/project/PHASE2-DECISIONS.md:33`; `docs/adr/ADR-029-branch-authorization-implementation.md:3` | Branch-level authorization remainders: ADR-029 is Proposed and procurement/inventory branch-scoped grants are deferred; owner direction recorded 2026-12-30 accepts a restricted single-branch posture with Operations console warning for multiple active branches (`0144e0c`, `f7d45bc`). | `test_d12_gate_status_is_consistent_across_documents`; source review confirms org-scoped procurement grants and branch warning. | Multi-branch expansion requires ADR-029 branch-scoped grant implementation; do not self-approve broader scope. Impact: production authorization limited to single-branch posture. |
+| F-30 | Medium | BLOCKED | `deploy/systemd/pyrb-retention.*`; `docs/guides/deployment.md:101-140`; `/operations` | D10/D1 retention has verified CLI, systemd timer templates, heartbeat/console support, but no production scheduler installed/executed yet; abandoned uploads accumulate if missing. | Timer/script/heartbeat architecture tests and integration status tests pass; deployment evidence absent. | Operations/infrastructure owner must install and verify the timer/Render Cron and produce a fresh heartbeat (or explicitly accept residual risk). |
+| F-31 | High | BLOCKED | `docs/guides/backup-recovery.md`; `deploy/systemd/run-backup.sh`; `pyrb-backup.*`; `/operations` | Automated encrypted backup timer/script and restore-drill heartbeat instructions are present, but no restore drill has been executed; restorability/RPO/RTO remain unproven. | Runbook/scripts/tests present; status still **NOT YET REHEARSED** (2026-12-30). | Infrastructure/operations owner must perform and record a scratch restore drill/heartbeat and measured RPO/RTO before production acceptance. |
+| F-32 | Medium | BLOCKED | `docker-compose.yml:16,23`; `/operations`; `docs/guides/deployment.md:118-160` | `pg_stat_statements` provisioning, Operations status API/console/heartbeat evidence are implemented, but external uptime/error/disk/backup alerting is not provisioned or verified. | Compose/status API/UI tests pass; external alert delivery evidence absent. | Deployment owner must provision external alerting/uptime monitoring and record production observability evidence. |
+| F-33 | Blocking | BLOCKED | `deploy/Caddyfile`; `deploy/render/Caddyfile`; `deploy/systemd/run-ingress-verify.sh`; `scripts/verify_ingress_limit.py` | D11 live HTTPS ingress verification has not been recorded against a deployed public endpoint; DNS/ACME/firewall/non-loopback 413 remain unverified although probe timer/heartbeat and `/operations` evidence surface exist (`0144e0c`, `f7d45bc`). | CI validates Compose/Dockerfile/Caddy and frontend; no exit-0 `INGRESS_VERIFIED` operator heartbeat exists. | Deploy/verify public endpoint, run probe to exit 0, and record ingress heartbeat with URL/commit/config/output/private-port confirmation. |
 
 ## 6. Domain calculation verification
 
@@ -193,7 +199,7 @@ reproduction/verification evidence, fix, and regression test where applicable.
 ## 7. Accounting scenario results
 
 Expected values below are independent hand calculations; test names are existing
-regression tests. Final execution evidence is CI run `52126102930` on `7d09746`
+regression tests. Final execution evidence is CI run `52686406564` on `f20dd88`
 (real PostgreSQL 17, least-privilege runtime role).
 
 | Scenario | Input facts / rule | Independent expected outcome | Actual application result | Database state after execution | Test evidence | Status |
@@ -207,7 +213,7 @@ regression tests. Final execution evidence is CI run `52126102930` on `7d09746`
 | 7. Cancellation/supersession | Approved reconciliation/preparation; supersede creates new draft; contract amended later; cancel prep with reason, then prepare new. | Old approved calculation/preparation immutable; old reconciliation superseded; old prep untouched until explicit cancel; new scope prep blocked while old active; new prep differs. | Supersession creates linked draft; old snapshot preserved; cancel requires reason; new preparation allowed only after old cancellation. | Old reconciliation status superseded, old expected keys preserved; old settlement cancelled with reason and historical row; new draft/preparation rows separate. | `test_supersession_preserves_settlement_and_blocks_duplicate_scope_obligation`, `test_contract_edit_after_approval_preserves_snapshot_and_settlement` | PASS |
 | 8. Settlement preparation | Approved 970,000.00 reconciliation; prepare with notes/idempotency key. | Prepared status only (never `paid`), amounts/supplier/branch/currency/snapshot match approved calc; same key/payload same id; different payload 409; duplicate active 409; audit `payment_executed=false`. | Prepare returns prepared obligation with idempotent replay and conflict behavior; no payment execution state exists. | Settlement row status `prepared`, matching gross/adjustment/payable, linked approval/calculation; audit event records preparation with `payment_executed=false`; no payment table/row. | `test_reconciliation_happy_path_approval_settlement_and_supplier_summary`, `test_prepare_unapproved_errors` | PASS |
 | 9. Invalid/incomplete inputs | Missing evidence, invalid unit factor, negative/zero quantities, malformed snapshot, unsupported adjustments, mismatched supplier/product/inventory/currency, unapproved prepare. | Reject at correct boundary (422/409); no payable manufactured; blocking discrepancies for source mismatch. | Validation and blocking-discrepancy paths fail closed; prepare on unapproved rejected; unsupported/tampered conversions rejected. | No invalid calculation/approval/settlement rows committed; blocking discrepancy rows persisted where required; immutable source history unchanged. | Unit invalid/mismatch tests, `test_non_mass_or_tampered_unit_conversion_fails_closed`, invalid input integration tests | PASS |
-| 10. Concurrent operations | Barrier-started PostgreSQL races: calculation, reversal, quality supersession, amendment, resolution, approval, settlement, create, evaluation locks. | One deterministic outcome per invariant; identical retries return same row; competing keys return duplicate errors; no deadlocks. | All concurrency suites pass on both Python versions with 111 tests; lock-wait probes prove evaluation holds share locks and serialization. | Exactly one current calculation/approval/settlement/audit outcome per invariant; no partial/losing rows committed; lock waits observed via `pg_stat_activity`. | `backend/tests/concurrency/test_procurement_*`, `test_evaluation_takes_shared_locks_on_active_spec_and_policy`, CI run `52126102930` | PASS |
+| 10. Concurrent operations | Barrier-started PostgreSQL races: calculation, reversal, quality supersession, amendment, resolution, approval, settlement, create, evaluation locks. | One deterministic outcome per invariant; identical retries return same row; competing keys return duplicate errors; no deadlocks. | All concurrency suites pass on both Python versions with 111 tests; lock-wait probes prove evaluation holds share locks and serialization. | Exactly one current calculation/approval/settlement/audit outcome per invariant; no partial/losing rows committed; lock waits observed via `pg_stat_activity`. | `backend/tests/concurrency/test_procurement_*`, `test_evaluation_takes_shared_locks_on_active_spec_and_policy`, CI run `52686406564` | PASS |
 
 ## 8. Database integrity findings
 
@@ -276,9 +282,9 @@ validated by Compose/Dockerfile/Caddy tools in CI.
   the Dockerfile image, and runs `caddy validate`; static Python tests also
   check required env keys, Compose topology, Caddy body-limit/header directives,
   and brace balance.
-- Evidence verifier requires Phase 3 procurement suites and confirmed all 27
-  required suites in 1305 JUnit testcases; marker-union gate executed 1305/1305
-  with 0 skipped/xfailed.
+- Evidence verifier requires Phase 3 procurement suites; final CI marker-union
+  gate executed **1328/1328 tests, 0 skipped/xfailed**. Frontend typecheck and
+  Vite production build also passed on the final code commit.
 - New regression tests are narrow; the only remaining unverified area is live
   production infrastructure (D11/backup/monitoring), not local test coverage.
 
@@ -310,15 +316,15 @@ validated by Compose/Dockerfile/Caddy tools in CI.
 
 - **Environment/config:** `.env.example` placeholders rejected by provisioning
   (F-15); production guards enforce non-debug, docs disabled, JSON logs, secure
-  cookies, no SQL echo. Runtime image installs full dev lockfile (F-34
-  unverified security/ops concern).
+  cookies, no SQL echo. Runtime image installs only runtime-only locked
+  dependencies (`backend/requirements.prod.lock`, F-34 `cdfc667`).
 - **Database/pooling:** SQLAlchemy sync engine, READ COMMITTED, pool_pre_ping,
   statement/idle timeouts, configurable pool sizing; D4 sizing guidance exists.
 - **Health checks:** `/healthz` liveness (no DB) and `/readyz` DB readiness;
   Compose app healthcheck uses `/readyz` (F-16); Caddy depends on app healthy.
 - **Logging/error visibility:** structured JSON logs with correlation/scrubbing
-  and access logs; external error tracker/uptime monitor not provisioned
-  (F-32).
+  and access logs; `/operations` exposes assurance status and heartbeats, but
+  external error tracker/uptime monitor is not provisioned (F-32).
 - **Monitoring:** Compose preloads `shared_preload_libraries=pg_stat_statements`
   and init script creates the extension (`docker-compose.yml:16,23`,
   `deploy/postgres-init/01-pg_stat_statements.sql`); deployment guide documents
@@ -328,25 +334,28 @@ validated by Compose/Dockerfile/Caddy tools in CI.
 - **Backups/restore:** `docs/guides/backup-recovery.md` specifies RPO ≤24h,
   RTO ≤4h, encrypted nightly `pg_dump`, offsite copy, restore procedure,
   preflight, failed-migration recovery, and evidence fields; deployment guide
-  requires backup before every migration (`0cbc9c0`). No restore drill evidence
-  exists — **NOT YET REHEARSED / BLOCKED** (F-31).
+  requires backup before every migration (`0cbc9c0`); `deploy/systemd/run-backup.sh`
+  and timer templates record backup/restore heartbeats (`0144e0c`). No restore
+  drill evidence exists — **NOT YET REHEARSED / BLOCKED** (F-31).
 - **Retention/D10:** 90-day policy approved in
   `docs/project/PHASE2-DECISIONS.md`; migration 0035/code/tests verify
-  expiration/payload clearing/audit. Deployment guide documents required daily
-  operator cron using image-included retention CLI; worker/Compose register no
-  scheduler, so abandoned uploads can accumulate if cron is not installed
-  (F-30 **BLOCKED**). No automatic deletion policy invented.
+  expiration/payload clearing/audit. `deploy/systemd/pyrb-retention.*` and
+  `/operations` manual/heartbeat integration implement the practical scheduler
+  path (`0144e0c`, `f7d45bc`); no production timer/Cron has been installed or
+  verified yet (F-30 **BLOCKED**). No automatic deletion policy invented.
 - **Deployment/rollback:** single-host Compose topology, non-root image, private
   app/worker/postgres, Caddy-only ingress, trusted proxy IP, single uvicorn
   worker. CI validates Compose config, Dockerfile build, and Caddyfile.
   Production rollback uses restore-from-backup, not destructive downgrade.
 - **Runtime privileges:** explicit table/column grants and role attributes
   enforced in CI; `assert_least_privilege.py` verifies non-superuser/non-owner
-  and audit mutation denials. Report-role grants/default privileges and image
-  dev dependencies remain F-34 separate security review.
+  and audit mutation denials. F-34 fixed (`cdfc667`): reporting role loses raw
+  import-row/PII table grants and default future-table grants; runtime image
+  uses runtime-only lock. Independent external review remains an owner item.
 - **Ingress/request-size limits:** Caddy 1 MiB `request_body` and app 1 MiB
   middleware are consistent; app port private, single worker, trusted proxy IP;
-  static/CI artifact checks pass. Live deployed verification absent (F-33
+  static/CI artifact checks, Render target, and periodic probe/heartbeat script
+  are present (`0144e0c`, `f7d45bc`). Live deployed verification absent (F-33
   **BLOCKED**).
 
 ## 13. D10 and D11 decisions
@@ -362,12 +371,13 @@ validated by Compose/Dockerfile/Caddy tools in CI.
   clears raw payload bytes, preserves job/row/audit history (pending rows become
   failed with `mdm.import_payload_expired`); tests cover boundaries, idempotency,
   org scope, rollback, concurrency, fresh/populated upgrade/downgrade safety.
-- **Residual operational gap:** no deployed scheduler; deployment guide now
-  documents operator cron (and image includes script), but scheduling is an
-  infrastructure/operations owner action. Abandoned uploads can accumulate
-  indefinitely if not installed.
+- **Residual operational gap:** systemd timer/service templates and the
+  Operations console heartbeat/manual path are implemented (`0144e0c`,
+  `f7d45bc`), but no production scheduler has been installed/verified by the
+  infrastructure/operations owner. Abandoned uploads can accumulate if the timer
+  is not installed.
 - **Decision status:** policy **ACCEPTED**; implementation **VERIFIED** (CI);
-  scheduling deployment **BLOCKED** (F-30).
+  repository automation ready; deployed scheduling **BLOCKED** (F-30).
 
 ### D11 — Caddy and ingress limit verification
 
@@ -379,8 +389,9 @@ validated by Compose/Dockerfile/Caddy tools in CI.
   code. CI validates Compose config, Dockerfile build, and Caddyfile.
 - **No deployed public HTTPS endpoint exists** and no exit-0 probe output in
   repository. Static/middleware/CI checks prove configuration only.
-- **Decision status:** **OPEN / BLOCKED — production blocker** (F-33). Operator/
-  infrastructure owner must deploy stack and run
+- **Decision status:** **OPEN / BLOCKED — production blocker** (F-33). Probe
+  timer/heartbeat and `/operations` evidence surface are implemented
+  (`0144e0c`, `f7d45bc`); deployment owner must deploy the stack and run
   `python scripts/verify_ingress_limit.py --base-url https://<real-domain>`
   with exit code 0, recording URL, deployed commit, Caddy config, full output,
   DNS/ACME/firewall/rejected-body-log visibility, and port-8000 unreachability.
@@ -390,47 +401,53 @@ validated by Compose/Dockerfile/Caddy tools in CI.
 - Phase 3 intentionally excludes actual supplier payment execution, payment
   vouchers/AP ledger, GL/journal, tax withholding/filing/remittance, bank/cash
   integration, supplier balance settlement, and inventory valuation/production.
-- P3.1 capabilities are organization-scoped; branch grant provisioning for
-  procurement/inventory is deferred pending owner decision (F-19). Branch
-  consistency is enforced on references and DB composite FKs (F-21).
+- P3.1 capabilities are organization-scoped; owner accepted a restricted
+  single-branch posture for initial deployment (F-19). Branch grants must be
+  implemented before multi-branch expansion; branch consistency is enforced on
+  references and DB composite FKs (F-21). Operations console warns when more
+  than one active branch exists.
 - Settlement preparation is a proposed obligation only; supersession leaves
   prior preparation active until explicit cancellation.
 - One uvicorn worker per host; login rate limiter is in-process (DB throttle
   shared). Multiple replicas require shared limiter storage and a new ADR.
 - Migrations that remove/rewrite data or seeded permissions are not safely
   downgradable on populated databases; production recovery is backup restore.
-- Reporting-role grants and runtime image dependencies require a separate
-  security review (F-34).
+- F-34 repository least-privilege hardening is fixed (`cdfc667`); an independent
+  external security audit remains an owner assurance item.
 - Local Termux cannot execute PostgreSQL/Docker gates; CI is authoritative.
 
 ## 15. Remaining blockers
 
-1. **F-19 / D12:** owner approval/disposition of ADR-029 and procurement/
-   inventory branch-scoped grant policy; gate remains OPEN.
+1. **F-19 / D12:** single-branch posture accepted by owner direction
+   2026-12-30; multi-branch expansion remains blocked until ADR-029
+   branch-scoped grants are implemented.
 2. **F-33 / D11:** live public HTTPS ingress verification not executed;
    production deployment absent.
 3. **F-31:** restore drill not rehearsed; backup restorability/RPO/RTO not
-   evidenced despite runbook being present.
-4. **F-32/F-30:** external monitoring/alerting and automatic D10/D1 retention
-   scheduling not installed/verified by infrastructure owner.
-5. **F-34:** separate authorized security review for reporting-role raw
-   payload/PII grants and runtime image dev dependencies.
+   evidenced despite runbook/backup script/timer artifacts being present.
+4. **F-32/F-30:** external monitoring/alerting and deployed D10/D1 retention
+   scheduling remain uninstalled/unverified by the infrastructure owner.
+5. **F-34:** repository least-privilege hardening is fixed (`cdfc667`);
+   independent external security audit remains an owner assurance item.
 
 No confirmed Critical/High functional or database-integrity defects remain open
-in repository code; the remaining blockers are operational/governance gates
-plus the separate security-review item.
+in repository code; the remaining blockers are operational execution/deployment
+evidence gates (F-30..F-33) and the single-branch restriction accepted by owner
+direction (F-19).
 
 ## 16. Final go/no-go recommendation
 
 **NOT READY.**
 
-The Phase 3 implementation passes local no-DB checks and the final audited code
-CI matrix (`52126102930` on `7d09746`: 617/582/111/8, marker-union 1305/1305,
-0 skipped, Compose/Dockerfile/Caddy validation passed), and 29 confirmed
-findings were fixed with regression tests. However production acceptance
-requires all mandatory gates to have evidence; D11 live ingress, backup/restore
-rehearsal, D10 scheduling/external monitoring, and an explicit D12 owner
-disposition remain blocked. Green CI is not a substitute for those gates.
+The Phase 3 implementation passes the final audited code CI matrix
+(`52686406564` on `f20dd88`: 638 unit/architecture, 584 integration/db,
+111 concurrency, 8 legacy-upgrade, marker-union 1328/1328, 0 skipped;
+frontend typecheck/build and Compose/Dockerfile/Caddy validation passed), and
+31 findings are fixed (plus F-19 accepted under the restricted single-branch
+posture). However production acceptance requires operational evidence that is
+not yet recorded: D11 live ingress, backup/restore rehearsal, deployed D10
+scheduler, and external monitoring/alerting remain blocked. Green CI is not a
+substitute for those gates.
 
 **Phase 4 status: PHASE 4 MUST WAIT.** Phase 3 acceptance must be explicitly
 established by the owner after blockers are resolved or formally accepted;

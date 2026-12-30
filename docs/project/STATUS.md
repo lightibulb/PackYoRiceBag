@@ -33,24 +33,19 @@
   migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6
   P3.4 purchase-receipt capabilities, and migration 0044 seeds 10 P3.5
   reconciliation/settlement capabilities (135 total).
-- **Latest full-suite CI evidence:** run `52126102930` on final audited code
-  commit `7d09746` — success on Python 3.12 and 3.14 / PostgreSQL 17 (Phase 3
-  final audit remediation): 617 unit/architecture, 582 integration/db, 111
-  concurrency, 8 legacy-upgrade, marker-union gate 1305/1305 executed, 0
-  skipped/xfailed (format, lint, mypy, import-linter, bandit, dependency audit,
+- **Latest full-suite CI evidence:** run `52686406564` on final audited code
+  commit `f20dd88` — success on Python 3.12 and 3.14 / PostgreSQL 17 and the
+  frontend job (practical Phase 3 closeout): 638 unit/architecture, 584
+  integration/db, 111 concurrency, 8 legacy-upgrade, marker-union gate
+  1328/1328 executed, 0 skipped/xfailed; frontend typecheck and Vite production
+  build passed; format, lint, mypy, import-linter, bandit, dependency audit,
   least-privilege role probe, fresh/mid-revision/populated migrations, schema
   parity, OpenAPI export, Compose config validation, Dockerfile build, and
-  Caddy validation all passed). Prior final-audit intermediate green run was
-  `52109355202` on `6d34a26`; prior P3.5 green: run `51382650400` on `82ddbe6`
-  (608/565/108/5, marker-union 1276/1276) and `51340488960` on `f23064a`
-  (603/564/108/5, marker-union 1270/1270). Prior P3.4 green: run `51273931076` on
-  `032eb5f` (584/547/99/5, marker-union 1225/1225). Prior P3.3 green: run `51163424450` on `92baaae` (567/519/90/5,
-  marker-union 1171/1171); prior P3.3 green `51070538914` on `681fe2f`
-  (566/506/86/5, marker-union 1153/1153). Prior P3.2 full-suite green: run
-  `51025806405` on `4746ef7` (542/478/75/5, marker-union 1090/1090); prior green
-  `50985119130` on `cbf579b` (537/466/72/5). Prior P3.1 full-suite green: run
-  `50853866212` on `dfb510e` (and P3.1 evidence run `50855631573` on `4c1d333`).
-  These runs are CI-authoritative; DB tests remain not runnable in this Termux
+  Caddy validation all passed. Evidence verifier confirmed required P2/P3
+  suites across 1328 JUnit testcases (FULL). Prior final-audit green runs:
+  `52126102930` on `7d09746`, `52109355202` on `6d34a26`; prior P3.5 green:
+  `51382650400` on `82ddbe6` (608/565/108/5, marker-union 1276/1276). These runs
+  are CI-authoritative; DB tests remain not runnable in this Termux
   environment.
 - **Deployment status:** **deployment artifacts complete; live HTTPS verification
   pending deployment — D11 OPEN.** Repository now has `Dockerfile`,

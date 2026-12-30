@@ -1,8 +1,10 @@
 # Phase 3 Acceptance Checklist
 
-Audit date: 2026-12-27. Baseline commit: `a57a346` (branch `main`). Final
-audited code commit: `7d0974689f9de6de59e38c984b6a5f6da1185a3d`. Final code CI:
-run `52126102930` — SUCCESS on Python 3.12/3.14 and PostgreSQL 17. Evidence
+Audit date: 2026-12-27; practical closeout recorded 2026-12-30. Baseline commit:
+`a57a346` (branch `main`). Final audited code commit:
+`f20dd88def3c914cc20becef567e3252811be5d2`. Final code CI: run `52686406564` —
+SUCCESS on Python 3.12/3.14 and PostgreSQL 17, with frontend typecheck/build
+also passing. Evidence
 references are in `REMEDIATION.md` and
 `docs/phase-3/PHASE_3_AUDIT_REPORT.md`. A `PASS` requires the evidence cited;
 static configuration or green CI alone is not treated as production acceptance.
@@ -113,7 +115,7 @@ static configuration or green CI alone is not treated as production acceptance.
   races, retention races, and evaluation share locks; no fixed synchronization
   sleeps remain. Evidence: `backend/tests/concurrency/test_procurement_*`,
   `test_retention_*`, `test_fiscal_concurrency.py`; final CI 111 concurrency
-  tests passed (`52126102930`).
+  tests passed (`52686406564`).
 - [PASS] Quality evaluation takes documented `FOR SHARE` locks on active
   specification/policy rows so concurrent retirement cannot race evaluation
   (F-22). Evidence: `7709da3`;
@@ -124,8 +126,8 @@ static configuration or green CI alone is not treated as production acceptance.
 - [PASS] Fresh database upgrade/downgrade/upgrade chain, documented 0010
   mid-revision upgrade, populated 0010→head legacy upgrade, populated
   0032/0034/0035/0047/0051 tests, schema parity, and OpenAPI export run in CI.
-  Evidence: `.github/workflows/ci.yml`; final run `52126102930` (8
-  legacy-upgrade tests passed; marker-union 1305/1305).
+  Evidence: `.github/workflows/ci.yml`; final run `52686406564` (8
+  legacy-upgrade tests passed; marker-union 1328/1328).
 - [PASS] Migrations 0044–0052 are linear, preserve prior snapshots, and have
   shape/frozen-seed checks; Alembic metadata imports all Phase 3 model modules
   (F-17, `8e9d902`). Evidence:
@@ -146,11 +148,10 @@ static configuration or green CI alone is not treated as production acceptance.
 
 ## Test quality
 
-- [PASS] 617 local unit/architecture tests passed with 0 skipped; CI runs
-  unit/architecture (617), integration/db (582), concurrency (111),
-  legacy-upgrade (8), least-privilege probe, OpenAPI export, and marker-union
-  coverage gate (1305/1305 executed, 0 skipped/xfailed). Evidence: local
-  `pytest tests/unit tests/architecture -q -m 'not db'`; CI run `52126102930`.
+- [PASS] Final CI runs unit/architecture (638), integration/db (584),
+  concurrency (111), legacy-upgrade (8), least-privilege probe, OpenAPI export,
+  marker-union coverage gate (1328/1328 executed, 0 skipped/xfailed), and
+  frontend typecheck/build. Evidence: CI run `52686406564` on `f20dd88`.
 - [PASS] Existing domain tests use independent hand-calculated expected values,
   not the production calculation function. Evidence: audit report §6–§7; unit
   tests in `test_reconciliation_rules.py` and `test_quality_rules.py`.
@@ -164,24 +165,33 @@ static configuration or green CI alone is not treated as production acceptance.
   assertions: Compose config, Dockerfile build, and Caddy validation run in
   `.github/workflows/ci.yml`; static tests cover env keys, topology,
   body-limit/header directives, and brace balance. Evidence: `3ebeab4`, run
-  `52126102930` steps `docker compose --env-file .env.example config --quiet`,
-  `docker build -t pyrb:ci .`, `caddy validate` (`Valid configuration`).
+  `52686406564` steps `docker compose --env-file .env.example config --quiet`,
+  `docker build -t pyrb:ci .`, `caddy validate` (`Valid configuration`), and
+  frontend TypeScript/Vite build.
 
 ## Operational readiness
 
+- [PASS] Operations assurance console (`/operations`) and status API provide
+  live database/`pg_stat_statements` checks, retention/backup/restore/ingress
+  heartbeat freshness, branch posture warning, and permission-gated manual
+  retention. Evidence: `0144e0c`, `f7d45bc`, `f20dd88`;
+  `test_operations_status.py`, `test_operations_status_classification.py`,
+  frontend CI build.
 - [PASS] Deployment artifacts exist and are validated: non-root Dockerfile,
   private Compose topology, Caddy 1 MiB body limit, single uvicorn worker,
-  trusted proxy IP, worker entrypoint, and exact D11 probe command. Evidence:
-  `test_deployment_artifacts.py`; CI run `52126102930` deployment validation.
+  trusted proxy IP, worker entrypoint, Render target, and exact D11 probe
+  command. Evidence: `test_deployment_artifacts.py`; CI run `52686406564`
+  deployment validation.
 - [PASS] Template placeholder secrets are rejected during provisioning (F-15,
   `803e407`); app healthcheck uses `/readyz` DB readiness (F-16, `aa4191e`);
   bootstrap password source documentation corrected (`9b71f87`). Evidence:
   `scripts/provision_ci_roles.py`, `docker-compose.yml`, deployment guide tests.
-- [PASS] Backup/recovery runbook, pre-migration backup requirement, D10/D1
-  operator cron documentation, and `pg_stat_statements` Compose provisioning
-  are committed. Evidence: `0cbc9c0`; `docs/guides/backup-recovery.md`,
-  `docs/guides/deployment.md`, `docker-compose.yml:16,23`,
-  `deploy/postgres-init/01-pg_stat_statements.sql`.
+- [PASS] Backup/recovery runbook, automated backup/retention/ingress systemd
+  timer/script templates, pre-migration backup requirement, and
+  `pg_stat_statements` Compose provisioning are committed and expose heartbeat
+  status in `/operations`. Evidence: `0cbc9c0`, `0144e0c`, `f7d45bc`;
+  `docs/guides/backup-recovery.md`, `docs/guides/deployment.md`,
+  `deploy/systemd/`, `deploy/postgres-init/01-pg_stat_statements.sql`.
 - [BLOCKED] D11 live HTTPS ingress verification has not been executed against a
   deployed public endpoint (F-33). Evidence: deployment guide §D11; no
   `INGRESS_VERIFIED` exit-0 evidence; CI checks configuration only.
@@ -190,10 +200,13 @@ static configuration or green CI alone is not treated as production acceptance.
   scheduler despite documented cron (F-30/F-31/F-32). Evidence:
   `docs/guides/backup-recovery.md:153`, deployment guide monitoring/retention
   sections, Compose/worker source.
-- [NOT_VERIFIED] Reporting role grants raw import payload/PII and default
-  privileges weaken explicit least-privilege grants; runtime image installs
-  development lockfile dependencies. Needs separately authorized security review
-  (F-34).
+- [PASS] Reporting role no longer reads raw import payload or party
+  contact/address PII tables; implicit default future-table grants are removed;
+  runtime image installs runtime-only locked dependencies (F-34, `cdfc667`).
+  Evidence: `scripts/provision_ci_roles.py`, `backend/requirements.prod.lock`,
+  `Dockerfile`, `test_provision_ci_roles.py`,
+  `test_provisioned_role_privileges.py`, `test_deployment_artifacts.py`.
+  Independent external security audit remains an owner assurance item.
 
 ## Documentation
 
@@ -204,34 +217,35 @@ static configuration or green CI alone is not treated as production acceptance.
 - [PASS] D12 gate status is consistent across STATUS/PHASE3-GATES/
   PHASE2-DECISIONS/ADR-029 (OPEN/Proposed); D10 wording/acceptance and CI
   snapshot/evidence tooling drift fixed (F-35). Evidence: `3659721`, `f632706`,
-  `test_d12_gate_status_is_consistent_across_documents`; evidence verifier
-  parsed 1305 testcases and confirmed all required P2/P3 suites; canonical
-  evidence in `REMEDIATION.md`.
-- [BLOCKED] D12/ADR-029 owner acceptance and procurement/inventory branch
-  authorization policy disposition remain outstanding (F-19). Documentation
-  now honestly records OPEN; no self-approval was invented.
+  `test_d12_gate_status_is_consistent_across_documents`; final CI marker-union
+  gate executed 1328/1328 tests; canonical evidence in `REMEDIATION.md`.
+- [BLOCKED] D12/ADR-029 branch-scoped grant implementation remains outstanding
+  for multi-branch expansion (F-19). Owner direction 2026-12-30 accepted the
+  restricted single-branch posture; Operations console warns when multiple
+  active branches exist. Documentation records this honestly as OPEN/restricted.
 
 ## Outstanding decisions
 
-- [BLOCKED] D12/ADR-029 owner acceptance and procurement/inventory branch
-  authorization adoption (F-19).
+- [ACCEPTED] D12/ADR-029 restricted single-branch posture recorded by owner
+  direction 2026-12-30 (F-19); multi-branch expansion remains blocked until
+  branch-scoped grants are implemented.
 - [ACCEPTED] D10 owner-approved 90-day policy is recorded in
   `PHASE2-DECISIONS.md`; implementation is verified, but daily scheduling
   remains an operations-owner action (F-30).
 - [BLOCKED] D11 production deployment/live ingress proof (F-33).
 - [BLOCKED] Backup/restore rehearsal, external monitoring/alerting, and
   production infrastructure confirmation (F-31/F-32).
-- [BLOCKED] Separate security review of reporting-role grants and runtime image
-  dependency surface (F-34).
+- [ACCEPTED] F-34 repository least-privilege hardening is fixed (`cdfc667`);
+  independent external security audit remains an owner assurance item.
 
 ## Checklist result
 
-**Overall: NOT READY.** All repository-actionable findings are FIXED with
-regression tests and final code CI `52126102930` on `7d09746` is green
-(617 unit/architecture, 582 integration/db, 111 concurrency, 8 legacy-upgrade,
-marker-union 1305/1305, 0 skipped; Compose/Dockerfile/Caddy validation passed).
-Mandatory gates remain blocked for D11 live ingress verification (F-33),
-backup/restore rehearsal (F-31), D10 scheduling and external monitoring
-(F-30/F-32), and D12/ADR-029 owner disposition (F-19), plus the separate
-security-review item (F-34). See `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
-`REMEDIATION.md` for full evidence and commit hashes.
+**Overall: NOT READY.** All repository-actionable findings are FIXED (or
+ACCEPTED under the recorded single-branch restriction for F-19); final code CI
+`52686406564` on `f20dd88` is green (638 unit/architecture, 584 integration/db,
+111 concurrency, 8 legacy-upgrade, marker-union 1328/1328, 0 skipped; frontend
+typecheck/build and Compose/Dockerfile/Caddy validation passed). Mandatory
+gates remain blocked for D11 live ingress verification (F-33), backup/restore
+rehearsal (F-31), deployed D10 scheduler and external monitoring/alerting
+(F-30/F-32). See `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and `REMEDIATION.md`
+for full evidence and commit hashes.
