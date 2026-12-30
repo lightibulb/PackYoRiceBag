@@ -325,6 +325,11 @@ def test_render_caddyfile_enforces_ingress_and_overwrites_forwarding_headers() -
     assert "chmod 0700 /app/.ssh" in dockerfile
 
 
+def test_ci_repeats_idempotent_role_provisioning() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert workflow.count("python scripts/provision_ci_roles.py") >= 2
+
+
 def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
     guide = (ROOT / "docs" / "guides" / "deployment.md").read_text(encoding="utf-8")
     for expected in (

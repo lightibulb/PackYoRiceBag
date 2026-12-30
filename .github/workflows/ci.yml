@@ -86,8 +86,10 @@ jobs:
               )
           PY
 
-      - name: Provision least-privilege CI roles
-        run: python scripts/provision_ci_roles.py
+      - name: Provision least-privilege CI roles (fresh and repeated rerun)
+        run: |
+          python scripts/provision_ci_roles.py
+          python scripts/provision_ci_roles.py
 
       - name: Format check
         working-directory: backend

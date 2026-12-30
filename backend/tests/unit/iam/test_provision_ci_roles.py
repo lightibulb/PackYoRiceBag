@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -15,6 +16,7 @@ def _load_script() -> ModuleType:
     spec = importlib.util.spec_from_file_location("provision_ci_roles", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -116,17 +118,170 @@ def test_statements_are_table_scoped_and_never_embed_credentials(
 ) -> None:
     statements = provision_script.build_statements()
     joined = "\n".join(statements)
-    assert "PASSWORD 'pyrb_app'" not in joined
-    assert "PASSWORD 'pyrb_report'" not in joined
+    assert "PASSWORD" not in joined
+    assert "CREATE ROLE" not in joined
+    assert "ALTER ROLE" not in joined
     assert "GRANT SELECT ON ALL TABLES" not in joined
     assert "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES" not in joined
     assert "%" not in joined
-    assert "quote_literal(app_pw)" in joined
-    assert "quote_literal(report_pw)" in joined
     assert "GRANT SELECT, INSERT ON TABLE audit.event TO pyrb_app" in joined
     assert "ALTER DEFAULT PRIVILEGES IN SCHEMA" in joined
+    assert "REVOKE ALL ON TABLES FROM pyrb_app" in joined
+    assert "REVOKE ALL ON TABLES FROM pyrb_report" in joined
     assert "GRANT SELECT, INSERT, UPDATE ON TABLES TO pyrb_app" not in joined
     assert "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA" in joined
+
+
+def test_role_identity_steps_do_not_reapply_superuser_attributes_on_update(
+    provision_script: ModuleType,
+) -> None:
+    password = "a" * 24
+    create = provision_script.build_role_identity_step("pyrb_app", password, exists=False)
+    assert create.phase == "role_create"
+    assert create.operation == "create_least_privilege_role"
+    for attribute in (
+        "NOSUPERUSER",
+        "NOCREATEDB",
+        "NOCREATEROLE",
+        "NOBYPASSRLS",
+        "NOINHERIT",
+    ):
+        assert attribute in create.sql
+    assert password not in create.sql
+    assert "SCRAM-SHA-256$" in create.sql
+
+    update = provision_script.build_role_identity_step("pyrb_app", password, exists=True)
+    assert update.phase == "role_update"
+    assert update.operation == "rotate_existing_role_password"
+    assert update.sql.startswith("ALTER ROLE pyrb_app LOGIN PASSWORD 'SCRAM-SHA-256$")
+    for forbidden in (
+        "NOSUPERUSER",
+        "NOCREATEDB",
+        "NOCREATEROLE",
+        "NOBYPASSRLS",
+        "NOINHERIT",
+    ):
+        assert forbidden not in update.sql
+    assert password not in update.sql
+    assert "%" not in update.sql
+
+
+def test_role_identity_rejects_invalid_role_identifier(
+    provision_script: ModuleType,
+) -> None:
+    with pytest.raises(provision_script.ProvisioningError) as caught:
+        provision_script.build_role_identity_step(
+            "pyrb_app; DROP ROLE other", "a" * 24, exists=True
+        )
+    assert caught.value.phase == "configuration"
+    assert caught.value.operation == "validate_role_name"
+
+
+def test_scram_verifier_has_postgres_format_and_contains_no_plaintext(
+    provision_script: ModuleType,
+) -> None:
+    password = "correct-horse-battery-staple"
+    verifier = provision_script.scram_sha256_verifier(
+        password, salt=bytes(range(16)), iterations=4096
+    )
+    assert verifier.startswith("SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$")
+    assert password not in verifier
+    assert verifier.count("$") == 2
+    assert ":" in verifier.split("$")[2]
+    assert verifier == provision_script.scram_sha256_verifier(
+        password, salt=bytes(range(16)), iterations=4096
+    )
+
+
+def test_diagnostics_report_phase_sqlstate_and_redact_secrets(
+    provision_script: ModuleType,
+) -> None:
+    raw = (
+        "password='super-secret-value' "
+        "postgresql+psycopg://owner:owner-secret@db.example:5432/pyrb "
+        "SCRAM-SHA-256$4096:c2FsdA==$c3RvcmVk:c2VydmVy"
+    )
+    sanitized = provision_script._sanitize_diagnostic(raw)
+    assert sanitized is not None
+    assert "super-secret-value" not in sanitized
+    assert "owner-secret" not in sanitized
+    assert "SCRAM-SHA-256$" not in sanitized
+    assert "<redacted>" in sanitized
+    assert "<redacted-url>" in sanitized
+    assert "<redacted-credential>" in sanitized
+
+    class _Diag:
+        message_primary = "permission denied to alter role"
+        message_detail = "Only roles with SUPERUSER may change password='hidden-value'"
+
+    class _Orig:
+        diag = _Diag()
+
+    class _Exc(Exception):
+        orig = _Orig()
+
+    detail = provision_script._database_error_detail(_Exc())
+    assert "permission denied to alter role" in detail
+    assert "hidden-value" not in detail
+    rendered = provision_script.ProvisioningError(
+        phase="role_update",
+        operation="rotate_existing_role_password",
+        sqlstate="42501",
+        detail=detail,
+    ).render()
+    assert "phase=role_update" in rendered
+    assert "operation=rotate_existing_role_password" in rendered
+    assert "sqlstate=42501" in rendered
+    assert "hidden-value" not in rendered
+
+
+def test_main_reports_phase_and_never_prints_credentials(
+    provision_script: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    class _FakeConnection:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, exc_type, exc, tb) -> bool:
+            return False
+
+    class _FakeEngine:
+        def begin(self):
+            return _FakeConnection()
+
+        def dispose(self) -> None:
+            pass
+
+    app_pw = "app-" + "a" * 24
+    report_pw = "report-" + "b" * 24
+    monkeypatch.setenv(
+        "PYRB_DATABASE__URL",
+        "postgresql+psycopg://owner:owner-secret@db.internal:5432/pyrb",
+    )
+    monkeypatch.setenv("PYRB_APP_PASSWORD", app_pw)
+    monkeypatch.setenv("PYRB_REPORT_PASSWORD", report_pw)
+    monkeypatch.setattr(provision_script, "create_engine", lambda *args, **kwargs: _FakeEngine())
+
+    def _fail(conn, **kwargs):
+        detail = provision_script._sanitize_diagnostic(
+            "permission denied to alter role password='leaked-password'"
+        )
+        raise provision_script.ProvisioningError(
+            phase="role_update",
+            operation="rotate_existing_role_password",
+            sqlstate="42501",
+            detail=detail or "database error",
+        )
+
+    monkeypatch.setattr(provision_script, "provision_roles", _fail)
+    assert provision_script.main() == 1
+    error_output = capsys.readouterr().err
+    assert "provisioning failed phase=role_update" in error_output
+    assert "operation=rotate_existing_role_password" in error_output
+    assert "sqlstate=42501" in error_output
+    assert "credentials are not shown" in error_output
+    for secret in (app_pw, report_pw, "owner-secret", "leaked-password"):
+        assert secret not in error_output
 
 
 def test_sensitive_columns_are_excluded_from_reporting_and_runtime(
