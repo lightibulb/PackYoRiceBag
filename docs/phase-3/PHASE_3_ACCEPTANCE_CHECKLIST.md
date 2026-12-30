@@ -186,15 +186,32 @@ static configuration or green CI alone is not treated as production acceptance.
   `803e407`); app healthcheck uses `/readyz` DB readiness (F-16, `aa4191e`);
   bootstrap password source documentation corrected (`9b71f87`). Evidence:
   `scripts/provision_ci_roles.py`, `docker-compose.yml`, deployment guide tests.
+- [PASS] Render API provisioning failure (SQLSTATE `42501` on rerun) fixed in
+  `401adf8`: existing roles are validated and updated only for LOGIN/PASSWORD,
+  passwords use client-side SCRAM verifiers, and failures report safe
+  phase/operation/SQLSTATE/redacted diagnostics. Frontend/backend Operations API
+  contract and authorization tests are in `c9c37ee`. CI run `52703706017` on
+  `c9c37ee` is green (Python 3.12/3.14 + PostgreSQL 17; 647 unit/architecture,
+  592 integration/db, 111 concurrency, 8 legacy-upgrade, marker-union
+  1345/1345; frontend build and deployment validation passed). Render
+  `pyrb-api`/`pyrb-web`/`pyrb-worker` are live on `c9c37ee`; API pre-deploy
+  logged `provisioned least-privilege roles: pyrb_app, pyrb_report`. Evidence:
+  `REMEDIATION.md` 2026-12-30 section.
 - [PASS] Backup/recovery runbook, automated backup/retention/ingress systemd
   timer/script templates, pre-migration backup requirement, and
   `pg_stat_statements` Compose provisioning are committed and expose heartbeat
   status in `/operations`. Evidence: `0cbc9c0`, `0144e0c`, `f7d45bc`;
   `docs/guides/backup-recovery.md`, `docs/guides/deployment.md`,
   `deploy/systemd/`, `deploy/postgres-init/01-pg_stat_statements.sql`.
-- [BLOCKED] D11 live HTTPS ingress verification has not been executed against a
-  deployed public endpoint (F-33). Evidence: deployment guide §D11; no
-  `INGRESS_VERIFIED` exit-0 evidence; CI checks configuration only.
+- [PASS] D11 live HTTPS ingress verification passed against the deployed Render
+  frontend (`https://pyrb-web.onrender.com`) on 2026-12-30:
+  `python scripts/verify_ingress_limit.py --base-url https://pyrb-web.onrender.com`
+  exited `0` with `http_status=413 host=pyrb-web.onrender.com loopback=False` and
+  `INGRESS_VERIFIED` (no application problem code; F-33 verified). Render API is
+  a private service, PostgreSQL `ipAllowList` is empty, and all three Render
+  services were live on `c9c37ee` after the provisioning remediation. Evidence:
+  `REMEDIATION.md` 2026-12-30 section. Recording the `/operations` ingress
+  heartbeat remains an operator action.
 - [BLOCKED] Restore drill/rehearsal is not executed; external monitoring/
   alerting is not provisioned/verified; D10/D1 retention has no deployed
   scheduler despite documented cron (F-30/F-31/F-32). Evidence:
@@ -232,7 +249,8 @@ static configuration or green CI alone is not treated as production acceptance.
 - [ACCEPTED] D10 owner-approved 90-day policy is recorded in
   `PHASE2-DECISIONS.md`; implementation is verified, but daily scheduling
   remains an operations-owner action (F-30).
-- [BLOCKED] D11 production deployment/live ingress proof (F-33).
+- [VERIFIED] D11 live ingress proof (F-33) passed 2026-12-30; recording the
+  production ingress heartbeat in `/operations` remains an operator action.
 - [BLOCKED] Backup/restore rehearsal, external monitoring/alerting, and
   production infrastructure confirmation (F-31/F-32).
 - [ACCEPTED] F-34 repository least-privilege hardening is fixed (`cdfc667`);
@@ -240,12 +258,16 @@ static configuration or green CI alone is not treated as production acceptance.
 
 ## Checklist result
 
-**Overall: NOT READY.** All repository-actionable findings are FIXED (or
-ACCEPTED under the recorded single-branch restriction for F-19); final code CI
-`52686406564` on `f20dd88` is green (638 unit/architecture, 584 integration/db,
-111 concurrency, 8 legacy-upgrade, marker-union 1328/1328, 0 skipped; frontend
-typecheck/build and Compose/Dockerfile/Caddy validation passed). Mandatory
-gates remain blocked for D11 live ingress verification (F-33), backup/restore
-rehearsal (F-31), deployed D10 scheduler and external monitoring/alerting
-(F-30/F-32). See `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and `REMEDIATION.md`
-for full evidence and commit hashes.
+**Overall: NOT READY.** All repository-actionable findings are FIXED or
+VERIFIED (or ACCEPTED under the recorded single-branch restriction for F-19);
+latest code CI `52703706017` on `c9c37ee` is green (647 unit/architecture, 592
+integration/db, 111 concurrency, 8 legacy-upgrade, marker-union 1345/1345, 0
+skipped; frontend typecheck/build and Compose/Dockerfile/Caddy validation
+passed; earlier final-audit code run `52686406564` on `f20dd88` was also
+green). Mandatory
+gates remain blocked for backup/restore rehearsal (F-31), deployed D10
+scheduler and external monitoring/alerting (F-30/F-32), and the accepted
+single-branch restriction (F-19); D11 live ingress verification passed on
+2026-12-30 (`http_status=413 host=pyrb-web.onrender.com loopback=False`,
+`INGRESS_VERIFIED`). See `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
+`REMEDIATION.md` for full evidence and commit hashes.

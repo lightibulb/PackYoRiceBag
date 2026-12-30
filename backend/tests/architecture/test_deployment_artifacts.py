@@ -110,10 +110,11 @@ def test_dockerfile_is_non_root_and_uses_locked_dependencies() -> None:
 
 def test_deployment_guide_has_exact_d11_operator_verification() -> None:
     guide = (ROOT / "docs" / "guides" / "deployment.md").read_text(encoding="utf-8")
-    assert "deployment artifacts complete; live HTTPS verification pending" in guide
+    assert "deployment artifacts complete; D11 live ingress verification" in guide
+    assert "VERIFIED (2026-12-30)" in guide
     assert "python scripts/verify_ingress_limit.py --base-url https://" in guide
     assert "INGRESS_VERIFIED" in guide
-    assert "D11 remains OPEN" in guide
+    assert "http_status=413 host=pyrb-web.onrender.com loopback=False" in guide
     assert "http_status=413 host=erp.example.com loopback=False" in guide
     assert "PYRB_BOOTSTRAP_PASSWORD" in guide
     assert "interactive TTY" in guide
@@ -347,7 +348,8 @@ def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
         "CREATEROLE",
         "pg_stat_statements",
         "python scripts/verify_ingress_limit.py --base-url https://<render-domain>",
-        "D11 remains OPEN",
+        "D11 live ingress verification",
+        "VERIFIED (2026-12-30)",
     ):
         assert expected in guide, f"deployment guide missing Render fact: {expected}"
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

@@ -2,18 +2,21 @@
 
 ## Initial deployment (ADR-013 — Proposed pending field validation)
 
-**Deployment status: DEPLOYMENT ARTIFACTS COMPLETE; LIVE PRODUCTION VERIFICATION
-PENDING. D11 OPEN.** The repository now contains `Dockerfile`, `.dockerignore`,
+**Deployment status: DEPLOYMENT ARTIFACTS COMPLETE; D11 LIVE INGRESS VERIFIED
+(2026-12-30).** The repository contains `Dockerfile`, `.dockerignore`,
 `docker-compose.yml`, `.env.example`, `deploy/Caddyfile` (plus the standalone
 `deploy/Caddyfile.example`), `backend/src/pyrb/worker.py`, and
-`docs/guides/deployment.md`. The single-host compose topology is `caddy` + `app`
-+ `worker` + `postgres` with Caddy as the only published ingress and a private app
+`docs/guides/deployment.md`; the Render Blueprint target is in `render.yaml`
+with `pyrb-web` public at `https://pyrb-web.onrender.com` and `pyrb-api`/
+`pyrb-worker` private. The single-host compose topology is `caddy` + `app` +
+`worker` + `postgres` with Caddy as the only published ingress and a private app
 port; `worker.py` is a minimal lifecycle/connectivity entrypoint (no job queue or
-scheduler yet). No frontend SPA or deployed production runtime exists in this
-snapshot. ADR-013 remains Proposed pending host-profile validation (VPS vs
-on-prem mini-PC + UPS). Production body-size protection is UNVERIFIED until the
-stack is deployed and `scripts/verify_ingress_limit.py` passes against the public
-HTTPS endpoint (PHASE2-DECISIONS D11, OPEN).
+scheduler yet). ADR-013 remains Proposed pending host-profile validation (VPS vs
+on-prem mini-PC + UPS). D11 live ingress verification passed on 2026-12-30:
+`python scripts/verify_ingress_limit.py --base-url https://pyrb-web.onrender.com`
+exited 0 with `http_status=413 host=pyrb-web.onrender.com loopback=False` and
+`INGRESS_VERIFIED`; re-run after ingress changes. Render API provisioning
+remediation and deployment evidence are recorded in `REMEDIATION.md`.
 - **Profile C (cloud VPS)**: ~€4–8/month class provider [A-estimate]. Pros: uptime, remote access,
   no mill hardware. Cons: mill operations depend on internet — weighbridge entry stalls on outage.
 - **Profile L (on-prem mini-PC at mill)**: one-time hardware + UPS for load-shedding; LAN keeps

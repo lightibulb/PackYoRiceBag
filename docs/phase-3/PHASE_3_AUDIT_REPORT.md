@@ -36,13 +36,14 @@ migration backfill/preflight proof, runtime-role probes, deployment artifact
 validation, reduced reporting grants, runtime-only image dependencies, and the
 Operations assurance console/heartbeat/timer layer.
 
-The implementation is **not ready for production acceptance**. Mandatory
-operational gates remain blocked: D11 live HTTPS ingress has no recorded exit-0
-probe, backup/restore is automated in repository artifacts but not rehearsed,
-external monitoring/alerting and daily D10/D1 scheduler installation require the
-infrastructure owner, and the owner accepted only a restricted single-branch
-authorization posture pending branch-scoped grants. Green CI is not a scope
-substitute for those gates.
+The implementation is **not ready for production acceptance**. The D11 live
+HTTPS ingress probe against the deployed Render frontend passed on 2026-12-30
+(`verify_ingress_limit.py` exit 0, `http_status=413 host=pyrb-web.onrender.com
+loopback=False`), but backup/restore is automated in repository artifacts and
+not rehearsed, external monitoring/alerting and daily D10/D1 scheduler
+installation require the infrastructure owner, and the owner accepted only a
+restricted single-branch authorization posture pending branch-scoped grants.
+Green CI is not a scope substitute for those remaining gates.
 
 ## 2. Audit methodology
 
@@ -163,7 +164,7 @@ reproduction/verification evidence, fix, and regression test where applicable.
 | F-30 | Medium | BLOCKED | `deploy/systemd/pyrb-retention.*`; `docs/guides/deployment.md:101-140`; `/operations` | D10/D1 retention has verified CLI, systemd timer templates, heartbeat/console support, but no production scheduler installed/executed yet; abandoned uploads accumulate if missing. | Timer/script/heartbeat architecture tests and integration status tests pass; deployment evidence absent. | Operations/infrastructure owner must install and verify the timer/Render Cron and produce a fresh heartbeat (or explicitly accept residual risk). |
 | F-31 | High | BLOCKED | `docs/guides/backup-recovery.md`; `deploy/systemd/run-backup.sh`; `pyrb-backup.*`; `/operations` | Automated encrypted backup timer/script and restore-drill heartbeat instructions are present, but no restore drill has been executed; restorability/RPO/RTO remain unproven. | Runbook/scripts/tests present; status still **NOT YET REHEARSED** (2026-12-30). | Infrastructure/operations owner must perform and record a scratch restore drill/heartbeat and measured RPO/RTO before production acceptance. |
 | F-32 | Medium | BLOCKED | `docker-compose.yml:16,23`; `/operations`; `docs/guides/deployment.md:118-160` | `pg_stat_statements` provisioning, Operations status API/console/heartbeat evidence are implemented, but external uptime/error/disk/backup alerting is not provisioned or verified. | Compose/status API/UI tests pass; external alert delivery evidence absent. | Deployment owner must provision external alerting/uptime monitoring and record production observability evidence. |
-| F-33 | Blocking | BLOCKED | `deploy/Caddyfile`; `deploy/render/Caddyfile`; `deploy/systemd/run-ingress-verify.sh`; `scripts/verify_ingress_limit.py` | D11 live HTTPS ingress verification has not been recorded against a deployed public endpoint; DNS/ACME/firewall/non-loopback 413 remain unverified although probe timer/heartbeat and `/operations` evidence surface exist (`0144e0c`, `f7d45bc`). | CI validates Compose/Dockerfile/Caddy and frontend; no exit-0 `INGRESS_VERIFIED` operator heartbeat exists. | Deploy/verify public endpoint, run probe to exit 0, and record ingress heartbeat with URL/commit/config/output/private-port confirmation. |
+| F-33 | Blocking | VERIFIED | `deploy/Caddyfile`; `deploy/render/Caddyfile`; `deploy/systemd/run-ingress-verify.sh`; `scripts/verify_ingress_limit.py` | D11 live HTTPS ingress verification was executed against the deployed Render frontend (`https://pyrb-web.onrender.com`) on 2026-12-30 (live `c9c37ee`); `verify_ingress_limit.py` exited 0 with `http_status=413 host=pyrb-web.onrender.com loopback=False` and no application problem code. Render `pyrb-api` is a private service and `pyrb-postgres` has `ipAllowList: []`. | Live probe output recorded in `REMEDIATION.md`; CI still validates Compose/Dockerfile/Caddy and frontend. | D11 technical verification is complete; record an `ingress` heartbeat for `/operations` visibility as an operator action and re-run the probe after any ingress configuration change. |
 
 ## 6. Domain calculation verification
 
@@ -355,8 +356,11 @@ validated by Compose/Dockerfile/Caddy tools in CI.
 - **Ingress/request-size limits:** Caddy 1 MiB `request_body` and app 1 MiB
   middleware are consistent; app port private, single worker, trusted proxy IP;
   static/CI artifact checks, Render target, and periodic probe/heartbeat script
-  are present (`0144e0c`, `f7d45bc`). Live deployed verification absent (F-33
-  **BLOCKED**).
+  are present (`0144e0c`, `f7d45bc`). The Render frontend is publicly deployed at
+  `https://pyrb-web.onrender.com`; live ingress-limit verification passed on
+  2026-12-30 (`http_status=413 host=pyrb-web.onrender.com loopback=False`,
+  `INGRESS_VERIFIED`; F-33 **VERIFIED**; heartbeat record remains an operator
+  action).
 
 ## 13. D10 and D11 decisions
 
@@ -387,14 +391,19 @@ validated by Compose/Dockerfile/Caddy tools in CI.
   single worker, trusted proxy IP, Caddy `request_body max_size 1MiB`, app
   middleware 1 MiB; probe distinguishes ingress 413 from application problem
   code. CI validates Compose config, Dockerfile build, and Caddyfile.
-- **No deployed public HTTPS endpoint exists** and no exit-0 probe output in
-  repository. Static/middleware/CI checks prove configuration only.
-- **Decision status:** **OPEN / BLOCKED — production blocker** (F-33). Probe
-  timer/heartbeat and `/operations` evidence surface are implemented
-  (`0144e0c`, `f7d45bc`); deployment owner must deploy the stack and run
-  `python scripts/verify_ingress_limit.py --base-url https://<real-domain>`
-  with exit code 0, recording URL, deployed commit, Caddy config, full output,
-  DNS/ACME/firewall/rejected-body-log visibility, and port-8000 unreachability.
+- **The Render frontend is publicly deployed at `https://pyrb-web.onrender.com`**
+  (all three Render services were live on `c9c37ee` after the 2026-12-30
+  provisioning remediation). The live D11 probe was executed against that
+  frontend: `python scripts/verify_ingress_limit.py --base-url
+  https://pyrb-web.onrender.com` exited `0` with
+  `http_status=413 host=pyrb-web.onrender.com loopback=False` and
+  `INGRESS_VERIFIED` (no application problem code). Render `pyrb-api` remains a
+  private service with no public URL and `pyrb-postgres` has `ipAllowList: []`.
+  Static/middleware/CI checks and the live probe together establish D11;
+  recording an `ingress` heartbeat for `/operations` remains an operator action.
+- **Decision status:** **VERIFIED (2026-12-30)** (F-33 technical verification
+  complete; probe timer/heartbeat and `/operations` evidence surface remain in
+  place for recurring operator assurance `0144e0c`, `f7d45bc`).
 
 ## 14. Known limitations
 
@@ -421,18 +430,20 @@ validated by Compose/Dockerfile/Caddy tools in CI.
 1. **F-19 / D12:** single-branch posture accepted by owner direction
    2026-12-30; multi-branch expansion remains blocked until ADR-029
    branch-scoped grants are implemented.
-2. **F-33 / D11:** live public HTTPS ingress verification not executed;
-   production deployment absent.
-3. **F-31:** restore drill not rehearsed; backup restorability/RPO/RTO not
+2. **F-31:** restore drill not rehearsed; backup restorability/RPO/RTO not
    evidenced despite runbook/backup script/timer artifacts being present.
-4. **F-32/F-30:** external monitoring/alerting and deployed D10/D1 retention
+3. **F-32/F-30:** external monitoring/alerting and deployed D10/D1 retention
    scheduling remain uninstalled/unverified by the infrastructure owner.
+4. **F-33 / D11:** technical ingress verification passed on 2026-12-30
+   (`http_status=413 host=pyrb-web.onrender.com loopback=False`); recording the
+   ingress heartbeat for `/operations` remains an operator action. The Render
+   API provisioning blocker is resolved on live commit `c9c37ee`.
 5. **F-34:** repository least-privilege hardening is fixed (`cdfc667`);
    independent external security audit remains an owner assurance item.
 
 No confirmed Critical/High functional or database-integrity defects remain open
 in repository code; the remaining blockers are operational execution/deployment
-evidence gates (F-30..F-33) and the single-branch restriction accepted by owner
+evidence gates (F-30..F-32) and the single-branch restriction accepted by owner
 direction (F-19).
 
 ## 16. Final go/no-go recommendation

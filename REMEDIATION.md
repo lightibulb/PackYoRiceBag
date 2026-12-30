@@ -1783,7 +1783,7 @@ and recorded separately.
 | F-30 | Medium | BLOCKED | D10/D1 retention systemd timer/service templates and heartbeat/console support implemented (`0144e0c`, `f7d45bc`); production scheduler is not installed/executed yet | Operations owner must install/verify timer (or Render Cron Job) and produce fresh heartbeat; policy accepted |
 | F-31 | High | BLOCKED | Automated backup timer/script and restore-drill heartbeat instructions added (`0144e0c`, `f7d45bc`) plus runbook (`0cbc9c0`); rehearsal evidence remains absent | Operations owner must perform/record scratch restore drill and record `restore_drill` heartbeat; `docs/guides/backup-recovery.md` says NOT YET REHEARSED |
 | F-32 | Medium | BLOCKED | `pg_stat_statements` provisioning, Operations assurance page/status API, and heartbeat evidence are implemented (`0cbc9c0`, `0144e0c`, `f7d45bc`); external uptime/error/disk/backup alerts are not deployed or verified | Deployment owner must provision external alerting/uptime monitoring and verify production observability |
-| F-33 | Blocking | BLOCKED | D11 live HTTPS ingress verification not executed; no deployed endpoint (Render target exists via `9d38f8a`/`f540ee1`, probe timer/heartbeat + console implemented in `0144e0c`/`f7d45bc`) | Deploy/verify public endpoint and run `verify_ingress_limit.py` to exit 0; record ingress heartbeat; CI only validates artifacts |
+| F-33 | Blocking | VERIFIED | D11 live HTTPS ingress verification executed against deployed Render frontend `https://pyrb-web.onrender.com` on 2026-12-30 (live `c9c37ee`): `http_status=413 host=pyrb-web.onrender.com loopback=False`, `INGRESS_VERIFIED`, exit 0 (Render target `9d38f8a`/`f540ee1`, probe timer/heartbeat + console `0144e0c`/`f7d45bc`; evidence in 2026-12-30 section below) | Record an `ingress` heartbeat for `/operations` as an operator action and re-run the probe after ingress changes |
 | F-34 | Medium | FIXED | Reporting-role raw payload/PII grants/default future-table privileges and runtime image dev lockfile packages | `cdfc667`; removed `mdm.import_row`/party contact/address report grants, revoked default table privileges, added runtime-only `backend/requirements.prod.lock`; tests in `test_provision_ci_roles.py`, `test_provisioned_role_privileges.py`, `test_deployment_artifacts.py`. Independent external security audit not performed. |
 | F-35 | Low | FIXED | D10 wording/acceptance status drift; stale evidence script missing P3 procurement suites; STATUS CI snapshot predates audit | `3659721` docs reconciliation; `f632706` P3 suites in `scripts/verify_ci_evidence.py`; final STATUS/evidence updates in this documentation commit; pre-existing local `.gate-logs` working changes preserved uncommitted |
 | F-36 | High | FIXED | Render deploy log (`pyrb-deploy-69590e9-2026-12-28-0018.log.txt`) showed the image ran the Dockerfile default `uvicorn` CMD instead of `render_entrypoint.py`; API failed with `DatabaseSettings.url` missing after `dockerCommand`/`preDeployCommand` were not applied | `f540ee1`; Dockerfile default `render_entrypoint.py default`, Render/Caddy image default selection, `DATABASE_URL` fallback, regression tests (`24 passed`); live Render redeploy still required |
@@ -1925,14 +1925,16 @@ and recorded separately.
   `render.yaml` structurally validated against Render's Blueprint schema.
   Local environment has no `caddy`, `docker`, or PostgreSQL; Render Caddyfile
   validation runs in CI via `caddy validate`.
-- **Unchanged blockers:** D11 remains **OPEN** (F-33 **BLOCKED**); no Render
-  deployment exists and the live probe
+- **Unchanged blockers (2026-12-27 snapshot):** at that snapshot D11 was
+  **OPEN** (F-33 **BLOCKED**), no Render deployment existed, and the live probe
   `python scripts/verify_ingress_limit.py --base-url https://<render-domain>`
-  has not been run. Render default-user `CREATEROLE`, `pg_stat_statements`
-  preload/extension, backup restore rehearsal (F-31), external monitoring
-  (F-32), scheduler installation (F-30), and live private-network/client-IP
-  behavior remain unverified operator gates. Production remains **NOT READY**;
-  Phase 4 must wait.
+  had not been run. Subsequent 2026-12-28/30 deployments, the provisioning
+  remediation, and the passing 2026-12-30 ingress probe are recorded below.
+  Render default-user `CREATEROLE`, `pg_stat_statements` preload/extension,
+  backup restore rehearsal (F-31), external monitoring (F-32), scheduler
+  installation (F-30), and live private-network/client-IP behavior remained
+  unverified operator gates at that snapshot. Production remains **NOT READY**
+  for the remaining gates; Phase 4 must wait.
 
 ### Render deployment failure follow-up (2026-12-28)
 
@@ -1962,8 +1964,9 @@ and recorded separately.
   backend/tests/architecture/test_deployment_artifacts.py -q` → **24 passed**;
   `ruff check` and `ruff format --check` clean; `sh -n
   deploy/caddy-entrypoint.sh`, YAML/AST parse, and `git diff --check` clean.
-  Live Render redeploy and public HTTPS `/healthz`/D11 verification remain
-  operator actions; D11/F-33 and other operational blockers are unchanged.
+  At that 2026-12-28 point, live Render redeploy and public HTTPS
+  `/healthz`/D11 verification remained operator actions; the later 2026-12-30
+  deployment and verification are recorded below.
 
 ### Practical closeout implementation (2026-12-30)
 
@@ -1990,9 +1993,13 @@ surface them in the operator console:
   restore-drill, and ingress freshness; `pg_stat_statements` status; active
   branch posture warning; and a permission-gated manual retention action. It
   never fabricates evidence for missing heartbeats.
-- **Remaining operational evidence:** timer installation, one live D11 probe,
-  one restore drill, external alerting, and scheduler execution must still be
-  performed by the deployment/infrastructure owner; those gates remain BLOCKED.
+- **Remaining operational evidence:** at practical closeout time timer
+  installation, one live D11 probe, one restore drill, external alerting, and
+  scheduler execution remained operator actions; the live D11 probe was
+  subsequently executed and verified on 2026-12-30 (see the Render remediation
+  section below), while backup/restore, external alerting, and scheduler
+  execution remain BLOCKED. Recording the production ingress heartbeat in
+  `/operations` remains an operator action.
 
 ### D10 and D11 status
 
@@ -2007,11 +2014,13 @@ surface them in the operator console:
 - **D11:** Artifacts complete (Compose and additional Render target `9d38f8a`);
   static middleware/Compose/Caddy checks and CI validation pass; scheduled
   ingress probe/heartbeat and `/operations` evidence surface are implemented
-  (`0144e0c`, `f7d45bc`). No deployed public HTTPS endpoint or
-  `verify_ingress_limit.py` exit-0 output has been recorded for this audit —
-  **OPEN / BLOCKED production blocker** (F-33). Requires deployment owner
-  execution and confirmation of DNS/ACME, firewall 80/443, non-loopback 413
-  behavior, rejected-body logs, and private port 8000.
+  (`0144e0c`, `f7d45bc`). Live verification against the deployed Render frontend
+  `https://pyrb-web.onrender.com` on 2026-12-30 exited 0 with
+  `http_status=413 host=pyrb-web.onrender.com loopback=False` and
+  `INGRESS_VERIFIED` (no application problem code; API private service;
+  `pyrb-postgres ipAllowList: []`) — **VERIFIED** (F-33). Recording the
+  production ingress heartbeat for `/operations` remains an operator action;
+  re-run the probe after any ingress configuration change.
 
 ### Outstanding decisions and final summary
 
@@ -2028,10 +2037,204 @@ surface them in the operator console:
 - **Deliverables:** `docs/phase-3/PHASE_3_AUDIT_REPORT.md` and
   `docs/phase-3/PHASE_3_ACCEPTANCE_CHECKLIST.md` (plus this register and
   `docs/project/STATUS.md`).
-- **Findings:** 36 registered: **31 FIXED**, **0 OPEN**, **1 ACCEPTED**
-  (F-19 single-branch deferral with restrictions), **4 BLOCKED** operational
-  gates (F-30, F-31, F-32, F-33), **0** accepted as product-policy defects.
-- **Production acceptance decision:** **NOT READY** (mandatory D11 live ingress,
-  restore-drill rehearsal, deployed retention scheduler, and external monitoring
-  evidence remain blocked; no production deployment/probe evidence exists).
+- **Findings:** 36 registered as of 2026-12-30: **31 FIXED**, **1 VERIFIED**
+  (F-33 D11 live ingress probe), **1 ACCEPTED** (F-19 single-branch deferral with
+  restrictions), **3 BLOCKED** operational gates (F-30, F-31, F-32), **0**
+  accepted as product-policy defects.
+- **Production acceptance decision:** **NOT READY** (restore-drill rehearsal,
+  deployed retention scheduler, and external monitoring/alerting evidence
+  remain blocked; D11 live ingress verification passed on 2026-12-30 and Render
+  services were confirmed live on `c9c37ee` in the remediation section below).
 - **Phase 4:** **PHASE 4 MUST WAIT.** No Phase 4 implementation was started.
+
+## Render API Deployment Provisioning Remediation (2026-12-30)
+
+### Original failure
+
+- Render API (`pyrb-api`, `srv-dcp4pskipgvc739j553g`) was live on old commit
+  `ba3ac1b`; later commits `0230e37`, `9623af8`, `cdfc667`, `f20dd88`, and
+  `8b2e2fe` all failed during pre-deploy with:
+  `provisioning failed (sqlstate 42501); credentials are not shown`,
+  then `Pre-deploy has failed` / `Exited with status 1`. The build and Alembic
+  startup succeeded; the API never started on those revisions.
+- Frontend (`pyrb-web`, `srv-dcp4qjkipgvc739j7etg`) and worker (`pyrb-worker`,
+  `srv-dcp4pskipgvc739j554g`) were live on `8b2e2fe`, creating a
+  frontend/API version mismatch.
+- The exact migration/provisioning logs showed Alembic context/transactional
+  DDL at `05:48:15Z`, then `provisioning failed (sqlstate 42501)` at
+  `05:48:16Z`; no SQL statement was included in the application error.
+
+### Confirmed root cause (evidence)
+
+- Render PostgreSQL (`dpg-dcp4pfkipgvc739j40og-a`, PostgreSQL 17) server logs for
+  the failed `8b2e2fe` pre-deploy at `2026-12-30T05:48:16.150Z` show, as the
+  non-superuser `pyrb_owner` provisioning identity:
+
+  ```text
+  ERROR:  permission denied to alter role
+  DETAIL:  Only roles with the SUPERUSER attribute may change the SUPERUSER attribute.
+  CONTEXT:  SQL statement "ALTER ROLE pyrb_app LOGIN PASSWORD '<redacted>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT"
+  ```
+
+- So the failing operation was the **existing-role update** branch of
+  `scripts/provision_ci_roles.py` (inside its PL/pgSQL `DO` block), specifically
+  `ALTER ROLE pyrb_app ... NOSUPERUSER ...` executed by `pyrb_owner`, not role
+  creation, grants/revokes, ownership transfer, or an Alembic migration.
+  SQLSTATE `42501` is PostgreSQL's insufficient-privilege error.
+- Why it first worked: the successful `ba3ac1b` pre-deploy on 2026-12-28
+  (`11:51:13Z`–`11:51:24Z`) ran `CREATE ROLE`, which is permitted for a
+  `CREATEROLE` identity and does not attempt to change superuser-only attributes;
+  its log contains `provisioned least-privilege roles: pyrb_app, pyrb_report`.
+  Every subsequent pre-deploy found the roles already present and took the
+  `ALTER ROLE ... NOSUPERUSER/NOBYPASSRLS ...` branch. PostgreSQL 17 requires
+  SUPERUSER to change the SUPERUSER (and BYPASSRLS) attribute; Render-managed
+  PostgreSQL does not grant SUPERUSER. This was a rerun/idempotency and
+  privilege-model defect, not a missing `CREATEROLE` privilege (roles were
+  created on the first deployment, and PostgreSQL 17 automatically grants the
+  creating `CREATEROLE` role ADMIN OPTION on roles it creates).
+- The old PL/pgSQL path also passed plaintext role passwords through dynamic SQL,
+  which PostgreSQL logged in the failed `CONTEXT` statement (redacted above);
+  that was an additional credential-exposure risk in failure logs.
+
+### Remediation implemented
+
+- **Commit `401adf8` — `fix(provisioning): make role reruns safe on managed PostgreSQL`:**
+  - Existing roles are preflighted before any change: forbidden attributes
+    (`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `BYPASSRLS`, `INHERIT`) are rejected,
+    the provisioning identity must have SUPERUSER or ADMIN OPTION on existing
+    roles (safe failure otherwise), and roles must not own managed schemas/tables.
+  - Existing roles now receive only `ALTER ROLE <role> LOGIN PASSWORD <verifier>`;
+    `CREATE ROLE` is still used for missing roles with explicit least-privilege
+    attributes. This works with the managed-Postgres `CREATEROLE` + ADMIN OPTION
+    model without granting SUPERUSER or broader role-management privileges.
+  - Passwords are converted client-side to PostgreSQL SCRAM-SHA-256 verifiers
+    before DDL, so plaintext passwords no longer reach SQL statements or
+    PostgreSQL failure logs. Role separation, runtime table grants,
+    column-scoped reporting grants, PII/raw-payload exclusions, and future-table
+    default-privilege revokes are preserved; future default revokes now cover
+    both `pyrb_app` and `pyrb_report`.
+  - Failures report `phase=<phase> operation=<category> sqlstate=<state>
+    detail=<redacted message>` with URLs/passwords/verifiers redacted and never
+    print SQL statements, parameters, or credentials. Provisioning still runs
+    atomically in the caller's transaction (partial failure rolls back roles and
+    grants).
+  - Tests added: unit safe-statement/SCRAM/diagnostic tests; real-PostgreSQL
+    integration tests for fresh + repeated provisioning as a non-superuser
+    `CREATEROLE` owner, forbidden existing attributes, missing ADMIN OPTION,
+    insufficient privilege (`42501` + redaction), existing role owning a managed
+    table, and partial failure rollback/phase reporting; CI runs provisioning
+    twice on a fresh database.
+- **Commit `c9c37ee` — `test(api): verify Operations status contract and authorization`:**
+  - Static architecture test compares the frontend `OperationsStatus`/
+    `OperationsCheck` interfaces (and nested branch posture fields) with the
+    backend Pydantic response models, verifies `/api/v1/operations/status` route
+    registration and `audit:events.read` guard, and checks the frontend API base
+    `/api/v1` plus Operations navigation permission.
+  - Real-PostgreSQL API test verifies unauthenticated (401) and
+    unauthorized-permission (403) denial, foreign-organization denial, and an
+    authorized response matching the exact frontend contract fields.
+- **Security review:** no runtime identity gains SUPERUSER/CREATEROLE, no
+  elevated runtime URL is used, reporting role remains read-only with PII/raw
+  import payload restrictions, future-table defaults remain revoked, and
+  existing roles with unexpected elevated attributes or object ownership fail
+  closed. Residual risk: the script requires a database identity with
+  `CREATEROLE`/ADMIN OPTION for role lifecycle (the Render owner identity that
+  created the roles satisfies this); roles created by another identity without
+  ADMIN OPTION must be handled by an authorized owner. Browser-level
+  authenticated Operations UI smoke has not been performed.
+
+### Tests and CI evidence
+
+- Local targeted verification (Termux, no PostgreSQL/argon2): focused unit and
+  architecture tests passed — `pytest tests/unit/iam/test_provision_ci_roles.py
+  tests/unit/platform/test_render_entrypoint.py
+  tests/architecture/test_operations_contract.py
+  tests/architecture/test_docs_consistency.py
+  tests/architecture/test_deployment_artifacts.py -q` → **52 passed**;
+  `ruff check`/`ruff format --check` and `git diff --check` clean on touched
+  Python files; local environment cannot run PostgreSQL integration tests.
+- **CI run `52703706017` on commit `c9c37ee` — SUCCESS** on both Python 3.12.16
+  and 3.14.11 with PostgreSQL 17 and the frontend job:
+  - Provisioning step executed twice (fresh + repeated), both logging
+    `provisioned least-privilege roles: pyrb_app, pyrb_report`.
+  - Unit/architecture: **647 passed**; integration/db: **592 passed**;
+    concurrency: **111 passed**; populated legacy upgrade: **8 passed**;
+    marker-union gate **1345/1345 executed, 0 skipped/xfailed**.
+  - Frontend TypeScript check and production Vite build passed; format, lint,
+    mypy, import-linter, bandit, dependency audit, least-privilege runtime proof,
+    fresh/mid-revision/populated migrations, schema parity, OpenAPI export, and
+    Compose/Dockerfile/Caddy validation passed.
+
+### Render deployment and post-deploy verification (actual state)
+
+- Push/CI success caused the existing `autoDeployTrigger: checksPass` Blueprint
+  behavior to deploy `pyrb-api` automatically. No manual Render service,
+  database ownership/role-grant, environment/secret, or network allowlist
+  changes were made; the repository pre-deploy command itself re-applied the
+  intended least-privilege grants and refreshed SCRAM password verifiers for
+  the unchanged Render env-group passwords. Render confirmed:
+  - `pyrb-api` deployment `dep-dcqbbuuk1f9s738j6thg` on `c9c37ee`:
+    `status=live`, created `2026-12-30T07:42:51Z`, finished
+    `2026-12-30T07:43:35Z`; previous `ba3ac1b` deployment is `deactivated`.
+    Pre-deploy logs at `07:43:19Z`–`07:43:23Z` show Alembic context/transactional
+    DDL, `provisioned least-privilege roles: pyrb_app, pyrb_report`, and
+    `Pre-deploy complete!`; uvicorn startup completed at `07:43:34Z`.
+  - `pyrb-web` deployment `dep-dcqbbuuk1f9s738j6t90` on `c9c37ee` is `live`
+    (finished `07:43:06Z`).
+  - `pyrb-worker` deployment `dep-dcqbbuuk1f9s738j6tbg` on `c9c37ee` is `live`
+    (finished `07:43:17Z`).
+- Public health through Render Caddy:
+  `GET https://pyrb-web.onrender.com/healthz` → `200 {"status":"ok"}`;
+  `GET https://pyrb-web.onrender.com/readyz` → `200
+  {"status":"ready","checks":{"database":"ok"}}`.
+- Operations route boundary through the live frontend proxy:
+  `GET https://pyrb-web.onrender.com/api/v1/operations/status?org_id=<uuid>`
+  without authentication returns `401` (`iam.session_expired`) from the new
+  instance, confirming the route is registered and its auth guard is enforced;
+  no authorized production session was available/used, so authorized response
+  retrieval and browser-level `/operations` UI smoke remain unverified live
+  checks (covered by CI integration/contract tests, not claimed as live).
+- **D11 live ingress verification passed** (command run against deployed
+  frontend on `c9c37ee`):
+  `python scripts/verify_ingress_limit.py --base-url https://pyrb-web.onrender.com`
+  exited `0` with:
+
+  ```text
+  http_status=413 host=pyrb-web.onrender.com loopback=False
+  INGRESS_VERIFIED: the deployed ingress rejected the oversized body.
+  Record this output, the deployed configuration and the URL to close D11.
+  ```
+
+  Render `pyrb-api` is a private service (`private_service`, no public URL) and
+  `pyrb-postgres` has `ipAllowList: []`; no public port-8000 exposure exists.
+  Recording the ingress heartbeat in `/operations` via the app CLI remains an
+  operator action because no production application credentials were used; the
+  probe output above is the D11 verification evidence.
+- **Controlled redeploy procedure (documented; auto-deploy already executed):**
+  deploy only a CI-green commit (`c9c37ee` verified by run `52703706017`);
+  confirm Render owner role has `CREATEROLE`/ADMIN OPTION and a recent backup;
+  let API pre-deploy run Alembic then provisioning; do not point runtime at
+  owner, grant SUPERUSER, or change `ipAllowList`; if pre-deploy fails, keep the
+  prior API deployment live, capture safe `phase/operation/sqlstate/detail`
+  diagnostics, and restore from backup rather than downgrading; post-deploy run
+  the health/ready checks, unauthenticated 401 check, authorized `/operations`
+  check in a browser, and the D11 probe command above; rollback service code via
+  Render deploy rollback and database via restore-from-backup.
+
+### Remaining limitations and blockers
+
+- **F-30 (BLOCKED):** daily D10/D1 retention scheduler/Cron not installed and
+  verified in production; no fresh production retention heartbeat.
+- **F-31 (BLOCKED):** restore drill not rehearsed; RPO/RTO not evidenced.
+- **F-32 (BLOCKED):** external uptime/error/backup alerting not provisioned and
+  verified.
+- **F-19 (ACCEPTED):** restricted single-branch posture remains; multi-branch
+  branch-scoped grants deferred.
+- **Live UI smoke:** authenticated browser smoke of `/operations` remains
+  outstanding; automated contract/auth tests and frontend CI build passed, and
+  live unauthenticated route denial was confirmed. `/operations` will
+  honestly show ingress/retention/backup heartbeats as `never` until an
+  operator records production heartbeats.
+- **Verdict:** Render API deployment blocker is **resolved and live-verified**
+  on `c9c37ee`; Phase 3 is still **NOT READY** for production acceptance due to
+  the remaining operational blockers above. Phase 4 has not started.

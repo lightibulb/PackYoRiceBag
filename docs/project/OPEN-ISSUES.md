@@ -1241,7 +1241,9 @@ with a clear error rather than silently inventing roles.
   ingress verification. Exit 0 means 413 from a non-loopback https origin
   WITHOUT the application problem code; application-only rejections (now 413
   with platform.request_body_too_large) and loopback results exit 2 (NOT_PROVEN).
-  D11 remains OPEN until a real deployed probe exits 0.
+  D11 remains OPEN until a real deployed probe exits 0; the Render endpoint
+  probe later passed on 2026-12-30 (`http_status=413 host=pyrb-web.onrender.com
+  loopback=False`, `INGRESS_VERIFIED`).
 - P2C-03 (D10) FIXED. The circular gate is removed: D12 is the Phase 3 ENTRY gate;
   D10 is a FEATURE gate within Phase 3. Policy values unchanged.
 - P2C-04 (F04) OPEN. The retention capability is registered and enforced, but the
@@ -1382,8 +1384,12 @@ with a clear error rather than silently inventing roles.
 
 ## D11 deployment artifacts (Workstream 4, 2026-12-21)
 
-- ARTIFACTS COMPLETE — live HTTPS verification pending deployment; **D11 remains
-  OPEN**. Added `Dockerfile` (non-root, pinned `backend/requirements.lock`,
+- ARTIFACTS COMPLETE — D11 live ingress verification **VERIFIED (2026-12-30)**
+  against the deployed Render frontend (`https://pyrb-web.onrender.com`):
+  `verify_ingress_limit.py` exited 0 with `http_status=413
+  host=pyrb-web.onrender.com loopback=False` and `INGRESS_VERIFIED`; record the
+  `/operations` heartbeat as an operator action. Added `Dockerfile` (non-root,
+  pinned `backend/requirements.lock`,
   libpq5 runtime), `.dockerignore`, `docker-compose.yml` (postgres 17, one-shot
   migrate + least-privilege role provisioning, app, minimal worker, Caddy),
   `.env.example`, `deploy/Caddyfile`, and `backend/src/pyrb/worker.py`.

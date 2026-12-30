@@ -1,10 +1,16 @@
 # Production deployment artifacts (D11)
 
-**Status: deployment artifacts complete; live HTTPS verification pending
-deployment. D11 remains OPEN.** No deployed production endpoint has been
-verified by the authoring environment. ADR-013's host profile (cloud VPS vs
-on-prem mini-PC + UPS) also remains Proposed; this single-host topology is
-identical for either profile. An **additional Render Blueprint target** is
+**Status: deployment artifacts complete; D11 live ingress verification
+VERIFIED (2026-12-30).** The Render frontend (`pyrb-web`) is publicly deployed at
+`https://pyrb-web.onrender.com`; `pyrb-web`, `pyrb-api`, and `pyrb-worker` are
+live on commit `c9c37ee` after the provisioning remediation (`401adf8`,
+`REMEDIATION.md`). The live probe exited `0` with
+`http_status=413 host=pyrb-web.onrender.com loopback=False` and
+`INGRESS_VERIFIED` (no application problem code). Render `pyrb-api` is a private
+service with no public URL and `pyrb-postgres` has `ipAllowList: []`. Re-run the
+probe after any ingress configuration change. ADR-013's host profile (cloud
+VPS vs on-prem mini-PC + UPS) also remains Proposed; this single-host topology
+is identical for either profile. An **additional Render Blueprint target** is
 documented below; it does not replace the Compose stack.
 
 ## Topology
@@ -288,12 +294,25 @@ skipping migrations.
    deployment does not start the new API. Inspect the pre-deploy log, fix the
    cause, and redeploy; never bypass provisioning by running the app as the
    owner.
-3. **Verify Render PostgreSQL role permissions before relying on the deploy.**
-   Render does not provide superuser access, and the default user's `CREATEROLE`
-   privilege is not documented as guaranteed. Because `ipAllowList: []` blocks
-   external database clients and the app image does not install `psql`, run
-   the checks from a Render Shell/SSH session on `pyrb-api` using Python and
-   `PYRB_RENDER_OWNER_URL` (never print the URL):
+3. **Verify Render PostgreSQL role prerequisites before relying on the deploy.**
+   Render managed PostgreSQL does not grant SUPERUSER. On 2026-12-30 Render
+   PostgreSQL logs confirmed why reruns failed: the previous provisioning
+   script issued `ALTER ROLE ... NOSUPERUSER NOCREATEDB NOCREATEROLE
+   NOBYPASSRLS NOINHERIT` on existing roles, and PostgreSQL rejected changing
+   the superuser-only attribute with SQLSTATE `42501` (`permission denied to
+   alter role` / `Only roles with the SUPERUSER attribute may change the
+   SUPERUSER attribute`). The first deploy had succeeded because it used
+   `CREATE ROLE`; every rerun took the existing-role branch. The repository fix
+   (`401adf8`) validates existing roles before changing anything, updates only
+   `LOGIN PASSWORD` for existing roles, and sends client-side SCRAM-SHA-256
+   verifiers so plaintext passwords are not written to PostgreSQL logs.
+
+   The provisioning identity still needs `CREATEROLE` (or superuser) to create
+   missing roles and, for existing roles on PostgreSQL 16+, `ADMIN OPTION`
+   (automatically granted to the `CREATEROLE` role that created them). Because
+   `ipAllowList: []` blocks external database clients and the app image does
+   not install `psql`, run the checks from a Render Shell/SSH session on
+   `pyrb-api` using Python and `PYRB_RENDER_OWNER_URL` (never print the URL):
 
        python - <<'PY'
        import os
@@ -314,13 +333,16 @@ skipping migrations.
        engine.dispose()
        PY
 
-   If `rolcreaterole` is false, provisioning will fail (typically SQLSTATE
-   `42501`); do not point `PYRB_DATABASE__URL` at the owner as a workaround.
-   Treat this as a deployment blocker and resolve the database role privilege
-   with Render support/an approved mechanism, or use the Compose target. After
-   a successful pre-deploy, verify the runtime roles (all privilege flags must
-   be false, login true) by running this query with the same Python/SQLAlchemy
-   pattern:
+   If `rolcreaterole` is false (and `rolsuper` is false), provisioning cannot
+   create missing roles and will fail with SQLSTATE `42501`; do not point
+   `PYRB_DATABASE__URL` at the owner or grant superuser as a workaround. Treat
+   this as a deployment blocker and resolve the database role privilege with
+   Render support/an approved mechanism, or use the Compose target. Provisioning
+   failures now print `phase=... operation=... sqlstate=... detail=...` with
+   credentials redacted; use that diagnostic instead of exposing SQL parameters
+   or connection strings. After a successful pre-deploy, verify the runtime
+   roles (all privilege flags must be false, login true) by running this query
+   with the same Python/SQLAlchemy pattern:
 
        SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
               rolinherit, rolcanlogin
@@ -455,13 +477,17 @@ service, record the evidence heartbeat through
 Application-only 413/422
 (`platform.request_body_too_large`), loopback, or no rejection exits `2` (NOT
 PROVEN); unreachable exits `1`. Static Render Blueprint/Caddy validation in CI
-does not close D11, and `D11 remains OPEN` until the live probe exits `0`.
+does not replace a live probe; D11 remains OPEN if a future probe does not exit
+`0`. The deployed Render endpoint was verified on 2026-12-30 with
+`http_status=413 host=pyrb-web.onrender.com loopback=False` and
+`INGRESS_VERIFIED`.
 
-## D11 live ingress verification (operator must run)
+## D11 live ingress verification (verified 2026-12-30; re-run after ingress changes)
 
 D11 is **not** closed by middleware tests, Compose config checks, or CI. After
-the public HTTPS stack is deployed, run this exact command from a machine that
-can reach the public endpoint (the repository checkout provides the script):
+the public HTTPS stack is deployed or its ingress changes, run this exact
+command from a machine that can reach the public endpoint (the repository
+checkout provides the script):
 
     python scripts/verify_ingress_limit.py --base-url https://erp.example.com
 
@@ -475,6 +501,15 @@ Expected **success** output format (exit code `0`):
     http_status=413 host=erp.example.com loopback=False
     INGRESS_VERIFIED: the deployed ingress rejected the oversized body.
     Record this output, the deployed configuration and the URL to close D11.
+
+**Recorded Render verification (2026-12-30, deployed `c9c37ee`):**
+
+    python scripts/verify_ingress_limit.py --base-url https://pyrb-web.onrender.com
+    http_status=413 host=pyrb-web.onrender.com loopback=False
+    INGRESS_VERIFIED: the deployed ingress rejected the oversized body.
+    Record this output, the deployed configuration and the URL to close D11.
+    (exit code 0; Caddy 1 MiB request_body boundary; API private service;
+    pyrb-postgres ipAllowList: [])
 
 Failure output formats (do not close D11):
 
@@ -495,9 +530,11 @@ and Caddy configuration with the D11 evidence. On Compose, install the optional
 `deploy/systemd/pyrb-ingress-verify.*` timer to repeat the probe daily and
 record its heartbeat automatically, or record a manual success heartbeat with
 `record_ops_heartbeat.py --kind ingress --outcome success --detail "INGRESS_VERIFIED <host>"`.
-Until that operator run exits `0`, leave D11 stated as **OPEN — deployment
-artifacts complete; live HTTPS verification pending deployment**. The deployment/infrastructure owner must
-also confirm public DNS/ACME issuance, host firewall 80/443 reachability,
-non-loopback Caddy 413 behavior (without the application problem code), access
-log visibility for rejected bodies, and that port 8000 is unreachable from the
-public network.
+D11 was verified on 2026-12-30 against the deployed Render frontend
+(`http_status=413 host=pyrb-web.onrender.com loopback=False`, `INGRESS_VERIFIED`,
+exit 0; API private service; `pyrb-postgres ipAllowList: []`). For a new
+deployment or any ingress change, leave D11 stated as OPEN until a fresh probe
+exits `0`, and confirm public DNS/ACME issuance, host firewall 80/443
+reachability, non-loopback Caddy 413 behavior (without the application problem
+code), access log visibility for rejected bodies, and that port 8000 is
+unreachable from the public network.

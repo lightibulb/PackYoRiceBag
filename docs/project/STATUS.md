@@ -18,7 +18,8 @@
   P3.5 procurement reconciliation and settlement preparation implemented and
   verification and final-audit remediated (migrations 0044-0052) and CI-green on
   real PostgreSQL, independent review pending; D11 deployment artifacts complete
-  and CI-validated, live HTTPS verification pending deployment.**
+  and live HTTPS ingress verification VERIFIED (2026-12-30) against the
+  deployed Render frontend.**
 - **Migration head:** **0052**
   (`0052_procurement_backfill_discrepancy_value_kind.py`; 0044 adds P3.5
   reconciliation/settlement preparation, 0045 splits live/approved scope
@@ -33,30 +34,43 @@
   migration 0038 seeds 12 P3.3 quality capabilities, migration 0041 seeds 6
   P3.4 purchase-receipt capabilities, and migration 0044 seeds 10 P3.5
   reconciliation/settlement capabilities (135 total).
-- **Latest full-suite CI evidence:** run `52686406564` on final audited code
-  commit `f20dd88` — success on Python 3.12 and 3.14 / PostgreSQL 17 and the
-  frontend job (practical Phase 3 closeout): 638 unit/architecture, 584
-  integration/db, 111 concurrency, 8 legacy-upgrade, marker-union gate
-  1328/1328 executed, 0 skipped/xfailed; frontend typecheck and Vite production
-  build passed; format, lint, mypy, import-linter, bandit, dependency audit,
-  least-privilege role probe, fresh/mid-revision/populated migrations, schema
-  parity, OpenAPI export, Compose config validation, Dockerfile build, and
-  Caddy validation all passed. Evidence verifier confirmed required P2/P3
-  suites across 1328 JUnit testcases (FULL). Prior final-audit green runs:
-  `52126102930` on `7d09746`, `52109355202` on `6d34a26`; prior P3.5 green:
-  `51382650400` on `82ddbe6` (608/565/108/5, marker-union 1276/1276). These runs
-  are CI-authoritative; DB tests remain not runnable in this Termux
-  environment.
-- **Deployment status:** **deployment artifacts complete; live HTTPS verification
-  pending deployment — D11 OPEN.** Repository now has `Dockerfile`,
-  `.dockerignore`, `docker-compose.yml`, `.env.example`, `deploy/Caddyfile`,
-  `deploy/Caddyfile.example`, minimal `backend/src/pyrb/worker.py`, and
-  `docs/guides/deployment.md`, plus an **additional Render Blueprint target**
-  (`render.yaml`, `deploy/render/Caddyfile`, `scripts/render_entrypoint.py`).
-  No deployed runtime has been verified; CI role/grant, Compose config,
-  Dockerfile build, Caddy validation (Compose + Render configs), and artifact
-  tests prove repository configuration only. Render PostgreSQL `CREATEROLE`
-  and `pg_stat_statements` behavior remain unverified deployment prerequisites.
+- **Latest full-suite CI evidence:** run `52703706017` on code commit `c9c37ee`
+  — success on Python 3.12.16 and 3.14.11 / PostgreSQL 17 and the frontend job
+  (Render provisioning remediation + Operations contract tests): 647
+  unit/architecture, 592 integration/db, 111 concurrency, 8 legacy-upgrade,
+  marker-union gate 1345/1345 executed, 0 skipped/xfailed; frontend typecheck
+  and Vite production build passed; format, lint, mypy, import-linter, bandit,
+  dependency audit, repeated least-privilege role provisioning, least-privilege
+  role probe, fresh/mid-revision/populated migrations, schema parity, OpenAPI
+  export, Compose config validation, Dockerfile build, and Caddy validation all
+  passed. Prior final-audit code run `52686406564` on `f20dd88`: 638/584/111/8,
+  marker-union 1328/1328; earlier green runs `52126102930` on `7d09746`,
+  `52109355202` on `6d34a26`, and `51382650400` on `82ddbe6`. These runs are
+  CI-authoritative; DB tests remain not runnable in this Termux environment.
+- **Deployment status:** **deployment artifacts complete; D11 live ingress
+  verification VERIFIED (2026-12-30) — Render services live on `c9c37ee`.**
+  Repository has `Dockerfile`, `.dockerignore`, `docker-compose.yml`,
+  `.env.example`, `deploy/Caddyfile`, `deploy/Caddyfile.example`, minimal
+  `backend/src/pyrb/worker.py`, `docs/guides/deployment.md`, plus the
+  **additional Render Blueprint target** (`render.yaml`,
+  `deploy/render/Caddyfile`, `scripts/render_entrypoint.py`). The earlier Render
+  API pre-deploy failure (`SQLSTATE 42501`) was traced via Render PostgreSQL
+  logs to the existing-role `ALTER ROLE` path attempting superuser-only
+  attribute changes; the idempotent managed-Postgres fix, safe diagnostics,
+  and least-privilege regression tests are committed in `401adf8`, and
+  frontend/API Operations contract and authorization tests in `c9c37ee`.
+  Render `pyrb-api`/`pyrb-web`/`pyrb-worker` are live on `c9c37ee`; API
+  pre-deploy logged `provisioned least-privilege roles: pyrb_app, pyrb_report`.
+  Live verification on 2026-12-30: `/healthz` 200, `/readyz` 200
+  (`database: ok`), unauthenticated `/api/v1/operations/status` through the
+  frontend proxy returns 401, and
+  `python scripts/verify_ingress_limit.py --base-url https://pyrb-web.onrender.com`
+  exited 0 with `http_status=413 host=pyrb-web.onrender.com loopback=False` /
+  `INGRESS_VERIFIED`. Authorized browser-level `/operations` smoke and
+  production heartbeat recording remain operator actions; CI role/grant,
+  Compose config, Dockerfile build, Caddy validation, and artifact tests prove
+  repository configuration and live probe evidence is recorded in
+  `REMEDIATION.md`.
 - **Phase 3 entry gate:** branch-level authorization **OPEN — B1–B5 branch schema/
   config completed, but ADR-029 remains Proposed and procurement/inventory
   branch-scoped grant provisioning is deferred (ADR-029 B3). Owner direction
@@ -69,8 +83,10 @@
   writes append-only service heartbeats; systemd timer/service templates and
   backup/retention/ingress scripts are in `deploy/systemd/`. Runtime image uses
   runtime-only `backend/requirements.prod.lock`; reporting role PII/raw-import
-  grants and implicit future-table grants were removed. Live execution/deploy
-  evidence remains an operator blocker (D11/backup drill/scheduler/alerting).
+  grants and implicit future-table grants were removed. D11 live ingress
+  verification passed on 2026-12-30; backup drill, deployed retention
+  scheduler, and external alerting remain operator blockers, and recording
+  production heartbeats in `/operations` remains an operator action.
 
 Everything below this snapshot is a dated chronological record. Earlier entries
 describing migration head `0029` / 77 capabilities or claiming the deployment

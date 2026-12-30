@@ -81,8 +81,11 @@ Caddy reverse proxy**, not shared limiter storage:
   initially, and adding Redis or another shared store would introduce new
   infrastructure/dependency outside this workstream.
 
-Live deployment verification remains **D11 OPEN — deployment artifacts
-complete; live HTTPS verification pending deployment**. The Compose stack
+Live deployment verification is **D11 VERIFIED (2026-12-30) — deployment
+artifacts complete; the Render frontend
+(`https://pyrb-web.onrender.com`) returned `http_status=413
+host=pyrb-web.onrender.com loopback=False` with `INGRESS_VERIFIED` (exit 0) and
+no application problem code**. The Compose stack
 (`Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`, `.env.example`,
 `pyrb.worker`) and the exact operator ingress-verification sequence are in
 `docs/guides/deployment.md`. Deployment artifacts and static tests do not close
