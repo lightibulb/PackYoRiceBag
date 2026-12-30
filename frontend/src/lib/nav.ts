@@ -7,6 +7,7 @@ import {
   DoorOpen,
   FileUp,
   FlaskConical,
+  HeartPulse,
   History,
   LayoutDashboard,
   Network,
@@ -203,6 +204,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: History,
         perm: ["audit:events.read", "iam:platform.audit.read"],
         description: "Immutable evidence of every action",
+      },
+      {
+        to: "/operations",
+        label: "Operations",
+        icon: HeartPulse,
+        perm: "audit:events.read",
+        description: "Retention, backups, restore drills and ingress assurance",
       },
       {
         to: "/platform",

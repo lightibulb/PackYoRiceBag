@@ -5,7 +5,9 @@ application for the rice-mill ERP. It talks to the FastAPI backend under
 `/api/v1` and covers authentication, organization/branch scoping, procurement
 (contracts, purchase orders, gate entries, weighbridge, quality, receipts,
 reconciliations, settlements), master data, organization/fiscal/config
-administration, access control, audit, and platform operations.
+administration, access control, audit, platform operations, and the Operations
+assurance console (retention, backup, restore drill, D11 ingress, branch
+posture).
 
 Created by P. Aman.
 

@@ -25,6 +25,7 @@ import { ConfigPage } from "@/pages/org/Config";
 import { AccessPage } from "@/pages/Access";
 import { AuditPage } from "@/pages/Audit";
 import { PlatformPage } from "@/pages/Platform";
+import { OperationsPage } from "@/pages/Operations";
 
 function Splash() {
   return (
@@ -77,6 +78,7 @@ export function App() {
         <Route path="access" element={<AccessPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="platform" element={<PlatformPage />} />
+        <Route path="operations" element={<OperationsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
