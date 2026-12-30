@@ -20,7 +20,12 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session as SASession
 from sqlalchemy.orm import sessionmaker
 
-from pyrb.platform.audit.catalogue import ACTOR_USER, OUTCOME_SUCCESS, SEVERITY_INFO
+from pyrb.platform.audit.catalogue import (
+    ACTOR_SERVICE,
+    ACTOR_USER,
+    OUTCOME_SUCCESS,
+    SEVERITY_INFO,
+)
 from pyrb.platform.audit.context import (
     AuditActor,
     AuditEventSpec,
@@ -110,6 +115,30 @@ def user_action_spec(
         org_context=AuditOrgContext(org_id=org_id, branch_id=branch_id)
         if org_id is not None
         else None,
+        resource=resource,
+        metadata=metadata,
+    )
+
+
+def service_action_spec(
+    *,
+    action: str,
+    category: str,
+    service_name: str,
+    org_id: uuid.UUID | None = None,
+    outcome: str = OUTCOME_SUCCESS,
+    resource: AuditResource | None = None,
+    metadata: dict | None = None,
+    severity: str = SEVERITY_INFO,
+) -> AuditEventSpec:
+    """Builder for trusted background/system jobs with service actor attribution."""
+    return AuditEventSpec(
+        action=action,
+        category=category,
+        outcome=outcome,
+        actor=AuditActor(type=ACTOR_SERVICE, display=service_name),
+        severity=severity,
+        org_context=AuditOrgContext(org_id=org_id) if org_id is not None else None,
         resource=resource,
         metadata=metadata,
     )

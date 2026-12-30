@@ -348,3 +348,35 @@ def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "PYRB_API_UPSTREAM=pyrb-api:10000" in workflow
     assert "caddy validate --config /etc/caddy/render.Caddyfile --adapter caddyfile" in workflow
+
+
+def test_operational_assurance_assets_and_timers_are_wired() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "scripts/record_ops_heartbeat.py" in dockerfile
+    for name in (
+        "pyrb-backup.service",
+        "pyrb-backup.timer",
+        "pyrb-retention.service",
+        "pyrb-retention.timer",
+        "pyrb-ingress-verify.service",
+        "pyrb-ingress-verify.timer",
+    ):
+        assert (ROOT / "deploy" / "systemd" / name).is_file(), name
+    retention = (ROOT / "deploy" / "systemd" / "pyrb-retention.timer").read_text(encoding="utf-8")
+    backup = (ROOT / "deploy" / "systemd" / "pyrb-backup.timer").read_text(encoding="utf-8")
+    ingress = (ROOT / "deploy" / "systemd" / "pyrb-ingress-verify.timer").read_text(
+        encoding="utf-8"
+    )
+    assert "03:15" in retention and "Persistent=true" in retention
+    assert "02:15" in backup and "Persistent=true" in backup
+    assert "04:15" in ingress and "Persistent=true" in ingress
+    for script_name, kind in (
+        ("run-retention.sh", "retention"),
+        ("run-backup.sh", "backup"),
+        ("run-ingress-verify.sh", "ingress"),
+    ):
+        script = (ROOT / "deploy" / "systemd" / script_name).read_text(encoding="utf-8")
+        assert "record_ops_heartbeat.py" in script
+        assert f"--kind {kind}" in script
+        assert "PYRB_PASSWORD=" not in script
+        assert "POSTGRES_OWNER_PASSWORD=" not in script

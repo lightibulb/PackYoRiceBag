@@ -29,6 +29,28 @@ drill evidence is still required** before Phase 3 production acceptance.
 
 ## Backup procedure
 
+### Automated host timer (recommended)
+
+The repository ships `deploy/systemd/run-backup.sh` and the matching
+`pyrb-backup.service`/`.timer` templates. It performs the same encrypted dump,
+checksum, offsite copy, and records a backup heartbeat visible on the
+`/operations` console:
+
+    # .env (chmod 600) supplies PYRB_ORGANIZATION_ID, BACKUP_AGE_RECIPIENT,
+    # BACKUP_RCLONE_REMOTE, and optionally BACKUP_DIR
+    sudo cp deploy/systemd/pyrb-backup.service /etc/systemd/system/
+    sudo cp deploy/systemd/pyrb-backup.timer /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now pyrb-backup.timer
+    systemctl list-timers pyrb-backup.timer
+    journalctl -u pyrb-backup.service
+
+The script records success/failure through `scripts/record_ops_heartbeat.py`
+using the app container and least-privilege database connection. Do not paste
+backup, encryption, or database secrets into the command line or UI.
+
+### Manual procedure
+
 Run nightly off-peak (for example 02:15 host time). The example uses `age`;
 substitute the organization-approved encryption recipient and offsite remote.
 
@@ -81,7 +103,17 @@ rm -f /tmp/pyrb-restore.dump
 Expected: `alembic_version` equals the deployed migration head, row counts are
 non-zero for business data, and the restored database passes the application
 smoke checks (`/readyz`, reconciliation summary read, inventory balance check).
-Drop `pyrb_restore_check` after recording evidence.
+Drop `pyrb_restore_check` after recording evidence. After a successful drill,
+record the operator heartbeat so the Operations console reflects the rehearsal:
+
+    docker compose exec -T app python /app/scripts/record_ops_heartbeat.py \
+      --org-id <organization-uuid> --kind restore_drill --outcome success \
+      --detail "scratch restore YYYY-MM-DD; RTO measured; smoke checks passed"
+
+For Render, use the Render Shell/one-shot service equivalent:
+`python /app/scripts/render_entrypoint.py heartbeat --org-id <organization-uuid> --kind restore_drill --outcome success --detail "..."`.
+A failed drill should be recorded with `--outcome failed`; the Operations
+console then shows a failed state rather than stale/absent evidence.
 
 ### Restore production host (after corruption/irreversible failure)
 
@@ -96,7 +128,8 @@ Drop `pyrb_restore_check` after recording evidence.
 5. Verify `/healthz` and `/readyz`, run smoke queries, and reopen traffic only
    after the invariant checks pass.
 6. Record incident time, chosen backup timestamp, restore duration (RTO), data
-   loss window (RPO), and verification results.
+   loss window (RPO), and verification results; record a restore-drill heartbeat
+   only when it is an actual rehearsal, not an incident recovery.
 
 ## Failed migration recovery
 
@@ -167,6 +200,7 @@ record the approved remediation before upgrading.
 | RPO / RTO measured | Actual recovery point and elapsed restore time |
 
 **Current rehearsal status: NOT YET REHEARSED.** The infrastructure/operations
-owner must perform and record a restore drill before Phase 3 production
-acceptance. Do not claim verified recovery capability until that evidence is
-attached.
+owner must perform a restore drill and retain the output/evidence before Phase
+3 production acceptance. The Operations console only displays a recorded
+heartbeat; it does not create drill evidence on its own, so do not claim
+verified recovery capability until the evidence is attached.

@@ -1,6 +1,6 @@
 # Project Status
 
-## Current snapshot (2026-12-27)
+## Current snapshot (2026-12-30)
 
 - **Current phase:** Phase 2 code-complete with operational gates open; **Phase 3
   procurement/inventory implemented (D12 B1–B5 branch schema/config complete;
@@ -64,8 +64,18 @@
   and `pg_stat_statements` behavior remain unverified deployment prerequisites.
 - **Phase 3 entry gate:** branch-level authorization **OPEN — B1–B5 branch schema/
   config completed, but ADR-029 remains Proposed and procurement/inventory
-  branch-scoped grant provisioning is deferred (ADR-029 B3); owner acceptance
-  required before claiming the gate closed.**
+  branch-scoped grant provisioning is deferred (ADR-029 B3). Owner direction
+  recorded 2026-12-30: single-branch deployment posture with organization-scoped
+  permissions; multi-branch expansion requires branch grants. The Operations
+  console warns when multiple active branches exist.**
+- **Operational assurance (2026-12-30):** backend `GET /api/v1/operations/status`
+  and operator console `/operations` surface retention/backup/restore/D11
+  heartbeat freshness and branch posture; `scripts/record_ops_heartbeat.py`
+  writes append-only service heartbeats; systemd timer/service templates and
+  backup/retention/ingress scripts are in `deploy/systemd/`. Runtime image uses
+  runtime-only `backend/requirements.prod.lock`; reporting role PII/raw-import
+  grants and implicit future-table grants were removed. Live execution/deploy
+  evidence remains an operator blocker (D11/backup drill/scheduler/alerting).
 
 Everything below this snapshot is a dated chronological record. Earlier entries
 describing migration head `0029` / 77 capabilities or claiming the deployment

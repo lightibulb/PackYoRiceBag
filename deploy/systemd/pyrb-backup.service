@@ -1,0 +1,10 @@
+[Unit]
+Description=PackYoRiceBag encrypted PostgreSQL backup
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/pyrb
+EnvironmentFile=/srv/pyrb/.env
+ExecStart=/srv/pyrb/deploy/systemd/run-backup.sh

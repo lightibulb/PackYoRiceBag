@@ -35,7 +35,7 @@ One Docker Compose stack on one host (ADR-013):
 
 Artifacts:
 
-- `Dockerfile` — non-root application image using `backend/requirements.lock`.
+- `Dockerfile` — non-root application image using runtime-only locked dependencies (`backend/requirements.prod.lock`); CI still audits the full development lock.
 - `deploy/Dockerfile.caddy` — multi-stage frontend build + Caddy ingress image.
 - `.dockerignore` — keeps secrets, tests, and local artifacts out of the image.
 - `docker-compose.yml` — single-host stack with fixed Caddy IP and private app.
@@ -43,6 +43,11 @@ Artifacts:
 - `deploy/Caddyfile.example` — standalone reverse-proxy template.
 - `.env.example` — required Compose secrets/domain placeholders.
 - `backend/src/pyrb/worker.py` — minimal worker entrypoint.
+- `deploy/systemd/` — optional host timers/services and scripts for daily
+  retention, nightly encrypted backup, and D11 ingress verification. Each job
+  records an append-only audit heartbeat for the `/operations` console.
+- `scripts/record_ops_heartbeat.py` — service-actor heartbeat CLI using the
+  least-privilege `pyrb_app` database URL; never prints credentials.
 
 ## Prerequisites
 
@@ -104,20 +109,33 @@ production rollback strategy.
 
 ## Scheduled D10/D1 retention
 
-The worker process does not register a scheduler. Production operations must
-install the documented daily off-peak cron (or equivalent scheduler) using the
-retention CLI, which is included in the application image:
+The worker process does not register a scheduler. The practical single-host
+path is the checked-in systemd timer, which runs the retention CLI and records
+a service heartbeat visible in the operator console `/operations`:
 
-    15 3 * * * cd /srv/pyrb && docker compose run --rm \
-      -e PYRB_BASE_URL=https://<deployed-domain> \
-      -e PYRB_LOGIN=<retention-operator> \
-      -e PYRB_PASSWORD=<retention-password> \
-      app python /app/scripts/purge_import_payloads.py \
-      --org-id <organization-uuid> --older-than-days 30
+    # 1. Configure the host .env (chmod 600) with the optional operational keys:
+    #    PYRB_ORGANIZATION_ID, PYRB_BASE_URL, PYRB_LOGIN, PYRB_PASSWORD,
+    #    PYRB_RETENTION_DAYS (default 30)
+    sudo cp deploy/systemd/pyrb-retention.service /etc/systemd/system/
+    sudo cp deploy/systemd/pyrb-retention.timer /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now pyrb-retention.timer
+    systemctl list-timers pyrb-retention.timer
+    journalctl -u pyrb-retention.service
 
-Use a secret-injected environment rather than shell history on shared hosts.
+Equivalent cron entry if systemd is unavailable:
+
+    15 3 * * * cd /srv/pyrb && set -a && . ./.env && set +a && \
+      deploy/systemd/run-retention.sh >> /var/log/pyrb-retention.log 2>&1
+
 The call applies D1 retryable-row purging and D10 fixed 90-day abandonment
-expiration together. Record a successful `purge_ok ...` line daily.
+expiration together. Use a secret-injected environment rather than shell
+history on shared hosts; the scripts forward `PYRB_BASE_URL`, `PYRB_LOGIN`, and
+`PYRB_PASSWORD` to `docker compose run` by environment variable name, never as
+command-line values. A run always records a service heartbeat (success or
+failure) in the audit trail, while a manual UI run records audit history only
+when it purges or expires data. Operators can also run retention manually from
+`/operations` (requires `mdm:imports.retention.manage`).
 
 ## Monitoring and observability
 
@@ -129,11 +147,27 @@ expiration together. Record a successful `purge_ok ...` line daily.
   script creates the extension. Verify with `SHOW shared_preload_libraries;`,
   `SHOW compute_query_id;`, and `SELECT count(*) FROM pg_stat_statements;`
   (see `docs/architecture/P0.F1/07-pg-stat-statements-provisioning.md`).
+- **Operations console:** `/operations` (permission `audit:events.read`) shows
+  live database/observability checks, retention/backup/restore/D11 heartbeat
+  freshness, active-branch warning, and the assurance runbook guidance. Missing
+  heartbeats render as `Never recorded`; the API never fabricates success.
+- **Recording operator evidence:** after a restore drill or manual ingress
+  verification, record a heartbeat through the app image (no secrets printed):
+
+      docker compose exec -T app python /app/scripts/record_ops_heartbeat.py \
+        --org-id <organization-uuid> --kind restore_drill --outcome success \
+        --detail "scratch restore YYYY-MM-DD; RTO measured; smoke checks passed"
+
+  Kinds are `retention`, `backup`, `restore_drill`, and `ingress`; outcomes are
+  `success` or `failed`. The systemd backup/retention/ingress jobs record these
+  automatically.
 - External uptime/error alerting is an infrastructure-owner prerequisite
   (ADR-016): configure alerts on `/healthz`, `/readyz`, HTTP 5xx logs, disk
-  space, PostgreSQL availability, and missed nightly backups. No Prometheus
-  stack is bundled in this repository; do not claim production observability
-  until the external monitor and alert routing are verified.
+  space, PostgreSQL availability, and missed nightly backups/retention
+  heartbeats. No Prometheus stack is bundled in this repository; do not claim
+  production observability until the external monitor and alert routing are
+  verified. The `/operations` page is an evidence surface, not an alert
+  delivery system.
 
 ## Trusted proxy/client-IP contract (P11C-11)
 
@@ -336,10 +370,23 @@ skipping migrations.
   service/private network; do not open public database access. Managed backups
   are not a substitute for the required restore drill: `NOT YET REHEARSED`
   remains until a scratch restore is recorded.
-- The worker still registers no scheduler. Configure the documented daily D10/D1
-  retention command as an independent Render Cron Job/service or external
-  scheduler with secret-injected credentials; it is not included in the
-  Blueprint and scheduling remains an operator gate.
+- The worker still registers no scheduler. Configure an independent paid Render
+  Cron Job/service (or external scheduler) for the daily D10/D1 retention
+  command with secret-injected `PYRB_BASE_URL`, `PYRB_LOGIN`, `PYRB_PASSWORD`,
+  and `PYRB_ORGANIZATION_ID`; it is not included in the Blueprint and scheduling
+  remains an operator gate. After the cron run, record a heartbeat through the
+  existing Render entrypoint (it derives the least-privilege app DB URL and
+  strips owner/report secrets):
+
+      python /app/scripts/render_entrypoint.py heartbeat \
+        --org-id <organization-uuid> --kind retention --outcome success \
+        --detail "Render cron retention completed"
+
+  The same `heartbeat` command records `backup`, `restore_drill`, or `ingress`
+  evidence after a verified Render managed backup/PITR check, scratch restore
+  drill, or public D11 probe. The `/operations` console displays those
+  heartbeats; an unset or failed heartbeat remains visible as missing/failed
+  evidence.
 - Render collects service stdout/stderr; the Render Caddyfile enables JSON
   access logs on stdout and the app/worker emit structured logs. Verify `/healthz`
   (liveness), `/readyz` (readiness), Render logs, and external uptime/error
@@ -402,7 +449,10 @@ Replace `<render-domain>` with the real public host. The command must exit `0`
 with `http_status=413 host=<host> loopback=False` and
 `INGRESS_VERIFIED: the deployed ingress rejected the oversized body.` Record
 the exact command, exit code, stdout/stderr, deployed commit, Render URL, and
-`deploy/render/Caddyfile` with the D11 evidence. Application-only 413/422
+`deploy/render/Caddyfile` with the D11 evidence. From a Render Shell/one-shot
+service, record the evidence heartbeat through
+`python /app/scripts/render_entrypoint.py heartbeat --org-id <uuid> --kind ingress --outcome success --detail "INGRESS_VERIFIED <host>"`.
+Application-only 413/422
 (`platform.request_body_too_large`), loopback, or no rejection exits `2` (NOT
 PROVEN); unreachable exits `1`. Static Render Blueprint/Caddy validation in CI
 does not close D11, and `D11 remains OPEN` until the live probe exits `0`.
@@ -441,9 +491,12 @@ Failure output formats (do not close D11):
 - Exit `1`: `ERROR: could not reach ...` (unreachable or bad usage).
 
 Record the exact command, exit code, full stdout/stderr, deployed commit, URL,
-and Caddy configuration with the D11 evidence. Until that operator run exits
-`0`, leave D11 stated as **OPEN — deployment artifacts complete; live HTTPS
-verification pending deployment**. The deployment/infrastructure owner must
+and Caddy configuration with the D11 evidence. On Compose, install the optional
+`deploy/systemd/pyrb-ingress-verify.*` timer to repeat the probe daily and
+record its heartbeat automatically, or record a manual success heartbeat with
+`record_ops_heartbeat.py --kind ingress --outcome success --detail "INGRESS_VERIFIED <host>"`.
+Until that operator run exits `0`, leave D11 stated as **OPEN — deployment
+artifacts complete; live HTTPS verification pending deployment**. The deployment/infrastructure owner must
 also confirm public DNS/ACME issuance, host firewall 80/443 reachability,
 non-loopback Caddy 413 behavior (without the application problem code), access
 log visibility for rejected bodies, and that port 8000 is unreachable from the

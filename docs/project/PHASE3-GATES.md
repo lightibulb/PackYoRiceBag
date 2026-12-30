@@ -28,6 +28,10 @@ Status: **OPEN**. A proposal is not an approval. ADR-029 B1–B5 branch schema
 and config-scope implementation exists, but ADR-029 remains **Proposed** and
 procurement/inventory branch-scoped grant adoption is deferred (ADR-029 §5/B3);
 owner acceptance is still required before the hard entry gate is closed.
+On 2026-12-30 the owner recorded a practical **single-branch posture** for the
+initial deployment: organization-scoped permissions remain in force, the
+Operations console warns when multiple active branches exist, and branch-scoped
+grants must be implemented before multi-branch expansion.
 
 ## FEATURE GATE — D10 abandoned-import expiration (WITHIN Phase 3)
 
@@ -41,7 +45,10 @@ and is corrected here.
   relies on automatic abandonment expiry**.
 - **Status: IMPLEMENTED — 90-day policy owner-approved 2026-12-16; implementation
   verified by the Phase 3 final audit; production scheduling remains an
-  operational dependency.**
+  operational dependency.** Systemd timer templates
+  (`deploy/systemd/pyrb-retention.*`) and the audit-heartbeat CLI/Operations
+  console are available; installing the timer and recording a fresh heartbeat
+  remain operator actions.
   Migration `0035_mdm_import_expiration.py` adds the explicit terminal `expired`
   job state and legal transitions; the existing daily retention operation
   expires abandoned `uploaded`/`preview_ready` jobs after the fixed 90-day

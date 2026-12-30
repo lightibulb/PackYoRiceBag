@@ -1,0 +1,10 @@
+[Unit]
+Description=Run PackYoRiceBag D11 ingress probe daily
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -370,3 +370,47 @@ def test_main_exposes_default_command_and_rejects_bad_usage(
     assert seen == [["default"]]
     assert entrypoint.main(["default", "extra"]) == 2
     assert entrypoint.main([]) == 2
+
+
+def test_entrypoint_dispatches_heartbeat_with_least_privilege_environment(
+    entrypoint: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[list[str], dict[str, str]]] = []
+
+    def fake_exec(executable: str, command: list[str], env: dict[str, str]) -> None:
+        calls.append((command, env))
+        raise RuntimeError("stop-after-exec")
+
+    monkeypatch.setattr(entrypoint.os, "chdir", lambda _path: None)
+    monkeypatch.setattr(entrypoint.os, "execvpe", fake_exec)
+    monkeypatch.setenv(
+        "PYRB_RENDER_OWNER_URL",
+        "postgresql://pyrb_owner:owner-secret@db.internal:5432/pyrb",
+    )
+    monkeypatch.setenv("PYRB_APP_PASSWORD", "app-secret-" + "a" * 24)
+    monkeypatch.setenv("PYRB_REPORT_PASSWORD", "report-secret-" + "b" * 24)
+    with pytest.raises(RuntimeError, match="stop-after-exec"):
+        entrypoint.main(
+            [
+                "heartbeat",
+                "--org-id",
+                "00000000-0000-0000-0000-000000000000",
+                "--kind",
+                "backup",
+                "--outcome",
+                "success",
+            ]
+        )
+    command, env = calls[0]
+    assert command[1:] == [
+        str(entrypoint.HEARTBEAT_SCRIPT),
+        "--org-id",
+        "00000000-0000-0000-0000-000000000000",
+        "--kind",
+        "backup",
+        "--outcome",
+        "success",
+    ]
+    assert env["PYRB_DATABASE__URL"].startswith("postgresql+psycopg://pyrb_app:")
+    assert "PYRB_RENDER_OWNER_URL" not in env
+    assert "PYRB_APP_PASSWORD" not in env

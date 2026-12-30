@@ -10,6 +10,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from pyrb.modules.mdm.application.commands.imports import ABANDONMENT_WINDOW_DAYS
     from pyrb.modules.mdm.application.dto import (
         DuplicateWarning,
         PartyAddressView,
@@ -56,6 +57,10 @@ if TYPE_CHECKING:
     )
 
 _LAZY: dict[str, tuple[str, str]] = {
+    "ABANDONMENT_WINDOW_DAYS": (
+        "pyrb.modules.mdm.application.commands.imports",
+        "ABANDONMENT_WINDOW_DAYS",
+    ),
     "DuplicateWarning": ("pyrb.modules.mdm.application.dto", "DuplicateWarning"),
     "PartyAddressView": ("pyrb.modules.mdm.application.dto", "PartyAddressView"),
     "PartyContactView": ("pyrb.modules.mdm.application.dto", "PartyContactView"),
@@ -91,6 +96,7 @@ _LAZY: dict[str, tuple[str, str]] = {
 }
 
 __all__ = [
+    "ABANDONMENT_WINDOW_DAYS",
     "DIMENSION_CODES",
     "PRODUCT_TYPES",
     "ROLE_CODES",

@@ -41,7 +41,8 @@ DEFAULT_PORT = 10000
 BACKEND_ROOT = Path(__file__).resolve().parent.parent / "backend"
 SCRIPTS_ROOT = Path(__file__).resolve().parent
 PROVISION_SCRIPT = SCRIPTS_ROOT / "provision_ci_roles.py"
-_COMMANDS = ("default", "migrate", "serve", "worker", "bootstrap")
+HEARTBEAT_SCRIPT = SCRIPTS_ROOT / "record_ops_heartbeat.py"
+_COMMANDS = ("default", "migrate", "serve", "worker", "bootstrap", "heartbeat")
 
 
 class RenderConfigError(RuntimeError):
@@ -266,6 +267,23 @@ def run_bootstrap(base_env: Mapping[str, str], bootstrap_args: Sequence[str]) ->
     return 0  # pragma: no cover - exec does not return
 
 
+def run_heartbeat(base_env: Mapping[str, str], heartbeat_args: Sequence[str]) -> int:
+    """Run the ops heartbeat CLI with the least-privilege app DB connection."""
+    try:
+        runtime_env = build_app_environment(
+            base_env,
+            _owner_url_from_env(base_env),
+            base_env.get(APP_PASSWORD_ENV, ""),
+        )
+    except RenderConfigError as exc:
+        sys.stderr.write(f"render configuration error: {exc}\n")
+        return 1
+    command = [sys.executable, str(HEARTBEAT_SCRIPT), *heartbeat_args]
+    os.chdir(BACKEND_ROOT)
+    os.execvpe(command[0], command, runtime_env)
+    return 0  # pragma: no cover - exec does not return
+
+
 def run_default(base_env: Mapping[str, str]) -> int:
     """Container default: Render service type wins; otherwise local loopback."""
     role = base_env.get(ROLE_ENV, "").strip().lower()
@@ -295,8 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] not in _COMMANDS:
         sys.stderr.write(
-            "usage: render_entrypoint.py {default|migrate|serve|worker|bootstrap} "
-            "[args...]\n"
+            "usage: render_entrypoint.py "
+            "{default|migrate|serve|worker|bootstrap|heartbeat} [args...]\n"
         )
         return 2
     command, rest = args[0], args[1:]
@@ -321,6 +339,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stderr.write("worker does not accept arguments\n")
             return 2
         return run_worker(base_env)
+    if command == "heartbeat":
+        return run_heartbeat(base_env, rest)
     return run_bootstrap(base_env, rest)
 
 

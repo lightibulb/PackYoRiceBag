@@ -28,9 +28,40 @@ All other adopted decisions remain authoritative and unchanged.
 | D7 | Pinned-connection advisory lock | **Deviation ratified** | ADOPTED |
 | D8 | Factors `NUMERIC(24,12)` | **Deviation ratified** | ADOPTED |
 | D9 | Maund org-defined, never seeded | **Ratified** | ADOPTED |
-| D10 | Abandoned `uploaded` / `preview_ready` jobs | **90-day abandonment window implemented in Phase 3 Workstream 2 (migration 0035).** Abandoned pre-approval jobs transition to terminal `expired`, raw payload bytes are removed (pending rows become failed with `mdm.import_payload_expired`), and job/row/audit history is preserved. Deployment guide documents the required daily operator cron and image script; no worker/Compose scheduler is installed (F-30 operations gate). | **ADOPTED (Phase 3); scheduling deployment BLOCKED** |
+| D10 | Abandoned `uploaded` / `preview_ready` jobs | **90-day abandonment window implemented in Phase 3 Workstream 2 (migration 0035).** Abandoned pre-approval jobs transition to terminal `expired`, raw payload bytes are removed (pending rows become failed with `mdm.import_payload_expired`), and job/row/audit history is preserved. Practical operational path: systemd timer templates (`deploy/systemd/pyrb-retention.*`) run the CLI and record an audit heartbeat visible in the Operations console; installation/verification remains an operator action. | **ADOPTED (Phase 3); deployment scheduling operational gate** |
 | D11 | Production ingress request-body limit | **Deployment artifacts complete and CI-validated** (Dockerfile, Compose, Caddyfile, worker entry, deployment guide; Compose config, Dockerfile build, and Caddy validate run in CI). Deploy through the **actual production ingress** and `scripts/verify_ingress_limit.py` must **PASS against that deployed public HTTPS endpoint**. Middleware tests and static/CI artifact checks do **not** satisfy this. | **OPEN — live HTTPS verification pending deployment** |
-| D12 | ADR-025 branch-level authorization | **HARD GATE** before Phase 3 procurement/inventory. Organization-level authorization is not a substitute. An approved branch-authorization architecture must be produced first. | **OPEN — hard Phase 3 gate** |
+| D12 | ADR-025 branch-level authorization | **HARD GATE** before Phase 3 procurement/inventory. Organization-level authorization is not a substitute. An approved branch-authorization architecture must be produced first. Owner practical direction (2026-12-30): single-branch deployment deferral with organization-scoped procurement/inventory permissions; branch-scoped grants must be implemented before multi-branch expansion. | **OPEN — hard Phase 3 gate** (single-branch deferral recorded; multi-branch expansion blocked) |
+
+## Owner direction recorded 2026-12-30 — practical Phase 3 operating posture
+
+The owner directed the team to proceed with the practical closeout options and
+surface them in the operator console:
+
+- **D12 branch authorization:** initial production operates in an explicitly
+  restricted **single-branch posture** with organization-scoped
+  procurement/inventory permissions. ADR-029 remains Proposed; branch-scoped
+  grants are required before onboarding multiple branches with different
+  operators. The Operations console shows active branch count and raises a
+  warning if more than one active branch exists.
+- **D10/D1 retention:** use deployable systemd timer templates
+  (`deploy/systemd/pyrb-retention.*`) around the retention CLI and record a
+  service heartbeat per run; manual UI run remains available with the retention
+  capability. Installation/execution evidence is still an operator action.
+- **Backup/restore:** nightly encrypted offsite backup script and systemd timer
+  templates (`deploy/systemd/run-backup.sh`, `pyrb-backup.*`), plus a
+  heartbeat record after each backup and restore drill. Rehearsal evidence
+  remains required; do not mark recovery verified until the drill is recorded.
+- **D11 ingress:** scheduled probe template (`deploy/systemd/run-ingress-verify.sh`,
+  `pyrb-ingress-verify.*`) records `INGRESS_VERIFIED` or failure output as an
+  audit heartbeat. Live verification on a deployed endpoint remains required.
+- **F-34 security:** reporting role no longer reads raw import rows or party
+  contact/address PII tables; no broad default table privileges for future
+  tables; runtime image installs the runtime-only lock. External deployment
+  confirmation and a separate security review remain required where noted.
+- **Operations console:** `/operations` displays live database/observability
+  checks, heartbeat freshness for retention/backup/restore/ingress, and the
+  branch authorization posture. It never fabricates evidence for missing
+  heartbeats.
 
 ## Two different retention windows — do not conflate
 

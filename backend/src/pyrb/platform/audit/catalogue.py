@@ -249,3 +249,13 @@ PROCUREMENT_RECONCILIATION_DISCREPANCY_SUPERSEDED: Final = (
 )
 PROCUREMENT_SETTLEMENT_PREPARATION_PREPARED: Final = "procurement.settlement_preparation.prepared"
 PROCUREMENT_SETTLEMENT_PREPARATION_CANCELLED: Final = "procurement.settlement_preparation.cancelled"
+
+# --- Operations assurance heartbeats (external/system jobs) ---
+OPS_RETENTION_COMPLETED: Final = "ops.retention.completed"
+OPS_RETENTION_FAILED: Final = "ops.retention.failed"
+OPS_BACKUP_COMPLETED: Final = "ops.backup.completed"
+OPS_BACKUP_FAILED: Final = "ops.backup.failed"
+OPS_RESTORE_DRILL_COMPLETED: Final = "ops.restore_drill.completed"
+OPS_RESTORE_DRILL_FAILED: Final = "ops.restore_drill.failed"
+OPS_INGRESS_VERIFIED: Final = "ops.ingress.verified"
+OPS_INGRESS_FAILED: Final = "ops.ingress.failed"

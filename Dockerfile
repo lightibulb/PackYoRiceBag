@@ -30,6 +30,7 @@ COPY backend/alembic /app/backend/alembic
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY scripts/provision_ci_roles.py /app/scripts/provision_ci_roles.py
 COPY scripts/purge_import_payloads.py /app/scripts/purge_import_payloads.py
+COPY scripts/record_ops_heartbeat.py /app/scripts/record_ops_heartbeat.py
 COPY scripts/render_entrypoint.py /app/scripts/render_entrypoint.py
 
 RUN pip install --no-cache-dir -r /app/backend/requirements.prod.lock \

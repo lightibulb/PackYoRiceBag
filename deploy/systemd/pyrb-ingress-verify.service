@@ -1,0 +1,10 @@
+[Unit]
+Description=PackYoRiceBag D11 public HTTPS ingress verification
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/pyrb
+EnvironmentFile=/srv/pyrb/.env
+ExecStart=/srv/pyrb/deploy/systemd/run-ingress-verify.sh
