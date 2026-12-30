@@ -256,7 +256,7 @@ export function OperationsPage() {
                 </Badge>
               </p>
               <p className="mono mt-2 truncate text-[0.7rem] text-[var(--muted)]">
-                preload: {data.shared_preload_libraries || "not reported"}
+                preload: {data.shared_preload_libraries || "not reported by runtime role"}
               </p>
             </SpotlightCard>
             <SpotlightCard className="p-4">

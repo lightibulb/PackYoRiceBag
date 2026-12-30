@@ -164,10 +164,9 @@ def get_operations_status(
             text("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')")
         ).scalar_one()
     )
-    preload = session.execute(
-        text("SELECT current_setting('shared_preload_libraries', true)")
-    ).scalar_one_or_none()
-    shared_preload = str(preload) if preload is not None else ""
+    # The least-privilege runtime role cannot inspect shared_preload_libraries
+    # (only pg_read_all_settings may); report only extension availability.
+    shared_preload = ""
 
     retention = _check(
         session,
