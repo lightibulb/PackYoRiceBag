@@ -27,7 +27,7 @@ import { Card, KeyValue, PageHeader, SectionLabel, SpotlightCard, TabPanel, Tabs
 import { Sheet } from "@/components/ui/Overlay";
 import { usePermissions } from "@/app/providers";
 import { api, triggerDownload } from "@/lib/api";
-import { fmtDateTime, fmtRelative } from "@/lib/format";
+import { fmtDateTime, fmtPermission, fmtRelative } from "@/lib/format";
 
 type TabKey = "org" | "platform";
 
@@ -95,7 +95,7 @@ export function AuditPage() {
         ]}
       >
         <TabPanel value="org">
-          {canOrg ? <OrgEventsTab /> : <ProblemAlert error={{ title: "Access restricted", detail: "Requires audit:events.read." }} />}
+          {canOrg ? <OrgEventsTab /> : <ProblemAlert error={{ title: "Access restricted", detail: `Requires ${fmtPermission("audit:events.read")}.` }} />}
         </TabPanel>
         <TabPanel value="platform">
           {canPlatform ? <PlatformEventsTab /> : <ProblemAlert error={{ title: "Access restricted", detail: "Requires platform audit permission." }} />}

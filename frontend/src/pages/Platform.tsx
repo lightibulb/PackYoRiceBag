@@ -24,7 +24,7 @@ import { Card, KeyValue, PageHeader, SectionLabel, SpotlightCard } from "@/compo
 import { ActionDialog } from "@/components/ui/Overlay";
 import { useAuth, usePermissions } from "@/app/providers";
 import { api, errorMessage } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtPermission } from "@/lib/format";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -190,8 +190,7 @@ function ProvisionOrganizationCard({
           <ProblemAlert
             error={{
               title: "Platform authority required",
-              detail:
-                "Your account does not hold the platform capability iam:platform.organizations.create. Platform capabilities come only from platform roles, not organization roles.",
+              detail: `Your account does not hold the platform capability ${fmtPermission("iam:platform.organizations.create")}. Platform capabilities come only from platform roles, not organization roles.`,
             }}
           />
         </div>

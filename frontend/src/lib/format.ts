@@ -103,6 +103,52 @@ export function titleCase(value: string | null | undefined): string {
     .replace(/\bPo\b/g, "PO").replace(/\bId\b/g, "ID");
 }
 
+const PERMISSION_ACRONYMS: Record<string, string> = {
+  iam: "IAM",
+  mdm: "MDM",
+};
+
+function humanizePermissionWords(value: string): string {
+  return value
+    .split("_")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export function fmtPermissionModule(module: string | null | undefined): string {
+  if (!module) return "Other";
+  const key = module.trim().toLowerCase();
+  return PERMISSION_ACRONYMS[key] ?? humanizePermissionWords(module);
+}
+
+/**
+ * Render a permission code as a readable label, e.g.
+ * `procurement:contracts.read` -> `Procurement: Contracts (read)`.
+ * Unknown or malformed codes are returned unchanged.
+ */
+export function fmtPermission(code: string | null | undefined): string {
+  if (!code) return "—";
+  const trimmed = code.trim();
+  if (!trimmed) return "—";
+  const separator = trimmed.indexOf(":");
+  if (separator <= 0 || separator === trimmed.length - 1) return trimmed;
+  const moduleName = trimmed.slice(0, separator);
+  const rest = trimmed.slice(separator + 1);
+  const actionSeparator = rest.lastIndexOf(".");
+  if (actionSeparator <= 0 || actionSeparator === rest.length - 1) {
+    return `${fmtPermissionModule(moduleName)}: ${humanizePermissionWords(rest)}`;
+  }
+  const resource = rest
+    .slice(0, actionSeparator)
+    .split(".")
+    .filter(Boolean)
+    .map(humanizePermissionWords)
+    .join(" / ");
+  const action = rest.slice(actionSeparator + 1).replace(/_/g, " ").toLowerCase();
+  return `${fmtPermissionModule(moduleName)}: ${resource} (${action})`;
+}
+
 export function todayInput(): string {
   const d = new Date();
   const offset = d.getTimezoneOffset() * 60000;

@@ -28,6 +28,7 @@ import { ActionDialog, Sheet } from "@/components/ui/Overlay";
 import { useAuth, usePermissions } from "@/app/providers";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { fmtPermission, fmtPermissionModule } from "@/lib/format";
 
 type TabKey = "users" | "roles" | "permissions";
 
@@ -502,11 +503,11 @@ function UserDetailSheet({
             <div className="mt-2.5 space-y-2.5">
               {grouped.map(([module, codes]) => (
                 <div key={module} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-                  <p className="text-[0.7rem] font-bold text-[var(--primary)]">{module}</p>
+                  <p className="text-[0.7rem] font-bold text-[var(--primary)]">{fmtPermissionModule(module)}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {codes.map((code) => (
-                      <span key={code} className="mono rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-[0.7rem] text-[var(--ink-soft)]">
-                        {code}
+                      <span key={code} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5 text-[0.7rem] text-[var(--ink-soft)]">
+                        {fmtPermission(code)}
                       </span>
                     ))}
                   </div>
@@ -787,7 +788,16 @@ function RoleSheet({
     const q = permissionSearch.trim().toLowerCase();
     const map = new Map<string, any[]>();
     for (const perm of permissions.data ?? []) {
-      if (q && !perm.code.toLowerCase().includes(q) && !perm.description.toLowerCase().includes(q)) continue;
+      const label = fmtPermission(perm.code);
+      const description = String(perm.description ?? "");
+      if (
+        q &&
+        !perm.code.toLowerCase().includes(q) &&
+        !label.toLowerCase().includes(q) &&
+        !description.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
       const bucket = map.get(perm.module) ?? [];
       bucket.push(perm);
       map.set(perm.module, bucket);
@@ -963,7 +973,7 @@ function RoleSheet({
                 <Input
                   value={permissionSearch}
                   onChange={(event) => setPermissionSearch(event.target.value)}
-                  placeholder="Filter permissions by code or description…"
+                  placeholder="Filter permissions by name, module or description…"
                   className="!pl-9"
                 />
               </div>
@@ -986,7 +996,7 @@ function RoleSheet({
                   return (
                     <div key={module} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[0.72rem] font-bold text-[var(--primary)]">{module}</p>
+                        <p className="text-[0.72rem] font-bold text-[var(--primary)]">{fmtPermissionModule(module)}</p>
                         <button
                           type="button"
                           onClick={() => toggleModule(perms)}
@@ -1019,7 +1029,7 @@ function RoleSheet({
                                 {on ? <Check className="size-3" /> : null}
                               </span>
                               <span className="min-w-0">
-                                <span className="mono block break-all text-[0.72rem] font-semibold text-[var(--ink)]">{perm.code}</span>
+                                <span className="block break-words text-[0.72rem] font-semibold text-[var(--ink)]">{fmtPermission(perm.code)}</span>
                                 <span className="mt-0.5 block text-[0.72rem] leading-snug text-[var(--muted)]">{perm.description}</span>
                               </span>
                             </button>
@@ -1067,7 +1077,16 @@ function PermissionsTab() {
     const q = search.trim().toLowerCase();
     const map = new Map<string, any[]>();
     for (const perm of permissions.data ?? []) {
-      if (q && !perm.code.toLowerCase().includes(q) && !perm.description.toLowerCase().includes(q)) continue;
+      const label = fmtPermission(perm.code);
+      const description = String(perm.description ?? "");
+      if (
+        q &&
+        !perm.code.toLowerCase().includes(q) &&
+        !label.toLowerCase().includes(q) &&
+        !description.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
       const bucket = map.get(perm.module) ?? [];
       bucket.push(perm);
       map.set(perm.module, bucket);
@@ -1083,7 +1102,7 @@ function PermissionsTab() {
         <SpotlightCard className="p-4">
           <SectionLabel>Catalogue size</SectionLabel>
           <p className="font-display-clean mt-2 text-[1.6rem] font-semibold leading-none text-[var(--ink)]">{total || "—"}</p>
-          <p className="mt-1.5 text-[0.74rem] text-[var(--muted)]">Fine-grained permission codes</p>
+          <p className="mt-1.5 text-[0.74rem] text-[var(--muted)]">Fine-grained capabilities</p>
         </SpotlightCard>
         <SpotlightCard className="p-4">
           <SectionLabel>Modules</SectionLabel>
@@ -1112,13 +1131,13 @@ function PermissionsTab() {
           {grouped.map(([module, perms]) => (
             <Card key={module} className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[0.72rem] font-bold text-[var(--primary)]">{module}</p>
+                <p className="text-[0.72rem] font-bold text-[var(--primary)]">{fmtPermissionModule(module)}</p>
                 <span className="tabular rounded-full bg-[var(--surface)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--muted)]">{perms.length}</span>
               </div>
               <ul className="mt-2.5 space-y-2">
                 {perms.map((perm) => (
                   <li key={perm.code} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
-                    <p className="mono break-all text-[0.74rem] font-semibold text-[var(--ink)]">{perm.code}</p>
+                    <p className="break-words text-[0.74rem] font-semibold text-[var(--ink)]">{fmtPermission(perm.code)}</p>
                     <p className="mt-0.5 text-[0.74rem] leading-snug text-[var(--muted)]">{perm.description}</p>
                   </li>
                 ))}

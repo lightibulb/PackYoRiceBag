@@ -8,7 +8,7 @@ import { Badge, CopyButton, StatusBadge } from "@/components/ui/Feedback";
 import { Button } from "@/components/ui/Button";
 import { usePermissions } from "@/app/providers";
 import { cn } from "@/lib/cn";
-import { fmtDecimal, fmtMoney, shortId } from "@/lib/format";
+import { fmtDecimal, fmtMoney, fmtPermission, shortId } from "@/lib/format";
 import type { Lookups } from "@/lib/hooks";
 import type { Tone } from "@/lib/status";
 
@@ -261,7 +261,8 @@ export function PermissionDenied({ permission }: { permission?: string }) {
       <div className="max-w-md space-y-1">
         <p className="font-display text-lg font-semibold text-[var(--ink)]">Restricted workspace</p>
         <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Your role does not include {permission ? <code className="mono text-xs">{permission}</code> : "this capability"}.
+          Your role does not include{" "}
+          {permission ? <span className="font-semibold text-[var(--ink)]">{fmtPermission(permission)}</span> : "this capability"}.
           Ask an organization administrator to grant access.
         </p>
       </div>
