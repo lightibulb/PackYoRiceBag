@@ -399,6 +399,35 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
   );
 }
 
+const DETAIL_PAGE_SIZE = 200;
+
+async function loadInspectionDetail(inspectionId: string) {
+  const detail = await api.get<any>(`/procurement/quality-inspections/${inspectionId}/detail`, {
+    query: { sample_limit: DETAIL_PAGE_SIZE, limit: DETAIL_PAGE_SIZE },
+  });
+  let samples: any[] = detail.samples ?? [];
+  if (samples.length === DETAIL_PAGE_SIZE) {
+    let page = samples;
+    while (page.length === DETAIL_PAGE_SIZE) {
+      page = await api.get<any[]>(`/procurement/quality-inspections/${inspectionId}/samples`, {
+        query: { limit: DETAIL_PAGE_SIZE, offset: samples.length },
+      });
+      samples = samples.concat(page);
+    }
+  }
+  let observations: any[] = detail.observations ?? [];
+  if (observations.length === DETAIL_PAGE_SIZE) {
+    let page = observations;
+    while (page.length === DETAIL_PAGE_SIZE) {
+      page = await api.get<any[]>(`/procurement/quality-inspections/${inspectionId}/observations`, {
+        query: { limit: DETAIL_PAGE_SIZE, offset: observations.length },
+      });
+      observations = observations.concat(page);
+    }
+  }
+  return { ...detail, samples, observations };
+}
+
 function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string; onClose: () => void }) {
   const { can } = usePermissions();
   const queryClient = useQueryClient();
@@ -414,7 +443,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
 
   const detail = useQuery({
     queryKey: ["quality-inspection-detail", inspectionId],
-    queryFn: () => api.get<any>(`/procurement/quality-inspections/${inspectionId}/detail`),
+    queryFn: () => loadInspectionDetail(inspectionId),
     enabled: !!inspectionId,
   });
 
