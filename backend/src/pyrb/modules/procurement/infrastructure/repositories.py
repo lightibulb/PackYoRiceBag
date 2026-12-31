@@ -25,6 +25,7 @@ from pyrb.modules.procurement.infrastructure.models import (
     PurchaseOrder,
     PurchaseOrderLine,
 )
+from pyrb.modules.procurement.infrastructure.quality_models import QualityInspection
 from pyrb.modules.procurement.infrastructure.weighbridge_models import (
     GateEntry,
     WeighbridgeStation,
@@ -651,6 +652,7 @@ class WeighbridgeTicketRepository:
         finalized_to: Any = None,
         voided_from: Any = None,
         voided_to: Any = None,
+        exclude_active_inspection: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> list[WeighbridgeTicket]:
@@ -699,6 +701,17 @@ class WeighbridgeTicketRepository:
             stmt = stmt.where(WeighbridgeTicket.voided_at >= voided_from)
         if voided_to is not None:
             stmt = stmt.where(WeighbridgeTicket.voided_at < voided_to)
+        if exclude_active_inspection:
+            active_inspection = (
+                select(QualityInspection.id)
+                .where(
+                    QualityInspection.organization_id == org_id,
+                    QualityInspection.weighbridge_ticket_id == WeighbridgeTicket.id,
+                    QualityInspection.status.notin_(("superseded", "voided")),
+                )
+                .exists()
+            )
+            stmt = stmt.where(~active_inspection)
         stmt = stmt.order_by(WeighbridgeTicket.created_at.desc(), WeighbridgeTicket.id.desc())
         stmt = stmt.limit(limit).offset(offset)
         return list(self._session.execute(stmt).scalars().all())

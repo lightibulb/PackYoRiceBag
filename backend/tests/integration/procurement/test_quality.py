@@ -1883,6 +1883,51 @@ def test_cross_organization_inspection_and_measurement_isolation(db_settings, db
         assert r.status_code == 404, (path, r.text)
 
 
+def test_ticket_list_excludes_active_inspection_tickets_on_request(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    setup = _default_setup(admin, seed, suffix="ELIG")
+    _gate, ticket_id = _finalized_delivery(admin, seed, vehicle="QELIG")
+    inspection_id = _create_inspection(admin, seed, ticket_id, setup["specification_id"])
+    filtered = admin.get(
+        "/api/v1/procurement/tickets",
+        params={
+            **_params(seed),
+            "status": "finalized",
+            "exclude_active_inspection": "true",
+            "limit": 200,
+        },
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert str(ticket_id) not in {item["id"] for item in filtered.json()}
+    unfiltered = admin.get(
+        "/api/v1/procurement/tickets",
+        params={**_params(seed), "status": "finalized", "limit": 200},
+    )
+    assert unfiltered.status_code == 200, unfiltered.text
+    assert str(ticket_id) in {item["id"] for item in unfiltered.json()}
+    voided = admin.post(
+        f"/api/v1/procurement/quality-inspections/{inspection_id}/void",
+        params=_params(seed),
+        json={"reason": "Recheck eligibility filter"},
+        headers={"Idempotency-Key": f"qi-void-{uuid7()}"},
+    )
+    assert voided.status_code == 200, voided.text
+    after_void = admin.get(
+        "/api/v1/procurement/tickets",
+        params={
+            **_params(seed),
+            "status": "finalized",
+            "exclude_active_inspection": "true",
+            "limit": 200,
+        },
+    )
+    assert after_void.status_code == 200, after_void.text
+    assert str(ticket_id) in {item["id"] for item in after_void.json()}
+
+
 def test_operational_views_filters_pagination_and_audit(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])

@@ -400,7 +400,8 @@ Gate entries:
 Tickets:
 - `POST /tickets` (create, optional `Idempotency-Key`; `replaces_ticket_id` optional),
 - `GET /tickets` (filters incl. `status` or repeated `statuses`, finalized/voided
-  ranges),
+  ranges, `exclude_active_inspection=true` to hide tickets with an active
+  quality inspection),
 - `GET /tickets/{id}`,
 - `GET /tickets/{id}/replacement` (replacement ticket for a source ticket, 404 if none),
 - `GET /tickets/{id}/detail` (ticket + gate entry + bounded measurements;

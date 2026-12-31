@@ -630,6 +630,7 @@ def list_tickets(
     finalized_to: datetime | None = None,
     voided_from: datetime | None = None,
     voided_to: datetime | None = None,
+    exclude_active_inspection: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> list[WeighbridgeTicketView]:
@@ -658,6 +659,7 @@ def list_tickets(
         finalized_to=finalized_to,
         voided_from=voided_from,
         voided_to=voided_to,
+        exclude_active_inspection=exclude_active_inspection,
         limit=limit,
         offset=offset,
     )

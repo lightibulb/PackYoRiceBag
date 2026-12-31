@@ -296,7 +296,12 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
     queryKey: ["tickets-for-quality", branchId],
     queryFn: () =>
       api.get<any[]>("/procurement/tickets", {
-        query: { branch_id: branchId ?? undefined, status: "finalized", limit: 200 },
+        query: {
+          branch_id: branchId ?? undefined,
+          status: "finalized",
+          exclude_active_inspection: true,
+          limit: 200,
+        },
       }),
   });
   const selectedTicket = tickets.data?.find((ticket) => ticket.id === ticketId);
