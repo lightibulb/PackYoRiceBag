@@ -500,7 +500,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
               Finalize decision
             </Button>
           ) : null}
-          {editable && ins.current_evaluation_id && ins.status !== "pending_review" && can("procurement:quality_inspections.finalize") ? (
+          {ins.status === "evaluated" && can("procurement:quality_inspections.evaluate") ? (
             <Button size="sm" variant="ghost" leftIcon={<ClipboardCheck className="size-3.5" />} onClick={() => submitForReview()}>
               Submit for review
             </Button>
