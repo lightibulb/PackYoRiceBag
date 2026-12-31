@@ -2249,31 +2249,36 @@ remain uncommitted and were not included in any commit.
 
 | # | Finding | Fix | Commit | Status |
 |---|---|---|---|---|
-| Q-UI-1 | Finalize dialog ignored `mandatory_rejection`, override permission, and backend reason rules | `FinalizeSheet` now receives `mandatoryRejection`/`canOverride`; mirrors backend `need_override`/`approval_required`; blocks unauthorized overrides; requires review/rejection reason and override/decision reason; binds `reason`/`override_reason` correctly | `a788d09` | IMPLEMENTED |
-| Q-UI-2 | Operational view keys/labels used backend-invalid `accepted` and `requiring_reinspection`, and raw underscores | Constants now use `finalized_accepted` and `requires_reinspection`; view chips render `OPERATIONAL_VIEW_LABELS` | `0009218` | IMPLEMENTED |
-| Q-UI-3 | Clicking “Designate this sample” did not preselect that sample | Designate dialog accepts `initialSampleId`; sample-row action passes the clicked sample id | `f9728ed` | IMPLEMENTED |
-| Q-UI-4 | Duplicate evaluation actions were shown for statuses the backend rejects | Removed duplicate/unconditional evaluate actions; single “Run evaluation” shows only for `ready_for_evaluation` with evaluate permission | `7181314` | IMPLEMENTED |
-| Q-UI-5 | Top “Record observation” was disabled until an active observation already existed | Disabled state now depends only on at least one collected sample | `f9e84e9` | IMPLEMENTED |
-| Q-UI-6 | “Submit for review” used finalize permission and could show for non-evaluated states | Action now requires `procurement:quality_inspections.evaluate` and status `evaluated` | `51f69a1` | IMPLEMENTED |
-| Q-UI-7 | Specification-selection copy implied evaluation-time selection although specifications are resolved at creation | Creation dialog and evaluation note now state that the specification is resolved/snapshotted at creation | `1819b2c` | IMPLEMENTED |
-| Q-UI-8 | Reinspect/Void actions were hidden for backend-allowed states | Reinspect shows for `evaluated`, `pending_review`, `finalized`; Void shows for all statuses except `superseded`/`voided` (including finalized), still permission-gated | `b169be7` | IMPLEMENTED |
-| Q-UI-9 | Inspection vs operations queue permissions were conflated in Quality and Dashboard | Separate `quality_inspections.read` and `quality_operations.read` gates; operational views call `/quality-operations/inspections` only with operations read; inspection-only users use `/quality-inspections`; dashboard queues use operations read | `1ed4a83` | IMPLEMENTED |
-| Q-UI-10 | Detail sheet silently truncated samples/observations at the default 50 | Detail loader requests up to 200 per page and paginates `/samples` and `/observations` until all rows are loaded | `a977dd9` | IMPLEMENTED |
-| Q-UI-11 | Parameter selectors included inactive parameters and inspection specification choices ignored eligibility scope | Active-only parameter lookup (`is_active=true`); inspection specification picker filters active date/branch/product/contract eligibility and resets explicit choice when ticket/product changes | `5a5a123`, `05b9855` | IMPLEMENTED |
-| Q-UI-12 | Branch-filtered specification/policy lists excluded organization-wide (`branch_id IS NULL`) documents | Backend repository branch filters include `branch_id IS NULL`; lookup queries pass branch scope; UI shows Organization-wide vs branch scope; regression test added | `3ff0937` | IMPLEMENTED |
-| Q-UI-13 | Inspection picker listed finalized tickets that already have an active inspection | Added `exclude_active_inspection=true` ticket-list filter using the active-inspection predicate; create-inspection picker uses it; regression test covers excluded until voided; README updated | `c86119d` | IMPLEMENTED |
+| Q-UI-1 | Finalize dialog ignored `mandatory_rejection`, override permission, and backend reason rules | `FinalizeSheet` now receives `mandatoryRejection`/`canOverride`; mirrors backend `need_override`/`approval_required`; blocks unauthorized overrides; requires review/rejection reason and override/decision reason; binds `reason`/`override_reason` correctly | `a788d09` | FIXED |
+| Q-UI-2 | Operational view keys/labels used backend-invalid `accepted` and `requiring_reinspection`, and raw underscores | Constants now use `finalized_accepted` and `requires_reinspection`; view chips render `OPERATIONAL_VIEW_LABELS` | `0009218` | FIXED |
+| Q-UI-3 | Clicking “Designate this sample” did not preselect that sample | Designate dialog accepts `initialSampleId`; sample-row action passes the clicked sample id | `f9728ed` | FIXED |
+| Q-UI-4 | Duplicate evaluation actions were shown for statuses the backend rejects | Removed duplicate/unconditional evaluate actions; single “Run evaluation” shows only for `ready_for_evaluation` with evaluate permission | `7181314` | FIXED |
+| Q-UI-5 | Top “Record observation” was disabled until an active observation already existed | Disabled state now depends only on at least one collected sample | `f9e84e9` | FIXED |
+| Q-UI-6 | “Submit for review” used finalize permission and could show for non-evaluated states | Action now requires `procurement:quality_inspections.evaluate` and status `evaluated` | `51f69a1` | FIXED |
+| Q-UI-7 | Specification-selection copy implied evaluation-time selection although specifications are resolved at creation | Creation dialog and evaluation note now state that the specification is resolved/snapshotted at creation | `1819b2c` | FIXED |
+| Q-UI-8 | Reinspect/Void actions were hidden for backend-allowed states | Reinspect shows for `evaluated`, `pending_review`, `finalized`; Void shows for all statuses except `superseded`/`voided` (including finalized), still permission-gated | `b169be7` | FIXED |
+| Q-UI-9 | Inspection vs operations queue permissions were conflated in Quality and Dashboard | Separate `quality_inspections.read` and `quality_operations.read` gates; operational views call `/quality-operations/inspections` only with operations read; inspection-only users use `/quality-inspections`; dashboard queues use operations read | `1ed4a83` | FIXED |
+| Q-UI-10 | Detail sheet silently truncated samples/observations at the default 50 | Detail loader requests up to 200 per page and paginates `/samples` and `/observations` until all rows are loaded | `a977dd9` | FIXED |
+| Q-UI-11 | Parameter selectors included inactive parameters and inspection specification choices ignored eligibility scope | Active-only parameter lookup (`is_active=true`); inspection specification picker filters active date/branch/product/contract eligibility and resets explicit choice when ticket/product changes | `5a5a123`, `05b9855` | FIXED |
+| Q-UI-12 | Branch-filtered specification/policy lists excluded organization-wide (`branch_id IS NULL`) documents | Backend repository branch filters include `branch_id IS NULL`; lookup queries pass branch scope; UI shows Organization-wide vs branch scope; regression test added | `3ff0937` | FIXED |
+| Q-UI-13 | Inspection picker listed finalized tickets that already have an active inspection | Added `exclude_active_inspection=true` ticket-list filter using the active-inspection predicate; create-inspection picker uses it; regression test covers excluded until voided; README updated | `c86119d` | FIXED |
 
-### Local verification
+### Verification
 
 - `python -m pytest tests/unit/procurement tests/architecture/test_route_authorization.py tests/architecture/test_operations_contract.py -q` → **87 passed**.
 - `python -m pytest tests/architecture -q` → **52 passed**.
 - `python -m mypy src/pyrb/modules/procurement/infrastructure/repositories.py src/pyrb/modules/procurement/infrastructure/quality_repositories.py src/pyrb/modules/procurement/application/queries.py src/pyrb/modules/procurement/api/routes.py` → **Success: no issues found in 4 source files**.
 - `python -m py_compile` on all changed Python files and `git diff --check` → clean.
-- New PostgreSQL integration tests in `backend/tests/integration/procurement/test_quality.py`
-  (`test_branch_list_filters_include_organization_wide_documents`,
-  `test_ticket_list_excludes_active_inspection_tickets_on_request`) could not run
-  locally because this Termux environment has no PostgreSQL server; they are
-  exercised by CI.
-- Frontend typecheck/build could not run locally because `frontend/node_modules`
-  is absent and dependency installation is not permitted without approval; CI
-  runs `npm ci`, `npm run typecheck`, and `npm run build` on the pushed commit.
+- Follow-up test commits `97db191` (ruff formatting), `7642082` and `821089c`
+  (supply required fixture fields for scoped moisture policies/specifications)
+  made the new PostgreSQL integration regression tests valid and CI-green.
+- **GitHub Actions CI run `52909873017` on pushed commit `821089c` passed
+  completely**: frontend lockfile install, TypeScript type check, and
+  production build; backend format, lint, mypy, import-linter, bandit,
+  dependency audit, unit and architecture tests, PostgreSQL integration/db
+  tests, concurrency proof suite, least-privilege runtime role proof, fresh and
+  upgrade migration chains, OpenAPI export, and final gate on both Python 3.12
+  and 3.14.
+- Local PostgreSQL integration tests and frontend typecheck/build were not
+  runnable in Termux (no PostgreSQL server, no installed `node_modules`, and no
+  package installation permitted); both were verified by CI above.
