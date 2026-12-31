@@ -197,6 +197,7 @@ export function useLookups(): Lookups {
   );
   const parameters = useList<QualityParameterLite>(["parameters"], "/procurement/quality-parameters", {
     limit: 200,
+    is_active: true,
   });
   const specifications = useList<QualitySpecLite>(["specifications"], "/procurement/quality-specifications", {
     limit: 200,

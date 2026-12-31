@@ -299,6 +299,12 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
         query: { branch_id: branchId ?? undefined, status: "finalized", limit: 200 },
       }),
   });
+  const selectedTicket = tickets.data?.find((ticket) => ticket.id === ticketId);
+  const ticketDetail = useQuery({
+    queryKey: ["quality-ticket-context", selectedTicket?.id],
+    queryFn: () => api.get<any>(`/procurement/tickets/${selectedTicket!.id}/detail`),
+    enabled: !!selectedTicket?.id,
+  });
 
   const submit = async () => {
     setBusy(true);
@@ -322,7 +328,31 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
     }
   };
 
-  const activeSpecs = lookups.specifications.filter((s) => s.status === "active");
+  const inspectionDate = todayInput();
+  const gate = ticketDetail.data?.gate_entry;
+  const scopeBranchId = selectedTicket?.branch_id ?? branchId ?? null;
+  const scopeProductId = gate ? gate.expected_product_id ?? (productId || null) : null;
+  const scopeContractId = gate ? gate.contract_id ?? null : null;
+  const activeSpecs = lookups.specifications.filter((spec) => {
+    if (spec.status !== "active") return false;
+    if (spec.effective_from.slice(0, 10) > inspectionDate) return false;
+    if (spec.effective_to && spec.effective_to.slice(0, 10) < inspectionDate) return false;
+    if (spec.branch_id && scopeBranchId && spec.branch_id !== scopeBranchId) return false;
+    if (spec.branch_id && !scopeBranchId) return false;
+    if (gate) {
+      if (scopeProductId) {
+        if (spec.product_id && spec.product_id !== scopeProductId) return false;
+      } else if (spec.product_id) {
+        return false;
+      }
+      if (scopeContractId === null) {
+        if (spec.contract_id !== null) return false;
+      } else if (spec.contract_id !== scopeContractId) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   return (
     <Sheet
@@ -345,7 +375,13 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
       <div className="space-y-5">
         {error ? <ProblemAlert error={error} /> : null}
         <Field label="Finalized weighbridge ticket" required hint="Only finalized, non-voided tickets can be inspected.">
-          <Select value={ticketId} onChange={(event) => setTicketId(event.target.value)}>
+          <Select
+            value={ticketId}
+            onChange={(event) => {
+              setTicketId(event.target.value);
+              setSpecId("");
+            }}
+          >
             <option value="">Select ticket…</option>
             {tickets.data?.map((ticket) => (
               <option key={ticket.id} value={ticket.id}>
@@ -381,7 +417,13 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
             </Select>
           </Field>
           <Field label="Product override">
-            <Select value={productId} onChange={(event) => setProductId(event.target.value)}>
+            <Select
+              value={productId}
+              onChange={(event) => {
+                setProductId(event.target.value);
+                setSpecId("");
+              }}
+            >
               <option value="">From ticket / gate</option>
               {lookups.products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -1711,7 +1753,13 @@ function SpecCreateSheet({ onClose, onCreated }: { onClose: () => void; onCreate
             </Select>
           </Field>
           <Field label="Product" hint="Blank applies to any product.">
-            <Select value={productId} onChange={(event) => setProductId(event.target.value)}>
+            <Select
+              value={productId}
+              onChange={(event) => {
+                setProductId(event.target.value);
+                setSpecId("");
+              }}
+            >
               <option value="">Any product</option>
               {lookups.products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -2183,7 +2231,13 @@ function SpecEditSheet({ spec, onClose, onSaved }: { spec: any; onClose: () => v
             </Select>
           </Field>
           <Field label="Product">
-            <Select value={productId} onChange={(event) => setProductId(event.target.value)}>
+            <Select
+              value={productId}
+              onChange={(event) => {
+                setProductId(event.target.value);
+                setSpecId("");
+              }}
+            >
               <option value="">Any product</option>
               {lookups.products.map((p) => (
                 <option key={p.id} value={p.id}>
