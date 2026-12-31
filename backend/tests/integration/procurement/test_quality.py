@@ -1261,12 +1261,15 @@ def test_branch_list_filters_include_organization_wide_documents(db_settings, db
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
     parameter_id = _create_parameter(admin, seed, code="MOIST-BR-SCOPE", name="Moisture scope")
-    org_policy = _create_policy(admin, seed, code="POL-ORG", parameter_id=parameter_id)
+    org_policy = _create_policy(
+        admin, seed, code="POL-ORG", parameter_id=parameter_id, reference_value="14"
+    )
     branch_policy = _create_policy(
         admin,
         seed,
         code="POL-BRANCH",
         parameter_id=parameter_id,
+        reference_value="14",
         branch_id=seed["branch_id"],
     )
     other_policy = _create_policy(
@@ -1274,6 +1277,7 @@ def test_branch_list_filters_include_organization_wide_documents(db_settings, db
         seed,
         code="POL-OTHER",
         parameter_id=parameter_id,
+        reference_value="14",
         branch_id=seed["other_branch_id"],
     )
     org_spec = _create_spec(admin, seed, code="SPEC-ORG")
