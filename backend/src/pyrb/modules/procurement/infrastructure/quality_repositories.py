@@ -219,7 +219,12 @@ class DeductionPolicyRepository:
         if code is not None:
             stmt = stmt.where(DeductionPolicy.code == code)
         if branch_id is not None:
-            stmt = stmt.where(DeductionPolicy.branch_id == branch_id)
+            stmt = stmt.where(
+                or_(
+                    DeductionPolicy.branch_id.is_(None),
+                    DeductionPolicy.branch_id == branch_id,
+                )
+            )
         stmt = stmt.order_by(DeductionPolicy.code, DeductionPolicy.policy_version.desc())
         stmt = stmt.limit(limit).offset(offset)
         return list(self._session.execute(stmt).scalars().all())
@@ -346,7 +351,12 @@ class QualitySpecificationRepository:
         if product_id is not None:
             stmt = stmt.where(QualitySpecification.product_id == product_id)
         if branch_id is not None:
-            stmt = stmt.where(QualitySpecification.branch_id == branch_id)
+            stmt = stmt.where(
+                or_(
+                    QualitySpecification.branch_id.is_(None),
+                    QualitySpecification.branch_id == branch_id,
+                )
+            )
         stmt = stmt.order_by(
             QualitySpecification.code,
             QualitySpecification.spec_version.desc(),

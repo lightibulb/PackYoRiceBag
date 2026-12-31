@@ -199,13 +199,15 @@ export function useLookups(): Lookups {
     limit: 200,
     is_active: true,
   });
-  const specifications = useList<QualitySpecLite>(["specifications"], "/procurement/quality-specifications", {
-    limit: 200,
-  });
+  const specifications = useList<QualitySpecLite>(
+    ["specifications", branchId],
+    "/procurement/quality-specifications",
+    { branch_id: branchId ?? undefined, limit: 200 },
+  );
   const policies = useList<DeductionPolicyLite>(
-    ["policies"],
+    ["policies", branchId],
     "/procurement/quality-deduction-policies",
-    { limit: 200 },
+    { branch_id: branchId ?? undefined, limit: 200 },
   );
 
   const maps = useMemo(

@@ -383,6 +383,7 @@ def _create_policy(
     fixed_mass_kg=None,
     tare_per_package_kg=None,
     affects="commercial_quantity",
+    branch_id=None,
     approve=True,
     activate=True,
 ) -> UUID:
@@ -397,6 +398,7 @@ def _create_policy(
         "fixed_mass_kg": fixed_mass_kg,
         "tare_per_package_kg": tare_per_package_kg,
         "affects": affects,
+        "branch_id": None if branch_id is None else str(branch_id),
     }
     r = client.post(
         "/api/v1/procurement/quality-deduction-policies",
@@ -1253,6 +1255,54 @@ def test_scenario_k_cross_organization_specification_rejected(db_settings, db_en
         },
     )
     assert use_foreign_policy.status_code == 404, use_foreign_policy.text
+
+
+def test_branch_list_filters_include_organization_wide_documents(
+    db_settings, db_engine
+) -> None:
+    seed = _seed(db_engine)
+    admin = _client(db_settings, seed["admin"])
+    parameter_id = _create_parameter(admin, seed, code="MOIST-BR-SCOPE", name="Moisture scope")
+    org_policy = _create_policy(admin, seed, code="POL-ORG", parameter_id=parameter_id)
+    branch_policy = _create_policy(
+        admin,
+        seed,
+        code="POL-BRANCH",
+        parameter_id=parameter_id,
+        branch_id=seed["branch_id"],
+    )
+    other_policy = _create_policy(
+        admin,
+        seed,
+        code="POL-OTHER",
+        parameter_id=parameter_id,
+        branch_id=seed["other_branch_id"],
+    )
+    org_spec = _create_spec(admin, seed, code="SPEC-ORG")
+    branch_spec = _create_spec(
+        admin, seed, code="SPEC-BRANCH", branch_id=seed["branch_id"]
+    )
+    other_spec = _create_spec(
+        admin, seed, code="SPEC-OTHER", branch_id=seed["other_branch_id"]
+    )
+    policies = admin.get(
+        "/api/v1/procurement/quality-deduction-policies",
+        params={**_params(seed), "branch_id": str(seed["branch_id"]), "limit": 200},
+    )
+    assert policies.status_code == 200, policies.text
+    policy_ids = {item["id"] for item in policies.json()}
+    assert str(org_policy) in policy_ids
+    assert str(branch_policy) in policy_ids
+    assert str(other_policy) not in policy_ids
+    specs = admin.get(
+        "/api/v1/procurement/quality-specifications",
+        params={**_params(seed), "branch_id": str(seed["branch_id"]), "limit": 200},
+    )
+    assert specs.status_code == 200, specs.text
+    spec_ids = {item["id"] for item in specs.json()}
+    assert str(org_spec) in spec_ids
+    assert str(branch_spec) in spec_ids
+    assert str(other_spec) not in spec_ids
 
 
 def test_cross_branch_specification_scope(db_settings, db_engine) -> None:

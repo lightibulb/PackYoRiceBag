@@ -1507,6 +1507,9 @@ function SpecificationsTab() {
             <p className="text-[0.72rem] text-[var(--muted)]">
               {row.original.contract_id ? `Contract ${lookups.maps.contract.get(row.original.contract_id)?.contract_number ?? row.original.contract_id.slice(0, 8)}` : "All contracts"}
             </p>
+            <p className="text-[0.72rem] text-[var(--muted)]">
+              {row.original.branch_id ? lookups.maps.branch.get(row.original.branch_id)?.name ?? "Branch" : "Organization-wide"}
+            </p>
           </div>
         ),
       },
@@ -2322,6 +2325,9 @@ function PoliciesTab() {
             <p className="font-medium text-[var(--ink)]">{POLICY_LABELS[row.original.policy_type] ?? row.original.policy_type}</p>
             <p className="text-[0.72rem] text-[var(--muted)]">
               {row.original.parameter_id ? lookups.maps.parameter.get(row.original.parameter_id)?.name ?? "Parameter" : "No parameter"}
+            </p>
+            <p className="text-[0.72rem] text-[var(--muted)]">
+              {row.original.branch_id ? lookups.maps.branch.get(row.original.branch_id)?.name ?? "Branch" : "Organization-wide"}
             </p>
           </div>
         ),
