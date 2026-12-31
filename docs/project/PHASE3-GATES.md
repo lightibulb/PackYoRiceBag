@@ -31,7 +31,11 @@ owner acceptance is still required before the hard entry gate is closed.
 On 2026-12-30 the owner recorded a practical **single-branch posture** for the
 initial deployment: organization-scoped permissions remain in force, the
 Operations console warns when multiple active branches exist, and branch-scoped
-grants must be implemented before multi-branch expansion.
+grants must be implemented before multi-branch expansion. Branch create and
+activate commands now enforce the single-active-branch posture transactionally
+(`org.single_branch_posture`, `0cff68b`); direct database inserts remain a
+schema-level escape hatch until ADR-029 or a migration-level constraint is
+approved.
 
 ## FEATURE GATE — D10 abandoned-import expiration (WITHIN Phase 3)
 

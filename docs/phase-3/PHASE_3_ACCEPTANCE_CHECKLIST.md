@@ -213,10 +213,14 @@ static configuration or green CI alone is not treated as production acceptance.
   `REMEDIATION.md` 2026-12-30 section. Recording the `/operations` ingress
   heartbeat remains an operator action.
 - [BLOCKED] Restore drill/rehearsal is not executed; external monitoring/
-  alerting is not provisioned/verified; D10/D1 retention has no deployed
-  scheduler despite documented cron (F-30/F-31/F-32). Evidence:
-  `docs/guides/backup-recovery.md:153`, deployment guide monitoring/retention
-  sections, Compose/worker source.
+  alerting is not provisioned/verified; D10/D1 retention has no configured
+  production schedule/heartbeat yet (F-30/F-31/F-32). Repository free paths are
+  now present: GitHub Actions `retention.yml` + retention-only heartbeat route
+  (`263ad18`), local PostgreSQL 17 restore runbook from Render logical export
+  (`docs/guides/backup-recovery.md`), free monitoring guidance
+  (`docs/guides/deployment.md`), and single-branch command guard (`0cff68b`).
+  Evidence: deployment guide monitoring/retention sections, backup runbook,
+  Compose/worker source; operator execution/secret configuration still needed.
 - [PASS] Reporting role no longer reads raw import payload or party
   contact/address PII tables; implicit default future-table grants are removed;
   runtime image installs runtime-only locked dependencies (F-34, `cdfc667`).

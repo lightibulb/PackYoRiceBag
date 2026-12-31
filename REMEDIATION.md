@@ -2282,3 +2282,49 @@ remain uncommitted and were not included in any commit.
 - Local PostgreSQL integration tests and frontend typecheck/build were not
   runnable in Termux (no PostgreSQL server, no installed `node_modules`, and no
   package installation permitted); both were verified by CI above.
+
+## Free Remediation of Remaining Blockers (2026-12-31)
+
+Neon cutover was explicitly deferred; no Render/Neon infrastructure or database
+configuration was changed in this work. Only free repository-side paths were
+implemented and tested.
+
+| Item | Status | Implementation | Free path / remaining operator action |
+|---|---|---|---|
+| F-30 D10/D1 retention scheduler | IMPLEMENTED (deployment evidence still BLOCKED) | `263ad18`: `.github/workflows/retention.yml` daily 03:15 UTC + `scripts/run_scheduled_retention.py`; shared heartbeat command in `iam/application/commands/heartbeat.py`; authenticated `POST /api/v1/operations/heartbeat` guarded by `mdm:imports.retention.manage`, accepting only `kind=retention` so automation cannot fabricate backup/restore/ingress evidence. `0476e42` placed the shared command in the transaction-owner boundary; `2231a0b` converted bare `ValueError` raises to coded `AppError` subclasses while preserving CLI compatibility. | No paid Render Cron Job. Add GitHub repository secrets `PYRB_LOGIN` (dedicated least-privilege retention operator), `PYRB_PASSWORD`, `PYRB_ORGANIZATION_ID`; optional vars `PYRB_BASE_URL` (default Render URL), `PYRB_RETENTION_DAYS` (default 30). Trigger `workflow_dispatch` once and verify Actions success + fresh `/operations` retention heartbeat. Systemd timer remains the Compose alternative. |
+| F-19 branch authorization | ACCEPTED restriction, runtime guard added | `0cff68b`: branch create/activate commands serialize on organization lock and reject a second active branch (`org.single_branch_posture`); duplicate-code conflict precedence preserved; README/error facade updated. | No platform cost. Multi-branch operation still requires ADR-029 branch-scoped grants; direct DB inserts remain a schema escape hatch until an approved migration constraint. |
+| F-31 restore drill | BLOCKED (free runbook ready) | `docs/guides/backup-recovery.md`: free local PostgreSQL 17 restore drill from Render logical export/backup, checks/RTO/RPO evidence fields, and honest note that no $0 path exists if current Render plan exposes no export (self-hosted Postgres/pg_dump then required). Neon free path documented as deferred. | Operator must download/export current DB, restore locally, verify, record measured RPO/RTO and `restore_drill` heartbeat. No second paid Render DB required when export is available. |
+| F-32 external monitoring/alerting | BLOCKED (free guidance ready) | `docs/guides/deployment.md`: free uptime monitor for `/healthz` + `/readyz`, free Healthchecks.io dead-man's-switch for nightly backup/retention, free email/Discord/Slack webhooks, GitHub Actions failure emails; test one real alert and record evidence. | Operator must create free monitor/checks, configure alert destination, test delivery, and record observability evidence; `/operations` remains evidence only. |
+| Live `/operations` UI smoke + production heartbeats | Outstanding operator action | Contract/auth tests and frontend CI build pass; D11 probe verified; retention heartbeat endpoint now available. | Sign in with `audit:events.read` user in browser, verify `/operations`, record ingress/retention/restore/backup heartbeats via Render Shell or the retention workflow. No production credentials were used by the agent. |
+
+### Verification
+
+- Local targeted tests (Termux, no PostgreSQL/argon2): `pytest
+  tests/architecture/test_api_error_contract.py
+  tests/architecture/test_commit_ownership.py
+  tests/architecture/test_operations_contract.py
+  tests/architecture/test_deployment_artifacts.py
+  tests/architecture/test_route_authorization.py
+  tests/architecture/test_docs_consistency.py
+  tests/unit/iam/test_scheduled_retention_workflow.py
+  tests/unit/iam/test_operations_status_classification.py -q` → **39 passed**;
+  `ruff check`/`ruff format --check` and `git diff --check` clean on touched
+  files.
+- **CI run `52923356374` on commit `2231a0b` — SUCCESS** on Python 3.12.16 and
+  3.14.11 + PostgreSQL 17 + frontend:
+  - Unit/architecture **653 passed**; integration/db **596 passed**;
+    concurrency **111 passed**; populated legacy upgrade **8 passed**;
+    marker-union **1355/1355 executed, 0 skipped/xfailed**.
+  - Frontend typecheck/build, repeated provisioning, least-privilege proof,
+    migration chains, OpenAPI export, and deployment validation steps passed.
+  - New real-PostgreSQL coverage: retention heartbeat route auth/403/foreign-org
+    and retention-only validation + audit freshness; single-branch create/
+    reactivate guard; scheduled retention script unit tests; workflow/route
+    architecture assertions.
+- Documentation commit following `2231a0b` updates `STATUS.md`,
+  `PHASE2-DECISIONS.md`, `PHASE3-GATES.md`, audit report/checklist, backup
+  runbook, and this register; final CI is recorded in the final handoff.
+- Remaining verdict unchanged: **Phase 3 NOT READY** until F-30 production
+  schedule/heartbeat, F-31 restore drill, F-32 alert delivery, authenticated UI
+  smoke/heartbeat, and ADR-029 decision/implementation for multi-branch are
+  completed by the operator. D11 remains verified. Phase 4 has not started.

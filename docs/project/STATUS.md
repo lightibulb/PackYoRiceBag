@@ -77,16 +77,25 @@
   recorded 2026-12-30: single-branch deployment posture with organization-scoped
   permissions; multi-branch expansion requires branch grants. The Operations
   console warns when multiple active branches exist.**
-- **Operational assurance (2026-12-30):** backend `GET /api/v1/operations/status`
+- **Operational assurance (2026-12-30/31):** backend `GET /api/v1/operations/status`
   and operator console `/operations` surface retention/backup/restore/D11
   heartbeat freshness and branch posture; `scripts/record_ops_heartbeat.py`
   writes append-only service heartbeats; systemd timer/service templates and
-  backup/retention/ingress scripts are in `deploy/systemd/`. Runtime image uses
-  runtime-only `backend/requirements.prod.lock`; reporting role PII/raw-import
-  grants and implicit future-table grants were removed. D11 live ingress
-  verification passed on 2026-12-30; backup drill, deployed retention
-  scheduler, and external alerting remain operator blockers, and recording
-  production heartbeats in `/operations` remains an operator action.
+  backup/retention/ingress scripts are in `deploy/systemd/`. Free hosted
+  retention automation is now in the repository (`263ad18`): GitHub Actions
+  `.github/workflows/retention.yml` + `scripts/run_scheduled_retention.py`
+  record retention success/failed through authenticated
+  `POST /api/v1/operations/heartbeat` (retention-only capability) without a paid
+  Render Cron Job; it still needs GitHub secrets and one real scheduled run.
+  Single-branch posture is enforced in branch create/activate commands
+  (`0cff68b`, `org.single_branch_posture`) while multi-branch remains blocked
+  on ADR-029. Free local restore-drill and monitoring runbooks were added
+  (`docs/guides/backup-recovery.md`, `docs/guides/deployment.md`). Runtime image
+  uses runtime-only `backend/requirements.prod.lock`; reporting role
+  PII/raw-import grants and implicit future-table grants were removed. D11 live
+  ingress verification passed on 2026-12-30; backup drill, configured
+  monitoring/alert delivery, first scheduled retention heartbeat, and
+  authenticated `/operations` browser smoke remain operator actions.
 
 Everything below this snapshot is a dated chronological record. Earlier entries
 describing migration head `0029` / 77 capabilities or claiming the deployment

@@ -163,6 +163,35 @@ not replace taking a verified pre-migration backup. Managed backups do not
 satisfy the restore drill requirement: **Current rehearsal status remains NOT
 YET REHEARSED** until a scratch restore is performed and recorded.
 
+### Free Render restore-drill path (no second paid Render database)
+
+If the current Render PostgreSQL plan exposes a logical export/download, run
+the quarterly drill locally at no extra platform cost:
+
+1. Export/download a logical dump from the Render dashboard (or use a verified
+   Render-managed backup export) and keep it encrypted/access-controlled.
+2. Start a disposable local PostgreSQL 17 container (or owned local server),
+   never a public database:
+   `docker run --rm --name pyrb-restore -e POSTGRES_PASSWORD=... -p 127.0.0.1:55432:5432 postgres:17`
+3. Restore the dump with `pg_restore --clean --if-exists --no-owner` (or
+   `psql` for a plain SQL export) into the scratch database.
+4. Verify `public.alembic_version`, organization/procurement/inventory row
+   counts, and application smoke checks; measure elapsed restore time (RTO)
+   and data-loss window (RPO).
+5. Drop the local scratch container/database and retain timestamps, dump
+   checksum, row-count output, and measured RTO/RPO in the operator log.
+6. Record the heartbeat from a one-shot Render Shell session:
+   `python /app/scripts/render_entrypoint.py heartbeat --org-id <org-uuid> --kind restore_drill --outcome success --detail "local scratch restore YYYY-MM-DD; RTO measured; checks passed"`.
+
+If the current Render plan does **not** expose any backup/logical export, there
+is no honest $0 path to a production restore drill: either enable the provider's
+backup/export capability or move the database to a host you control where
+`pg_dump`/`pg_restore` are free. Do not restore production data into random
+free third-party databases or commit dumps to the repository. Neon free (if
+adopted later) can be used with a free local `pg_dump`/scratch branch, subject
+to its current plan restore-window limits; the Neon cutover is intentionally
+deferred until separately approved.
+
 ## Preflight checks for populated upgrades
 
 Before upgrading a populated pre-Phase-3 database to current head, run these
