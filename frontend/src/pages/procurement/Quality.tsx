@@ -349,9 +349,9 @@ function InspectionCreateSheet({ onClose, onCreated }: { onClose: () => void; on
             No finalized tickets are waiting. Finalize a weighbridge ticket first, or check another branch.
           </InlineNote>
         ) : null}
-        <Field label="Quality specification (optional)" hint="Active specifications are listed. You can also pick one at evaluation time.">
+        <Field label="Quality specification (optional)" hint="Active specifications are resolved and snapshotted when the inspection is created; they cannot be changed at evaluation time.">
           <Select value={specId} onChange={(event) => setSpecId(event.target.value)}>
-            <option value="">None yet — select later</option>
+            <option value="">Auto-select an eligible active specification</option>
             {activeSpecs.map((spec) => (
               <option key={spec.id} value={spec.id}>
                 {spec.code} v{spec.spec_version}
@@ -1182,7 +1182,7 @@ function EvaluateSheet({
       <div className="space-y-4">
         {error ? <ProblemAlert error={error} /> : null}
         {!specId ? (
-          <InlineNote tone="amber">No specification is attached to this inspection. Choose one when creating an inspection, or the backend will reject evaluation.</InlineNote>
+          <InlineNote tone="amber">No specification is attached to this inspection. The specification is selected when the inspection is created and cannot be chosen during evaluation.</InlineNote>
         ) : null}
         <Field label="Packaging quantity (optional)" hint="Number of bags/packages, required only when a packaging tare policy applies.">
           <Input type="number" min="1" step="1" value={packagingQty} onChange={(event) => setPackagingQty(event.target.value)} placeholder="e.g. 120" />
