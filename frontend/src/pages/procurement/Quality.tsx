@@ -830,6 +830,8 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
         <FinalizeSheet
           inspectionId={inspectionId}
           suggestion={evaluation?.recommendation}
+          mandatoryRejection={!!evaluation?.mandatory_rejection}
+          canOverride={can("procurement:quality_inspections.override")}
           version={ins.version}
           onClose={() => setFinalizeOpen(false)}
           onDone={() => {
@@ -1205,12 +1207,16 @@ function EvaluateSheet({
 function FinalizeSheet({
   inspectionId,
   suggestion,
+  mandatoryRejection,
+  canOverride,
   version,
   onClose,
   onDone,
 }: {
   inspectionId: string;
   suggestion?: string;
+  mandatoryRejection: boolean;
+  canOverride: boolean;
   version: number;
   onClose: () => void;
   onDone: () => void;
@@ -1220,17 +1226,34 @@ function FinalizeSheet({
   const [overrideReason, setOverrideReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const isOverride = !!suggestion && !!outcome && outcome !== suggestion && outcome !== "requires_review";
+  const isOverride =
+    !!suggestion &&
+    !!outcome &&
+    (outcome !== suggestion ||
+      (["accepted", "conditionally_accepted"].includes(outcome) && mandatoryRejection));
+  const approvalRequired = isOverride || outcome === "conditionally_accepted";
+  const blocked = approvalRequired && !canOverride;
+  const requiresDecisionReason = outcome === "rejected" || outcome === "requires_review";
+  const reasonsSatisfied =
+    (!requiresDecisionReason || !!reason.trim()) &&
+    (!approvalRequired || !!(reason.trim() || overrideReason.trim()));
+
+  const optionNeedsOverride = (item: string) =>
+    (!!suggestion &&
+      (item !== suggestion ||
+        (["accepted", "conditionally_accepted"].includes(item) && mandatoryRejection))) ||
+    item === "conditionally_accepted";
 
   const submit = async () => {
+    if (blocked || !reasonsSatisfied) return;
     setBusy(true);
     setError(null);
     try {
       await api.post(`/procurement/quality-inspections/${inspectionId}/finalize`, {
         body: {
           outcome,
-          reason: reason || null,
-          override_reason: overrideReason || null,
+          reason: reason.trim() || null,
+          override_reason: isOverride && overrideReason.trim() ? overrideReason.trim() : null,
           expected_version: version,
         },
       });
@@ -1258,7 +1281,7 @@ function FinalizeSheet({
           <Button
             variant="primary"
             loading={busy}
-            disabled={!outcome || (isOverride && !overrideReason.trim())}
+            disabled={!outcome || blocked || !reasonsSatisfied}
             leftIcon={<Gavel className="size-4" />}
             onClick={() => void submit()}
           >
@@ -1271,24 +1294,47 @@ function FinalizeSheet({
         {error ? <ProblemAlert error={error} /> : null}
         {suggestion ? (
           <InlineNote tone="primary">
-            Engine recommendation: <span className="font-semibold">{suggestion.replace(/_/g, " ")}</span>. Choosing a different outcome requires an override reason and the override capability.
+            Engine recommendation: <span className="font-semibold">{suggestion.replace(/_/g, " ")}</span>.
+            {mandatoryRejection
+              ? " A mandatory rejection threshold was breached; accepting or conditionally accepting requires override authority."
+              : " Choosing a different outcome requires override authority."}
+            {approvalRequired ? " Conditional acceptance and overrides require a documented reason." : ""}
+          </InlineNote>
+        ) : null}
+        {blocked ? (
+          <InlineNote tone="amber">
+            Your role does not have the override capability required for this outcome. Choose an outcome that follows the engine recommendation.
           </InlineNote>
         ) : null}
         <Field label="Decision outcome" required>
           <Select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
             <option value="">Select outcome…</option>
             {["accepted", "conditionally_accepted", "rejected", "requires_review"].map((item) => (
-              <option key={item} value={item}>
+              <option key={item} value={item} disabled={!canOverride && optionNeedsOverride(item)}>
                 {item.replace(/_/g, " ")}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Decision reason" hint="Optional when following the engine; helpful context for the audit trail.">
+        <Field
+          label={outcome === "requires_review" ? "Review reason" : "Decision reason"}
+          required={requiresDecisionReason || (approvalRequired && !isOverride)}
+          hint={
+            requiresDecisionReason
+              ? "A rejection or review decision requires a documented reason."
+              : approvalRequired
+                ? "A reason or override reason is required for conditional acceptance and overrides."
+                : "Optional when following the engine; helpful context for the audit trail."
+          }
+        >
           <Textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="e.g. Moisture within accepted band; minor impurities adjusted commercially" />
         </Field>
-        {isOverride || outcome === "requires_review" ? (
-          <Field label={outcome === "requires_review" ? "Review reason" : "Override reason"} required={isOverride}>
+        {isOverride ? (
+          <Field
+            label="Override reason"
+            required={approvalRequired && !requiresDecisionReason && !reason.trim()}
+            hint="Explains why the engine recommendation is being overridden; if left blank, the decision reason is recorded as the override reason."
+          >
             <Textarea rows={2} value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} placeholder="Explain why the engine recommendation is being overridden…" />
           </Field>
         ) : null}
