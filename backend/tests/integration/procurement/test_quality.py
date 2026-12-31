@@ -1280,9 +1280,25 @@ def test_branch_list_filters_include_organization_wide_documents(db_settings, db
         reference_value="14",
         branch_id=seed["other_branch_id"],
     )
-    org_spec = _create_spec(admin, seed, code="SPEC-ORG")
-    branch_spec = _create_spec(admin, seed, code="SPEC-BRANCH", branch_id=seed["branch_id"])
-    other_spec = _create_spec(admin, seed, code="SPEC-OTHER", branch_id=seed["other_branch_id"])
+    requirement = {
+        "parameter_id": str(parameter_id),
+        "deduction_policy_id": str(org_policy),
+    }
+    org_spec = _create_spec(admin, seed, code="SPEC-ORG", requirements=[requirement])
+    branch_spec = _create_spec(
+        admin,
+        seed,
+        code="SPEC-BRANCH",
+        branch_id=seed["branch_id"],
+        requirements=[requirement],
+    )
+    other_spec = _create_spec(
+        admin,
+        seed,
+        code="SPEC-OTHER",
+        branch_id=seed["other_branch_id"],
+        requirements=[requirement],
+    )
     policies = admin.get(
         "/api/v1/procurement/quality-deduction-policies",
         params={**_params(seed), "branch_id": str(seed["branch_id"]), "limit": 200},
