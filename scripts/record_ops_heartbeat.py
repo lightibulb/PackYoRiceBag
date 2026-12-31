@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Sequence
 
 from pyrb.config import DatabaseSettings
-from pyrb.modules.iam.application.operations_heartbeat import (
+from pyrb.modules.iam.application.commands.heartbeat import (
     KINDS,
     MAX_DETAIL_LENGTH,
     OUTCOMES,

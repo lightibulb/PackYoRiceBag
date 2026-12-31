@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.api.dependencies import require_permission
-from pyrb.modules.iam.application import operations_heartbeat, operations_status
+from pyrb.modules.iam.application import operations_status
+from pyrb.modules.iam.application.commands import heartbeat as operations_heartbeat
 from pyrb.modules.iam.domain.authorization import AuthorizationContext
 from pyrb.platform.audit.permissions import AUDIT_EVENTS_READ
 from pyrb.platform.db import session_dependency
