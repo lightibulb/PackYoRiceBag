@@ -1,0 +1,38 @@
+name: retention
+
+on:
+  schedule:
+    # Daily off-peak retention (D1 30-day retryable rows + D10 90-day uploads).
+    - cron: "15 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pyrb-retention
+  cancel-in-progress: false
+
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4 major alias
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Run D1/D10 retention and record heartbeat
+        env:
+          PYRB_BASE_URL: ${{ vars.PYRB_BASE_URL || 'https://pyrb-web.onrender.com' }}
+          PYRB_ORGANIZATION_ID: ${{ secrets.PYRB_ORGANIZATION_ID }}
+          PYRB_LOGIN: ${{ secrets.PYRB_LOGIN }}
+          PYRB_PASSWORD: ${{ secrets.PYRB_PASSWORD }}
+          PYRB_RETENTION_DAYS: ${{ vars.PYRB_RETENTION_DAYS || '30' }}
+        run: |
+          test -n "$PYRB_ORGANIZATION_ID" || { echo "missing PYRB_ORGANIZATION_ID secret"; exit 1; }
+          test -n "$PYRB_LOGIN" || { echo "missing PYRB_LOGIN secret"; exit 1; }
+          test -n "$PYRB_PASSWORD" || { echo "missing PYRB_PASSWORD secret"; exit 1; }
+          python scripts/run_scheduled_retention.py \
+            --org-id "$PYRB_ORGANIZATION_ID" \
+            --older-than-days "$PYRB_RETENTION_DAYS"

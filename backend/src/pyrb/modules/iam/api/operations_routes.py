@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as SASession
 
 from pyrb.modules.iam.api.dependencies import require_permission
-from pyrb.modules.iam.application import operations_status
+from pyrb.modules.iam.application import operations_heartbeat, operations_status
 from pyrb.modules.iam.domain.authorization import AuthorizationContext
 from pyrb.platform.audit.permissions import AUDIT_EVENTS_READ
 from pyrb.platform.db import session_dependency
+from pyrb.platform.errors import NotFoundError
+
+RETENTION_HEARTBEAT_PERMISSION: Final = "mdm:imports.retention.manage"
 
 router = APIRouter(prefix="/api/v1/operations", tags=["operations"])
 SessionDep = Annotated[SASession, Depends(session_dependency)]
@@ -39,6 +43,19 @@ class BranchPostureResponse(BaseModel):
     mode: str
     warning: bool
     note: str
+
+
+class RetentionHeartbeatRequest(BaseModel):
+    kind: Literal["retention"] = "retention"
+    outcome: Literal["success", "failed"]
+    detail: str | None = Field(default=None, max_length=500)
+
+
+class RetentionHeartbeatResponse(BaseModel):
+    event_id: uuid.UUID
+    kind: str
+    outcome: str
+    org_id: uuid.UUID
 
 
 class OperationsStatusResponse(BaseModel):
@@ -92,4 +109,37 @@ def get_operations_status(
             warning=view.branch_authorization.warning,
             note=view.branch_authorization.note,
         ),
+    )
+
+
+@router.post("/heartbeat", response_model=RetentionHeartbeatResponse, status_code=201)
+def record_retention_heartbeat(
+    body: RetentionHeartbeatRequest,
+    session: SessionDep,
+    context: Annotated[
+        AuthorizationContext,
+        Depends(require_permission(RETENTION_HEARTBEAT_PERMISSION)),
+    ],
+) -> RetentionHeartbeatResponse:
+    """Record a retention run heartbeat for a free scheduled workflow.
+
+    Only the retention kind is accepted here and the route requires the existing
+    ``mdm:imports.retention.manage`` capability; backup/restore/ingress evidence
+    remains operator/CLI-only so retention automation cannot fabricate it.
+    """
+    try:
+        event_id = operations_heartbeat.record_heartbeat(
+            session,
+            org_id=context.org_id,
+            kind=body.kind,
+            outcome=body.outcome,
+            detail=body.detail,
+        )
+    except ValueError as exc:
+        raise NotFoundError("Organization not found.") from exc
+    return RetentionHeartbeatResponse(
+        event_id=event_id,
+        kind=body.kind,
+        outcome=body.outcome,
+        org_id=context.org_id,
     )

@@ -22,6 +22,7 @@ from pyrb.modules.iam.infrastructure.models import (
     RolePermission,
     User,
 )
+from pyrb.modules.mdm.application.import_permissions import IMPORTS_RETENTION_MANAGE
 from pyrb.modules.org.infrastructure.models import Branch, Organization
 from pyrb.platform.audit.permissions import AUDIT_EVENTS_READ
 from pyrb.platform.db import create_session_factory
@@ -81,7 +82,7 @@ def _user_with_role(
     return user
 
 
-def _seed(db_engine: Engine) -> tuple[uuid.UUID, str, str]:
+def _seed(db_engine: Engine) -> tuple[uuid.UUID, str, str, str]:
     session = create_session_factory(db_engine)()
     try:
         org = Organization(
@@ -114,7 +115,18 @@ def _seed(db_engine: Engine) -> tuple[uuid.UUID, str, str]:
             frozenset({USERS_READ}),
             label="unauthorized",
         )
-        return org.id, authorized.login_identity, unauthorized.login_identity
+        retention = _user_with_role(
+            session,
+            org.id,
+            frozenset({IMPORTS_RETENTION_MANAGE}),
+            label="retention",
+        )
+        return (
+            org.id,
+            authorized.login_identity,
+            unauthorized.login_identity,
+            retention.login_identity,
+        )
     finally:
         session.close()
 
@@ -131,7 +143,7 @@ def _login(client: TestClient, login_identity: str) -> dict[str, Any]:
 def test_operations_status_requires_authentication_and_permission(
     db_settings: Settings, db_engine: Engine
 ) -> None:
-    org_id, _authorized_login, unauthorized_login = _seed(db_engine)
+    org_id, _authorized_login, unauthorized_login, _retention_login = _seed(db_engine)
     params = {"org_id": str(org_id)}
     app = create_app(db_settings)
     with TestClient(app) as anonymous:
@@ -149,7 +161,7 @@ def test_operations_status_requires_authentication_and_permission(
 def test_operations_status_matches_frontend_contract_and_org_scope(
     db_settings: Settings, db_engine: Engine
 ) -> None:
-    org_id, authorized_login, _unauthorized_login = _seed(db_engine)
+    org_id, authorized_login, _unauthorized_login, _retention_login = _seed(db_engine)
     app = create_app(db_settings)
     with TestClient(app) as client:
         _login(client, authorized_login)
@@ -197,3 +209,77 @@ def test_operations_status_matches_frontend_contract_and_org_scope(
         foreign = client.get("/api/v1/operations/status", params={"org_id": str(uuid.uuid4())})
         assert foreign.status_code == 403
         assert "retention" not in foreign.json()
+
+
+def test_retention_heartbeat_route_requires_retention_permission_and_records_evidence(
+    db_settings: Settings, db_engine: Engine
+) -> None:
+    org_id, authorized_login, unauthorized_login, retention_login = _seed(db_engine)
+    params = {"org_id": str(org_id)}
+    app = create_app(db_settings)
+    payload = {
+        "kind": "retention",
+        "outcome": "success",
+        "detail": "scheduled retention completed in API contract test",
+    }
+    with TestClient(app) as anonymous:
+        response = anonymous.post("/api/v1/operations/heartbeat", params=params, json=payload)
+        assert response.status_code == 401
+
+    with TestClient(app) as client:
+        login = _login(client, unauthorized_login)
+        denied = client.post(
+            "/api/v1/operations/heartbeat",
+            params=params,
+            json=payload,
+            headers={"x-csrf-token": login["csrf_token"]},
+        )
+        assert denied.status_code == 403
+
+    with TestClient(app) as client:
+        login = _login(client, retention_login)
+        heartbeat_headers = {"x-csrf-token": login["csrf_token"]}
+        recorded = client.post(
+            "/api/v1/operations/heartbeat",
+            params=params,
+            json=payload,
+            headers=heartbeat_headers,
+        )
+        assert recorded.status_code == 201, recorded.text
+        body = recorded.json()
+        assert set(body) == {"event_id", "kind", "outcome", "org_id"}
+        assert body["kind"] == "retention"
+        assert body["outcome"] == "success"
+        assert body["org_id"] == str(org_id)
+
+        # Only retention heartbeats may be generated through this automation
+        # route; backup/restore/ingress evidence stays operator/CLI-only.
+        forbidden_kind = client.post(
+            "/api/v1/operations/heartbeat",
+            params=params,
+            json={"kind": "ingress", "outcome": "success"},
+            headers=heartbeat_headers,
+        )
+        assert forbidden_kind.status_code == 422
+
+        failed = client.post(
+            "/api/v1/operations/heartbeat",
+            params=params,
+            json={
+                "kind": "retention",
+                "outcome": "failed",
+                "detail": "scheduled retention failed: purge http_status=500",
+            },
+            headers=heartbeat_headers,
+        )
+        assert failed.status_code == 201
+        assert failed.json()["outcome"] == "failed"
+
+    with TestClient(app) as client:
+        _login(client, authorized_login)
+        status_response = client.get("/api/v1/operations/status", params=params)
+        assert status_response.status_code == 200
+        retention = status_response.json()["retention"]
+        assert retention["state"] == "failed"
+        assert retention["last_outcome"] == "failed"
+        assert "purge http_status=500" in retention["detail"]

@@ -331,6 +331,25 @@ def test_ci_repeats_idempotent_role_provisioning() -> None:
     assert workflow.count("python scripts/provision_ci_roles.py") >= 2
 
 
+def test_free_retention_workflow_is_scheduled_and_records_heartbeat() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "retention.yml").read_text(encoding="utf-8")
+    assert 'cron: "15 3 * * *"' in workflow
+    assert "workflow_dispatch:" in workflow
+    assert "permissions:\n  contents: read" in workflow
+    assert "scripts/run_scheduled_retention.py" in workflow
+    for secret_name in (
+        "secrets.PYRB_ORGANIZATION_ID",
+        "secrets.PYRB_LOGIN",
+        "secrets.PYRB_PASSWORD",
+    ):
+        assert secret_name in workflow
+    assert "https://pyrb-web.onrender.com" in workflow
+    script = (ROOT / "scripts" / "run_scheduled_retention.py").read_text(encoding="utf-8")
+    assert "/api/v1/operations/heartbeat" in script
+    assert "PYRB_PASSWORD" in script
+    assert "PASSWORD=" not in workflow
+
+
 def test_render_guide_documents_bootstrap_security_and_d11_gate() -> None:
     guide = (ROOT / "docs" / "guides" / "deployment.md").read_text(encoding="utf-8")
     for expected in (

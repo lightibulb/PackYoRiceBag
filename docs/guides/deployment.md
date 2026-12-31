@@ -143,6 +143,32 @@ failure) in the audit trail, while a manual UI run records audit history only
 when it purges or expires data. Operators can also run retention manually from
 `/operations` (requires `mdm:imports.retention.manage`).
 
+### Free hosted option: GitHub Actions scheduled retention (no paid Render Cron)
+
+The repository includes `.github/workflows/retention.yml`, which runs daily at
+`03:15 UTC` (or manually via `workflow_dispatch`) using the public HTTPS
+frontend and `scripts/run_scheduled_retention.py`:
+
+1. Create a dedicated operator user/role holding only
+   `mdm:imports.retention.manage` plus `audit:events.read` if needed for viewing
+   status; do not use an organization-owner account for automation.
+2. Add GitHub repository secrets `PYRB_LOGIN`, `PYRB_PASSWORD`, and
+   `PYRB_ORGANIZATION_ID`. Optionally set repository variables
+   `PYRB_BASE_URL` (default `https://pyrb-web.onrender.com`) and
+   `PYRB_RETENTION_DAYS` (default `30`).
+3. The script logs in, invokes the authenticated retention endpoint, and records
+   the success/failed heartbeat through the authenticated
+   `POST /api/v1/operations/heartbeat` route (requires the same retention
+   capability and accepts only `kind=retention`; backup/restore/ingress evidence
+   cannot be fabricated through this route).
+4. Trigger `workflow_dispatch` once and verify the Actions run succeeded and
+   `/operations` shows a fresh retention heartbeat. GitHub Actions scheduled
+   workflow failure notifications provide a free failure alert.
+
+No paid Render Cron Job or external scheduler account is required. An external
+free cron or paid Render Cron Job remains an optional alternative if the repo
+is private and its Actions minutes are constrained.
+
 ## Monitoring and observability
 
 - Liveness: `GET /healthz` (never touches PostgreSQL).
@@ -174,6 +200,19 @@ when it purges or expires data. Operators can also run retention manually from
   production observability until the external monitor and alert routing are
   verified. The `/operations` page is an evidence surface, not an alert
   delivery system.
+- **Free monitoring alternative:** free tiers (verify current limits) can cover
+  basic production alerting at no cost:
+  - external HTTPS monitor (e.g. UptimeRobot or Better Stack free) for
+    `https://pyrb-web.onrender.com/healthz` and `/readyz`;
+  - dead-man's-switch (e.g. Healthchecks.io free) pinged on successful
+    backup/retention runs and alerting on missing nightly pings;
+  - email + Discord/Slack webhook alert destination (free) and GitHub Actions
+    failure notifications for the scheduled retention workflow;
+  - Render deploy failure notifications/log inspection.
+  Test one real alert delivery, record the monitor URLs/alert destination and
+  test timestamp in the operator log, and update `/operations` heartbeats after
+  real backup/retention/restore runs. Paid SMS/on-call escalation or long
+  retention is optional and not required for the free path.
 
 ## Trusted proxy/client-IP contract (P11C-11)
 
@@ -392,23 +431,25 @@ skipping migrations.
   service/private network; do not open public database access. Managed backups
   are not a substitute for the required restore drill: `NOT YET REHEARSED`
   remains until a scratch restore is recorded.
-- The worker still registers no scheduler. Configure an independent paid Render
-  Cron Job/service (or external scheduler) for the daily D10/D1 retention
-  command with secret-injected `PYRB_BASE_URL`, `PYRB_LOGIN`, `PYRB_PASSWORD`,
-  and `PYRB_ORGANIZATION_ID`; it is not included in the Blueprint and scheduling
-  remains an operator gate. After the cron run, record a heartbeat through the
-  existing Render entrypoint (it derives the least-privilege app DB URL and
-  strips owner/report secrets):
+- The worker still registers no scheduler. **Recommended free scheduling:**
+  use `.github/workflows/retention.yml` with GitHub secrets
+  `PYRB_LOGIN`, `PYRB_PASSWORD`, and `PYRB_ORGANIZATION_ID` (see "Free hosted
+  option" above); it calls `scripts/run_scheduled_retention.py` and records the
+  retention heartbeat through `POST /api/v1/operations/heartbeat`. No paid
+  Render Cron Job is needed. If you choose an external scheduler or Render Cron
+  instead, inject the same variables and call the same script or record the
+  heartbeat through the existing Render entrypoint:
 
       python /app/scripts/render_entrypoint.py heartbeat \
         --org-id <organization-uuid> --kind retention --outcome success \
-        --detail "Render cron retention completed"
+        --detail "scheduled retention completed"
 
-  The same `heartbeat` command records `backup`, `restore_drill`, or `ingress`
-  evidence after a verified Render managed backup/PITR check, scratch restore
-  drill, or public D11 probe. The `/operations` console displays those
-  heartbeats; an unset or failed heartbeat remains visible as missing/failed
-  evidence.
+  The CLI `heartbeat` command remains the operator path for `backup`,
+  `restore_drill`, or `ingress` evidence after a verified backup/PITR check,
+  scratch restore drill, or public D11 probe; the HTTP route accepts only
+  `retention` heartbeats with the retention capability. The `/operations`
+  console displays those heartbeats; an unset or failed heartbeat remains
+  visible as missing/failed evidence.
 - Render collects service stdout/stderr; the Render Caddyfile enables JSON
   access logs on stdout and the app/worker emit structured logs. Verify `/healthz`
   (liveness), `/readyz` (readiness), Render logs, and external uptime/error

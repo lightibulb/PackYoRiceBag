@@ -75,3 +75,15 @@ def test_operations_route_declares_permission_and_path() -> None:
         for alias in node.names
     }
     assert "AUDIT_EVENTS_READ" in imported
+
+
+def test_retention_heartbeat_route_is_limited_to_retention_permission() -> None:
+    source = ROUTES_PY.read_text(encoding="utf-8")
+    assert (
+        '@router.post("/heartbeat", response_model=RetentionHeartbeatResponse, status_code=201)'
+        in source
+    )
+    assert 'RETENTION_HEARTBEAT_PERMISSION: Final = "mdm:imports.retention.manage"' in source
+    assert "Depends(require_permission(RETENTION_HEARTBEAT_PERMISSION))" in source
+    assert 'kind: Literal["retention"]' in source
+    assert "record_heartbeat(" in source
