@@ -55,9 +55,9 @@ export const QUALITY_OPERATIONAL_VIEWS = [
   "awaiting_sampling",
   "awaiting_evaluation",
   "requires_review",
-  "accepted",
+  "finalized_accepted",
   "rejected",
-  "requiring_reinspection",
+  "requires_reinspection",
   "eligible_for_receiving",
 ] as const;
 
@@ -100,8 +100,8 @@ export const OPERATIONAL_VIEW_LABELS: Record<string, string> = {
   awaiting_sampling: "Awaiting sampling",
   awaiting_evaluation: "Awaiting evaluation",
   requires_review: "Requires review",
-  accepted: "Accepted",
+  finalized_accepted: "Finalized accepted",
   rejected: "Rejected",
-  requiring_reinspection: "Requiring reinspection",
+  requires_reinspection: "Requires reinspection",
   eligible_for_receiving: "Eligible for receiving",
 };

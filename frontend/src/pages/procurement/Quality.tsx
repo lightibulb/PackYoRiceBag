@@ -35,6 +35,7 @@ import {
   QUALITY_AFFECTS,
   QUALITY_BASIS_LABELS,
   QUALITY_CALCULATION_BASES,
+  OPERATIONAL_VIEW_LABELS,
   QUALITY_OPERATIONAL_VIEWS,
   QUALITY_POLICY_TYPES,
 } from "@/lib/constants";
@@ -203,7 +204,7 @@ function InspectionsTab() {
                 : "border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]",
             )}
           >
-            {item.replace(/_/g, " ")}
+            {OPERATIONAL_VIEW_LABELS[item] ?? item.replace(/_/g, " ")}
           </button>
         ))}
       </div>
