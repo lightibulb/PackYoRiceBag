@@ -68,6 +68,20 @@ class SelfLockoutError(AppError):
     safe_detail = "You cannot deactivate your own account."
 
 
+class HeartbeatValidationError(AppError, ValueError):
+    status_code = 422
+    code = "iam.heartbeat_invalid"
+    title = "Invalid Heartbeat"
+    safe_detail = "The heartbeat kind or outcome is invalid."
+
+
+class HeartbeatOrganizationNotFoundError(AppError, ValueError):
+    status_code = 404
+    code = "iam.heartbeat_organization_not_found"
+    title = "Organization Not Found"
+    safe_detail = "The organization does not exist."
+
+
 class PlatformAuthorityRequiredError(AppError):
     status_code = 403
     code = "iam.platform_authority_required"

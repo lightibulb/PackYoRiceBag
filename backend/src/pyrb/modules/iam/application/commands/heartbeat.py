@@ -12,6 +12,10 @@ from typing import Final
 from sqlalchemy import text
 from sqlalchemy.orm import Session as SASession
 
+from pyrb.modules.iam.domain.errors import (
+    HeartbeatOrganizationNotFoundError,
+    HeartbeatValidationError,
+)
 from pyrb.platform.audit import catalogue
 from pyrb.platform.audit.context import AuditResource
 from pyrb.platform.audit.service import AuditRecorder, service_action_spec
@@ -35,7 +39,7 @@ def action_for(kind: str, outcome: str) -> str:
     try:
         return _ACTIONS[(kind, outcome)]
     except KeyError as exc:
-        raise ValueError("unsupported heartbeat kind/outcome") from exc
+        raise HeartbeatValidationError("unsupported heartbeat kind/outcome") from exc
 
 
 def record_heartbeat(
@@ -53,7 +57,7 @@ def record_heartbeat(
         {"org_id": org_id},
     ).scalar_one_or_none()
     if exists is None:
-        raise ValueError("organization not found")
+        raise HeartbeatOrganizationNotFoundError("organization not found")
     cleaned = detail.strip() if detail else None
     if cleaned and len(cleaned) > MAX_DETAIL_LENGTH:
         cleaned = cleaned[:MAX_DETAIL_LENGTH]

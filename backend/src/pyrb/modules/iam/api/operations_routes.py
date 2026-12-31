@@ -16,7 +16,6 @@ from pyrb.modules.iam.application.commands import heartbeat as operations_heartb
 from pyrb.modules.iam.domain.authorization import AuthorizationContext
 from pyrb.platform.audit.permissions import AUDIT_EVENTS_READ
 from pyrb.platform.db import session_dependency
-from pyrb.platform.errors import NotFoundError
 
 RETENTION_HEARTBEAT_PERMISSION: Final = "mdm:imports.retention.manage"
 
@@ -128,16 +127,13 @@ def record_retention_heartbeat(
     ``mdm:imports.retention.manage`` capability; backup/restore/ingress evidence
     remains operator/CLI-only so retention automation cannot fabricate it.
     """
-    try:
-        event_id = operations_heartbeat.record_heartbeat(
-            session,
-            org_id=context.org_id,
-            kind=body.kind,
-            outcome=body.outcome,
-            detail=body.detail,
-        )
-    except ValueError as exc:
-        raise NotFoundError("Organization not found.") from exc
+    event_id = operations_heartbeat.record_heartbeat(
+        session,
+        org_id=context.org_id,
+        kind=body.kind,
+        outcome=body.outcome,
+        detail=body.detail,
+    )
     return RetentionHeartbeatResponse(
         event_id=event_id,
         kind=body.kind,
