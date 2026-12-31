@@ -491,14 +491,9 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
               Designate sample
             </Button>
           ) : null}
-          {editable && can("procurement:quality_inspections.evaluate") ? (
+          {ins.status === "ready_for_evaluation" && can("procurement:quality_inspections.evaluate") ? (
             <Button size="sm" variant="primary" leftIcon={<FlaskConical className="size-3.5" />} onClick={() => setEvaluateOpen(true)}>
-              {evaluation ? "Re-evaluate" : "Run evaluation"}
-            </Button>
-          ) : null}
-          {ins.status === "evaluated" && can("procurement:quality_inspections.evaluate") ? (
-            <Button size="sm" variant="secondary" leftIcon={<RefreshCcw className="size-3.5" />} onClick={() => setEvaluateOpen(true)}>
-              Evaluate again
+              Run evaluation
             </Button>
           ) : null}
           {["evaluated", "pending_review"].includes(ins.status) && can("procurement:quality_inspections.finalize") ? (
@@ -681,13 +676,6 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
                 icon={FlaskConical}
                 title="Not evaluated yet"
                 description="Run the evaluation engine against the active specification. Every deduction and rule is snapshotted into the result."
-                action={
-                  editable && can("procurement:quality_inspections.evaluate") ? (
-                    <Button size="sm" variant="primary" leftIcon={<FlaskConical className="size-3.5" />} onClick={() => setEvaluateOpen(true)}>
-                      Run evaluation
-                    </Button>
-                  ) : undefined
-                }
               />
             ) : (
               <div className="space-y-4">
