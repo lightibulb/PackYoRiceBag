@@ -1761,13 +1761,7 @@ function SpecCreateSheet({ onClose, onCreated }: { onClose: () => void; onCreate
             </Select>
           </Field>
           <Field label="Product" hint="Blank applies to any product.">
-            <Select
-              value={productId}
-              onChange={(event) => {
-                setProductId(event.target.value);
-                setSpecId("");
-              }}
-            >
+            <Select value={productId} onChange={(event) => setProductId(event.target.value)}>
               <option value="">Any product</option>
               {lookups.products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -2239,13 +2233,7 @@ function SpecEditSheet({ spec, onClose, onSaved }: { spec: any; onClose: () => v
             </Select>
           </Field>
           <Field label="Product">
-            <Select
-              value={productId}
-              onChange={(event) => {
-                setProductId(event.target.value);
-                setSpecId("");
-              }}
-            >
+            <Select value={productId} onChange={(event) => setProductId(event.target.value)}>
               <option value="">Any product</option>
               {lookups.products.map((p) => (
                 <option key={p.id} value={p.id}>
