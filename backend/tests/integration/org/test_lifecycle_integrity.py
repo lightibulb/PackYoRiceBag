@@ -16,6 +16,7 @@ from pyrb.modules.org.application.errors import (
     BranchInactiveError,
     BranchNotFoundError,
     OrganizationInactiveError,
+    SingleBranchPostureError,
     WarehouseNotFoundError,
 )
 from pyrb.modules.org.infrastructure.models import Branch, Organization
@@ -157,6 +158,38 @@ def test_inactive_organization_rejects_ordinary_lifecycle_operations(
         with pytest.raises(OrganizationInactiveError):
             warehouses.handle_activate_warehouse(session, ctx, warehouse_id=wh.id)
         session.rollback()
+    finally:
+        session.close()
+
+
+@pytest.mark.db
+def test_single_branch_posture_blocks_second_active_branch_and_reactivation(
+    db_engine: Engine,
+) -> None:
+    factory = create_session_factory(db_engine)
+    session = factory()
+    try:
+        org = _org(session, f"single-{uuid7()}")
+        ctx = _ctx(session, org.id)
+        first = branches.handle_create_branch(session, ctx, code="B1", name="First")
+
+        with pytest.raises(SingleBranchPostureError):
+            branches.handle_create_branch(session, ctx, code="B2", name="Second")
+        session.rollback()
+        assert first.status == "active"
+
+        branches.handle_deactivate_branch(session, ctx, branch_id=first.id)
+        session.refresh(first)
+        assert first.status == "inactive"
+        second = branches.handle_create_branch(session, ctx, code="B2", name="Second")
+
+        with pytest.raises(SingleBranchPostureError):
+            branches.handle_activate_branch(session, ctx, branch_id=first.id)
+        session.rollback()
+        session.refresh(first)
+        session.refresh(second)
+        assert first.status == "inactive"
+        assert second.status == "active"
     finally:
         session.close()
 

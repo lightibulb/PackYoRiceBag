@@ -58,7 +58,8 @@ with its stable code.
 Error codes: `org.organization_not_found`, `org.branch_not_found`,
 `org.warehouse_not_found` (404); `org.organization_inactive`,
 `org.branch_inactive`, `org.branch_has_active_warehouses`,
-`org.organization_already_exists`, `org.code_conflict` (409).
+`org.single_branch_posture`, `org.organization_already_exists`,
+`org.code_conflict` (409).
 
 A foreign resource is indistinguishable from a missing one, so denial leaks no
 cross-tenant existence.

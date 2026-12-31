@@ -25,6 +25,7 @@ from pyrb.modules.org.application.errors import (
     OrganizationInactiveError,
     OrganizationNotFoundError,
     OrgCodeConflictError,
+    SingleBranchPostureError,
 )
 from pyrb.modules.org.application.permissions import (
     BRANCHES_CREATE,
@@ -45,8 +46,15 @@ from pyrb.platform.errors import integrity_constraint_name
 from pyrb.platform.ids import uuid7
 
 
-def _lock_org(session: SASession, org_id: uuid.UUID, *, require_active: bool) -> None:
-    org = OrganizationRepository(session).get_for_share(org_id)
+def _lock_org(
+    session: SASession,
+    org_id: uuid.UUID,
+    *,
+    require_active: bool,
+    exclusive: bool = False,
+) -> None:
+    repo = OrganizationRepository(session)
+    org = repo.get_for_update(org_id) if exclusive else repo.get_for_share(org_id)
     if org is None:
         raise OrganizationNotFoundError()
     if require_active and org.status != "active":
@@ -78,7 +86,13 @@ def handle_create_branch(
     if not context.has(BRANCHES_CREATE):
         raise AuthorizationDeniedError()
 
-    _lock_org(session, context.org_id, require_active=True)
+    _lock_org(session, context.org_id, require_active=True, exclusive=True)
+
+    repo = BranchRepository(session)
+    if repo.find_by_code(context.org_id, code) is not None:
+        raise OrgCodeConflictError()
+    if repo.has_active_branch(context.org_id):
+        raise SingleBranchPostureError()
 
     branch = Branch(
         id=uuid7(),
@@ -87,7 +101,7 @@ def handle_create_branch(
         name=name,
         status="active",
     )
-    BranchRepository(session).add(branch)
+    repo.add(branch)
     _audit(session, context, ORG_BRANCH_CREATED, branch.id, {"code": code})
 
     try:
@@ -139,7 +153,7 @@ def handle_activate_branch(
     if repo.get_in_org(branch_id, context.org_id) is None:
         raise BranchNotFoundError()
 
-    _lock_org(session, context.org_id, require_active=True)
+    _lock_org(session, context.org_id, require_active=True, exclusive=True)
 
     branch = repo.get_for_update(branch_id, context.org_id)
     if branch is None:
@@ -147,6 +161,8 @@ def handle_activate_branch(
 
     if branch.status == "active":
         return branch
+    if repo.has_active_branch(context.org_id, exclude_branch_id=branch.id):
+        raise SingleBranchPostureError()
 
     branch.status = "active"
     _audit(session, context, ORG_BRANCH_ACTIVATED, branch.id, {})

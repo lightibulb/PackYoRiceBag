@@ -80,6 +80,10 @@ _LAZY: dict[str, tuple[str, str]] = {
         "pyrb.modules.org.application.errors",
         "BranchHasActiveWarehousesError",
     ),
+    "SingleBranchPostureError": (
+        "pyrb.modules.org.application.errors",
+        "SingleBranchPostureError",
+    ),
     "BranchInactiveError": ("pyrb.modules.org.application.errors", "BranchInactiveError"),
     "BranchNotFoundError": ("pyrb.modules.org.application.errors", "BranchNotFoundError"),
     "BranchView": ("pyrb.modules.org.application.dto", "BranchView"),

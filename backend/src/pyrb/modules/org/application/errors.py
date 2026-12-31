@@ -31,6 +31,16 @@ class BranchHasActiveWarehousesError(AppError):
     safe_detail = "Deactivate all warehouses before deactivating the branch."
 
 
+class SingleBranchPostureError(AppError):
+    status_code = 409
+    code = "org.single_branch_posture"
+    title = "Single-Branch Posture"
+    safe_detail = (
+        "Only one active branch is permitted under the accepted single-branch "
+        "posture; deactivate the active branch before creating or activating another."
+    )
+
+
 class OrganizationAlreadyExistsError(AppError):
     status_code = 409
     code = "org.organization_already_exists"

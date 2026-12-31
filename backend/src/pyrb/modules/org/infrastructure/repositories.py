@@ -82,6 +82,25 @@ class BranchRepository:
         stmt = select(Branch).where(Branch.organization_id == org_id).order_by(Branch.name)
         return list(self._session.execute(stmt).scalars().all())
 
+    def find_by_code(self, org_id: uuid.UUID, code: str) -> Branch | None:
+        stmt = select(Branch).where(
+            Branch.organization_id == org_id,
+            Branch.code == code,
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
+
+    def has_active_branch(
+        self, org_id: uuid.UUID, *, exclude_branch_id: uuid.UUID | None = None
+    ) -> bool:
+        stmt = select(Branch.id).where(
+            Branch.organization_id == org_id,
+            Branch.status == "active",
+        )
+        if exclude_branch_id is not None:
+            stmt = stmt.where(Branch.id != exclude_branch_id)
+        stmt = stmt.limit(1)
+        return self._session.execute(stmt).scalar_one_or_none() is not None
+
     def has_active_warehouses(self, branch_id: uuid.UUID) -> bool:
         stmt = (
             select(Warehouse.id)
