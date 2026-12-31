@@ -96,22 +96,26 @@ function InspectionsTab() {
   const { branchId } = useBranch();
   const { can } = usePermissions();
   const lookups = useLookups();
+  const canReadInspections = can("procurement:quality_inspections.read");
+  const canReadOperations = can("procurement:quality_operations.read");
   const [view, setView] = useState<string>("");
   const [status, setStatus] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const effectiveView =
+    canReadOperations && (view || !canReadInspections) ? view || "awaiting_evaluation" : "";
 
   const list = useQuery({
-    queryKey: ["quality-inspections", branchId, status, view],
+    queryKey: ["quality-inspections", branchId, status, effectiveView],
     queryFn: () =>
-      view
+      effectiveView
         ? api.get<any[]>("/procurement/quality-operations/inspections", {
-            query: { view, branch_id: branchId ?? undefined, limit: 200 },
+            query: { view: effectiveView, branch_id: branchId ?? undefined, limit: 200 },
           })
         : api.get<any[]>("/procurement/quality-inspections", {
             query: { branch_id: branchId ?? undefined, status: status || undefined, limit: 200 },
           }),
-    enabled: can("procurement:quality_inspections.read") || can("procurement:quality_operations.read"),
+    enabled: effectiveView ? canReadOperations : canReadInspections,
   });
 
   const rows = list.data ?? [];
@@ -180,33 +184,37 @@ function InspectionsTab() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setView("")}
-          className={cn(
-            "rounded-full border px-3 py-1.5 text-[0.76rem] font-semibold transition-colors",
-            !view
-              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]"
-              : "border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]",
-          )}
-        >
-          All inspections
-        </button>
-        {viewCounts.map((item) => (
+        {canReadInspections ? (
           <button
-            key={item}
             type="button"
-            onClick={() => setView(item)}
+            onClick={() => setView("")}
             className={cn(
               "rounded-full border px-3 py-1.5 text-[0.76rem] font-semibold transition-colors",
-              view === item
+              !effectiveView
                 ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]"
                 : "border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]",
             )}
           >
-            {OPERATIONAL_VIEW_LABELS[item] ?? item.replace(/_/g, " ")}
+            All inspections
           </button>
-        ))}
+        ) : null}
+        {canReadOperations
+          ? viewCounts.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setView(item)}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-[0.76rem] font-semibold transition-colors",
+                  effectiveView === item
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]"
+                    : "border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]",
+                )}
+              >
+                {OPERATIONAL_VIEW_LABELS[item] ?? item.replace(/_/g, " ")}
+              </button>
+            ))
+          : null}
       </div>
 
       <DataTable
@@ -215,7 +223,9 @@ function InspectionsTab() {
         loading={list.isLoading}
         error={list.error}
         onRetry={() => void list.refetch()}
-        onRowClick={(row) => setDetailId(row.id)}
+        onRowClick={(row) => {
+          if (canReadInspections) setDetailId(row.id);
+        }}
         getRowId={(row) => row.id}
         emptyTitle="No quality inspections"
         emptyDescription="Create an inspection from a finalized weighbridge ticket to start sampling and recording lab measurements."
@@ -228,7 +238,7 @@ function InspectionsTab() {
         }
         toolbar={
           <>
-            {!view ? (
+            {!effectiveView ? (
               <Select compact value={status} onChange={(event) => setStatus(event.target.value)} className="!w-auto !min-w-[11rem]">
                 <option value="">All statuses</option>
                 {STATUS_OPTIONS.inspection.map((item) => (

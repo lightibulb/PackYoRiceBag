@@ -49,7 +49,7 @@ export function DashboardPage() {
       api.get<any[]>("/procurement/quality-operations/inspections", {
         query: { view: "awaiting_evaluation", branch_id: branchId ?? undefined, limit: 200 },
       }),
-    enabled: can("procurement:quality_inspections.read"),
+    enabled: can("procurement:quality_operations.read"),
   });
   const reviewQueue = useQuery({
     queryKey: ["dashboard-review", branchId],
@@ -57,7 +57,7 @@ export function DashboardPage() {
       api.get<any[]>("/procurement/quality-operations/inspections", {
         query: { view: "requires_review", branch_id: branchId ?? undefined, limit: 200 },
       }),
-    enabled: can("procurement:quality_inspections.read"),
+    enabled: can("procurement:quality_operations.read"),
   });
   const receipts = useQuery({
     queryKey: ["dashboard-receipts", branchId],
@@ -95,8 +95,8 @@ export function DashboardPage() {
   const stages = [
     { label: "Gate", to: "/procurement/gate", query: incomplete, value: count(incomplete), note: "vehicles with incomplete visits", perm: "procurement:gate_entries.read" },
     { label: "Weighbridge", to: "/procurement/weighbridge", query: tickets, value: count(tickets, isOpen), note: `open tickets, ${count(tickets, isReady)} ready to finalize`, perm: "procurement:weighbridge_tickets.read" },
-    { label: "Lab evaluation", to: "/procurement/quality", query: labQueue, value: count(labQueue), note: "inspections awaiting evaluation", perm: "procurement:quality_inspections.read" },
-    { label: "Quality review", to: "/procurement/quality", query: reviewQueue, value: count(reviewQueue), note: "inspections needing review", perm: "procurement:quality_inspections.read" },
+    { label: "Lab evaluation", to: "/procurement/quality", query: labQueue, value: count(labQueue), note: "inspections awaiting evaluation", perm: "procurement:quality_operations.read" },
+    { label: "Quality review", to: "/procurement/quality", query: reviewQueue, value: count(reviewQueue), note: "inspections needing review", perm: "procurement:quality_operations.read" },
     { label: "Receipts", to: "/procurement/receipts", query: receipts, value: count(receipts), note: "posted receipts", perm: "procurement:purchase_receipts.read" },
     { label: "Reconciliation", to: "/procurement/reconciliations", query: reconciliations, value: count(reconciliations, isDraftRecon), note: "draft or calculated", perm: "procurement:reconciliations.read" },
     { label: "Settlement", to: "/procurement/settlements", query: settlements, value: count(settlements, isPrepared), note: "prepared", perm: "procurement:settlement_preparations.read" },
