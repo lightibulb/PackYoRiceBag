@@ -505,12 +505,12 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
               Submit for review
             </Button>
           ) : null}
-          {isFinal && can("procurement:quality_inspections.reinspect") ? (
+          {["evaluated", "pending_review", "finalized"].includes(ins.status) && can("procurement:quality_inspections.reinspect") ? (
             <Button size="sm" variant="secondary" leftIcon={<RefreshCcw className="size-3.5" />} onClick={() => setReinspectOpen(true)}>
               Reinspect
             </Button>
           ) : null}
-          {editable && can("procurement:quality_inspections.void") ? (
+          {!["superseded", "voided"].includes(ins.status) && can("procurement:quality_inspections.void") ? (
             <Button size="sm" variant="ghost" leftIcon={<XCircle className="size-3.5" />} onClick={() => setVoidOpen(true)}>
               Void
             </Button>
