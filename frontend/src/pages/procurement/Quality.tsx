@@ -435,7 +435,6 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
   const { inspection: ins, samples = [], observations = [], current_evaluation: evaluation, decision } = detail.data;
   const isFinal = ins.status === "finalized";
   const editable = !isFinal && ins.status !== "voided" && ins.status !== "superseded";
-  const activeObservations = observations.filter((o: any) => o.is_active);
 
   async function submitForReview() {
     try {
@@ -481,7 +480,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
               <Button size="sm" variant="primary" leftIcon={<Beaker className="size-3.5" />} onClick={() => setSampleOpen(true)}>
                 Collect sample
               </Button>
-              <Button size="sm" variant="secondary" leftIcon={<Scale className="size-3.5" />} disabled={samples.length === 0 || activeObservations.length === 0} onClick={() => setObsOpen({})}>
+              <Button size="sm" variant="secondary" leftIcon={<Scale className="size-3.5" />} disabled={samples.length === 0} onClick={() => setObsOpen({})}>
                 Record observation
               </Button>
             </>
