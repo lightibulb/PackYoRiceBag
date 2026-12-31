@@ -1257,9 +1257,7 @@ def test_scenario_k_cross_organization_specification_rejected(db_settings, db_en
     assert use_foreign_policy.status_code == 404, use_foreign_policy.text
 
 
-def test_branch_list_filters_include_organization_wide_documents(
-    db_settings, db_engine
-) -> None:
+def test_branch_list_filters_include_organization_wide_documents(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
     parameter_id = _create_parameter(admin, seed, code="MOIST-BR-SCOPE", name="Moisture scope")
@@ -1279,12 +1277,8 @@ def test_branch_list_filters_include_organization_wide_documents(
         branch_id=seed["other_branch_id"],
     )
     org_spec = _create_spec(admin, seed, code="SPEC-ORG")
-    branch_spec = _create_spec(
-        admin, seed, code="SPEC-BRANCH", branch_id=seed["branch_id"]
-    )
-    other_spec = _create_spec(
-        admin, seed, code="SPEC-OTHER", branch_id=seed["other_branch_id"]
-    )
+    branch_spec = _create_spec(admin, seed, code="SPEC-BRANCH", branch_id=seed["branch_id"])
+    other_spec = _create_spec(admin, seed, code="SPEC-OTHER", branch_id=seed["other_branch_id"])
     policies = admin.get(
         "/api/v1/procurement/quality-deduction-policies",
         params={**_params(seed), "branch_id": str(seed["branch_id"]), "limit": 200},
@@ -1883,9 +1877,7 @@ def test_cross_organization_inspection_and_measurement_isolation(db_settings, db
         assert r.status_code == 404, (path, r.text)
 
 
-def test_ticket_list_excludes_active_inspection_tickets_on_request(
-    db_settings, db_engine
-) -> None:
+def test_ticket_list_excludes_active_inspection_tickets_on_request(db_settings, db_engine) -> None:
     seed = _seed(db_engine)
     admin = _client(db_settings, seed["admin"])
     setup = _default_setup(admin, seed, suffix="ELIG")
