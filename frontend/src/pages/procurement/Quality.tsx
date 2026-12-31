@@ -400,7 +400,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [reinspectOpen, setReinspectOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
-  const [designateOpen, setDesignateOpen] = useState(false);
+  const [designateOpen, setDesignateOpen] = useState<{ sampleId?: string } | null>(null);
 
   const detail = useQuery({
     queryKey: ["quality-inspection-detail", inspectionId],
@@ -487,7 +487,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
             </>
           ) : null}
           {editable && samples.length > 0 && ins.designated_sample_id !== samples[0]?.id && can("procurement:quality_inspections.record") ? (
-            <Button size="sm" variant="secondary" leftIcon={<CheckCircle2 className="size-3.5" />} onClick={() => setDesignateOpen(true)}>
+            <Button size="sm" variant="secondary" leftIcon={<CheckCircle2 className="size-3.5" />} onClick={() => setDesignateOpen({})}>
               Designate sample
             </Button>
           ) : null}
@@ -617,7 +617,7 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
                         </p>
                       </div>
                       {editable && !designated && can("procurement:quality_inspections.record") ? (
-                        <Button size="sm" variant="ghost" onClick={() => setDesignateOpen(true)}>
+                        <Button size="sm" variant="ghost" onClick={() => setDesignateOpen({ sampleId: sample.id })}>
                           Designate this sample
                         </Button>
                       ) : null}
@@ -807,9 +807,10 @@ function InspectionDetailSheet({ inspectionId, onClose }: { inspectionId: string
           samples={samples}
           version={ins.version}
           current={ins.designated_sample_id}
-          onClose={() => setDesignateOpen(false)}
+          initialSampleId={designateOpen.sampleId}
+          onClose={() => setDesignateOpen(null)}
           onSaved={() => {
-            setDesignateOpen(false);
+            setDesignateOpen(null);
             refresh();
           }}
         />
@@ -1068,6 +1069,7 @@ function DesignateSampleSheet({
   samples,
   version,
   current,
+  initialSampleId,
   onClose,
   onSaved,
 }: {
@@ -1075,10 +1077,11 @@ function DesignateSampleSheet({
   samples: any[];
   version: number;
   current?: string | null;
+  initialSampleId?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [sampleId, setSampleId] = useState(current ?? samples[0]?.id ?? "");
+  const [sampleId, setSampleId] = useState(initialSampleId ?? current ?? samples[0]?.id ?? "");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
