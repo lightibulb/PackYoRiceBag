@@ -2328,3 +2328,31 @@ implemented and tested.
   schedule/heartbeat, F-31 restore drill, F-32 alert delivery, authenticated UI
   smoke/heartbeat, and ADR-029 decision/implementation for multi-branch are
   completed by the operator. D11 remains verified. Phase 4 has not started.
+
+### Retention heartbeat 422 follow-up (2027-01-02)
+
+- **Observed failure:** workflow run `53255503252` on `867b3ad` succeeded at
+  login, CSRF, and retention purge (`retention_ok older_than_days=30 purged=0
+  expired=0 rows_cleared=0`) but then logged
+  `heartbeat_failed outcome=success http_status=422`. Zero rows purged is a
+  valid successful run.
+- **Confirmed root cause:** `scripts/run_scheduled_retention.py` called
+  `POST /api/v1/operations/heartbeat` without the `org_id` query parameter
+  required by `require_permission()` for organization-scoped authorization.
+  The API validation was correct; no API validation was loosened. The secrets,
+  login, and CSRF path were working.
+- **Fix commit:** `2e825c1` — build the heartbeat URL with
+  `urllib.parse.urlencode({"org_id": org_id})` for success and failed heartbeat
+  attempts; update unit tests to assert the exact heartbeat query string and
+  preserve credential redaction.
+- **Tests/CI:** local focused tests
+  `pytest tests/unit/iam/test_scheduled_retention_workflow.py -q` → **4
+  passed**; `ruff check`/`format` clean. GitHub Actions CI run `53257104840` on
+  `2e825c1` — **SUCCESS** on Python 3.12/3.14 + PostgreSQL 17 + frontend:
+  **653 unit/architecture, 596 integration/db, 111 concurrency, 8 legacy
+  upgrade, marker-union 1355/1355**. Render auto-deployed `2e825c1` live to
+  `pyrb-api` (`dep-dcs99ao473hc73fmhoog`, finished `06:10:26Z`), `pyrb-web`
+  (`dep-dcs99ao473hc73fmhotg`), and `pyrb-worker` (`dep-dcs99ao473hc73fmhp00`).
+- **Operator follow-up:** re-run the retention workflow after the fix to verify
+  a fresh `retention` heartbeat appears in `/operations` (the failed workflow
+  had a successful purge but no recorded heartbeat).
