@@ -46,7 +46,7 @@ def test_successful_retention_records_heartbeat_without_printing_secrets(
                     "abandoned_rows_cleared": 3,
                 }
             )
-        if url.endswith("/api/v1/operations/heartbeat"):
+        if url.split("?")[0].endswith("/api/v1/operations/heartbeat"):
             return 201, json.dumps({"event_id": "evt-1"})
         raise AssertionError(f"unexpected call {url}")
 
@@ -65,6 +65,10 @@ def test_successful_retention_records_heartbeat_without_printing_secrets(
         "https://pyrb.example/api/v1/mdm/imports/purge-payloads",
         "https://pyrb.example/api/v1/operations/heartbeat",
     ]
+    assert calls[2][0] == (
+        "https://pyrb.example/api/v1/operations/heartbeat?"
+        "org_id=00000000-0000-7000-8000-000000000001"
+    )
     assert calls[1][2]["x-csrf-token"] == "csrf-token"
     heartbeat_payload = calls[2][1]
     assert heartbeat_payload is not None
@@ -90,7 +94,7 @@ def test_failed_retention_records_failed_heartbeat_and_returns_nonzero(
             return 200, json.dumps({"csrf_token": "csrf-token"})
         if "/api/v1/mdm/imports/purge-payloads" in url:
             return 500, "internal error with secret-ish body"
-        if url.endswith("/api/v1/operations/heartbeat"):
+        if url.split("?")[0].endswith("/api/v1/operations/heartbeat"):
             return 201, json.dumps({"event_id": "evt-2"})
         raise AssertionError(f"unexpected call {url}")
 
@@ -104,7 +108,10 @@ def test_failed_retention_records_failed_heartbeat_and_returns_nonzero(
         older_than_days=30,
     )
     assert rc == 1
-    assert calls[-1][0].endswith("/api/v1/operations/heartbeat")
+    assert calls[-1][0] == (
+        "https://pyrb.example/api/v1/operations/heartbeat?"
+        "org_id=00000000-0000-7000-8000-000000000002"
+    )
     heartbeat_payload = calls[-1][1]
     assert heartbeat_payload is not None
     assert heartbeat_payload["outcome"] == "failed"

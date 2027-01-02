@@ -62,13 +62,15 @@ def _record_heartbeat(
     opener: urllib.request.OpenerDirector,
     *,
     base: str,
+    org_id: str,
     csrf: str,
     outcome: str,
     detail: str,
 ) -> tuple[bool, int]:
+    query = urllib.parse.urlencode({"org_id": org_id})
     status, body = _post(
         opener,
-        f"{base}/api/v1/operations/heartbeat",
+        f"{base}/api/v1/operations/heartbeat?{query}",
         {
             "kind": "retention",
             "outcome": outcome,
@@ -136,7 +138,12 @@ def run(
     if status != 200:
         detail = f"scheduled retention failed: purge http_status={status}"
         ok, heartbeat_status = _record_heartbeat(
-            opener, base=base, csrf=csrf, outcome="failed", detail=detail
+            opener,
+            base=base,
+            org_id=org_id,
+            csrf=csrf,
+            outcome="failed",
+            detail=detail,
         )
         sys.stderr.write(f"retention_failed http_status={status}\n")
         if not ok:
@@ -148,7 +155,18 @@ def run(
         result = json.loads(body)
     except json.JSONDecodeError:
         detail = "scheduled retention failed: malformed purge response"
-        _record_heartbeat(opener, base=base, csrf=csrf, outcome="failed", detail=detail)
+        ok, heartbeat_status = _record_heartbeat(
+            opener,
+            base=base,
+            org_id=org_id,
+            csrf=csrf,
+            outcome="failed",
+            detail=detail,
+        )
+        if not ok:
+            sys.stderr.write(
+                f"heartbeat_failed outcome=failed http_status={heartbeat_status}\n"
+            )
         sys.stderr.write("retention_failed reason=malformed_response\n")
         return 1
 
@@ -166,7 +184,12 @@ def run(
         f"purged={purged} expired={expired} rows_cleared={rows_cleared}\n"
     )
     ok, heartbeat_status = _record_heartbeat(
-        opener, base=base, csrf=csrf, outcome="success", detail=detail
+        opener,
+        base=base,
+        org_id=org_id,
+        csrf=csrf,
+        outcome="success",
+        detail=detail,
     )
     if not ok:
         sys.stderr.write(
